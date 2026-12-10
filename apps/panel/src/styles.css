@@ -1,0 +1,180 @@
+/* Küçük, bağımlılıksız stil: UI kütüphanesi yok, paket boyutu ve bakım maliyeti düşük. */
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --text: #1d1d1b;
+  --muted: #6b6b66;
+  --line: #e3e3de;
+  --accent: #3d6b5a;
+  --error: #b3261e;
+  --ok: #2e7d32;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --surface: #1f1f1d;
+    --text: #ececea;
+    --muted: #a3a39c;
+    --line: #33332f;
+    --accent: #7fb59f;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--error);
+  margin: 0;
+}
+.ok {
+  color: var(--ok);
+  margin: 0;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.center {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+form.card {
+  width: min(360px, 100%);
+}
+legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+input,
+select {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  min-width: 0;
+}
+.row input {
+  width: 9rem;
+}
+button {
+  font: inherit;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button.link {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+}
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.setting:first-of-type {
+  border-top: 0;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.topbar .muted {
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+.sidenav {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 2px;
+  border-right: 1px solid var(--line);
+}
+.sidenav a {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.sidenav a.active {
+  background: var(--surface);
+  font-weight: 600;
+}
+.content {
+  padding: 20px;
+  max-width: 880px;
+}
+/* Telefon: uzman görüşmeye telefon tarayıcısından da katılabilir. */
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .sidenav {
+    flex-direction: row;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sidenav a {
+    white-space: nowrap;
+  }
+  .content {
+    padding: 16px;
+  }
+}

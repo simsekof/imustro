@@ -1,7 +1,7 @@
 # ADR 0001: Tek TypeScript monorepo
 
 - Tarih: 2026-12-10
-- Durum: Önerildi (mobil teknolojisi onayı bekleniyor)
+- Durum: Kabul (kullanıcı React Native + Expo seçti, 2026-12-10)
 
 ## Bağlam
 

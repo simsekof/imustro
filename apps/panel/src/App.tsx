@@ -1,0 +1,63 @@
+import type { ReactNode } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { Layout } from './components/Layout';
+import { isConfigured } from './lib/supabase';
+import { NAV, PANEL_ROLES } from './nav';
+import { ComingSoon } from './pages/ComingSoon';
+import { HomePage } from './pages/HomePage';
+import { LoginPage } from './pages/LoginPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+const PAGES: Record<string, ReactNode> = {
+  '/': <HomePage />,
+  '/ayarlar': <SettingsPage />,
+};
+
+function Gate() {
+  const { loading, session, roles } = useAuth();
+  if (loading) return <main className="center muted">Yükleniyor…</main>;
+  if (!session) return <LoginPage />;
+  if (!roles.some((r) => PANEL_ROLES.includes(r))) {
+    return (
+      <main className="center stack">
+        <p>Bu panel uzman ve yöneticiler içindir. Danışanlar mobil uygulamayı kullanır.</p>
+      </main>
+    );
+  }
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        {NAV.filter((n) => n.roles.some((r) => roles.includes(r))).map((n) => (
+          <Route
+            key={n.path}
+            path={n.path}
+            element={
+              PAGES[n.path] ?? <ComingSoon title={n.label} stage={n.comingIn ?? 'sonraki aşama'} />
+            }
+          />
+        ))}
+        <Route path="*" element={<ComingSoon title="Sayfa bulunamadı" stage="—" />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export function App() {
+  if (!isConfigured) {
+    return (
+      <main className="center">
+        <p className="error">
+          VITE_SUPABASE_URL ve VITE_SUPABASE_ANON_KEY tanımlı değil (.env.example'a bakın).
+        </p>
+      </main>
+    );
+  }
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Gate />
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
