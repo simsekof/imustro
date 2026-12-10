@@ -1,0 +1,94 @@
+/**
+ * Sayfa blokları: içerik editörünün yapı taşları.
+ *
+ * Veritabanında `blocks.type` + `blocks.props` (JSON) olarak durur; şema
+ * burada. Yeni blok türü eklemek = buraya bir şema eklemek (migration yok).
+ *
+ * Medya dosyaları `assetKey` ile anılır (depolama anahtarı). Tam adres
+ * istemci tarafında üretilir: depolama sağlayıcısı değişirse veri değişmez.
+ */
+import { z } from 'zod';
+
+const AssetKey = z
+  .string()
+  .min(3)
+  .max(256)
+  .regex(/^[a-z0-9][a-z0-9/_.-]*$/, 'Geçersiz dosya anahtarı');
+
+const TextStyle = z.object({
+  align: z.enum(['start', 'center', 'end']).default('start'),
+  /** Tema renginin adı (ör. "primary"); serbest hex değil, tutarlı görünüm için. */
+  color: z.string().max(32).optional(),
+  font: z.enum(['body', 'serif', 'display']).default('body'),
+  size: z.enum(['s', 'm', 'l', 'xl']).default('m'),
+});
+
+export const TextBlock = z.object({
+  type: z.literal('text'),
+  props: z.object({ md: z.string().max(20_000), style: TextStyle.optional() }),
+});
+
+export const ImageBlock = z.object({
+  type: z.literal('image'),
+  props: z.object({
+    assetKey: AssetKey,
+    alt: z.string().max(300),
+    /** 0–100: görselin saydamlığı (üstüne metin yazıldığında okunurluk için). */
+    opacity: z.number().int().min(0).max(100).default(100),
+    overlay: z.object({ md: z.string().max(2000), style: TextStyle.optional() }).optional(),
+  }),
+});
+
+export const VideoBlock = z.object({
+  type: z.literal('video'),
+  props: z.object({
+    /** HLS çalma listesinin anahtarı (bir kez yerelde dönüştürülür, R2'de durur). */
+    assetKey: AssetKey,
+    posterKey: AssetKey.optional(),
+    durationSec: z
+      .number()
+      .int()
+      .positive()
+      .max(4 * 3600),
+    captionsKey: AssetKey.optional(),
+  }),
+});
+
+export const AudioBlock = z.object({
+  type: z.literal('audio'),
+  props: z.object({
+    assetKey: AssetKey,
+    durationSec: z
+      .number()
+      .int()
+      .positive()
+      .max(4 * 3600),
+  }),
+});
+
+/** Ölçek / çoktan seçmeli test: soru ve puanlama `assessments` tablosunda (Aşama 2). */
+export const AssessmentBlock = z.object({
+  type: z.literal('assessment'),
+  props: z.object({ assessmentCode: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/) }),
+});
+
+/** Danışanın yapacağı egzersiz (ör. duygu günlüğü); kayıtları ilerleme tablosunda. */
+export const ExerciseBlock = z.object({
+  type: z.literal('exercise'),
+  props: z.object({
+    exerciseCode: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
+    prompt: z.string().max(2000),
+  }),
+});
+
+export const Block = z.discriminatedUnion('type', [
+  TextBlock,
+  ImageBlock,
+  VideoBlock,
+  AudioBlock,
+  AssessmentBlock,
+  ExerciseBlock,
+]);
+export type Block = z.infer<typeof Block>;
+export type BlockType = Block['type'];
+export const BLOCK_TYPES = Block.options.map((o) => o.shape.type.value) as BlockType[];

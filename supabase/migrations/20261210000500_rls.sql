@@ -92,7 +92,8 @@ create policy self_update on public.experts for update to authenticated
 create function internal.guard_expert_self_update() returns trigger
 language plpgsql as $$
 begin
-  if not internal.is_admin() and (to_jsonb(new) - 'bio' - 'updated_at') is distinct from (to_jsonb(old) - 'bio' - 'updated_at') then
+  -- Sunucu tarafı (oturumsuz: service_role, migration) kısıtlanmaz.
+  if (select auth.uid()) is not null and not internal.is_admin() and (to_jsonb(new) - 'bio' - 'updated_at') is distinct from (to_jsonb(old) - 'bio' - 'updated_at') then
     raise exception 'Uzman yalnız tanıtım metnini değiştirebilir' using errcode = 'insufficient_privilege';
   end if;
   return new;

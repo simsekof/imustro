@@ -24,3 +24,14 @@ for f in "$DB_DIR"/migrations/*.sql; do run -f "$f"; done
 run -f "$DB_DIR/tests/helpers.sql"
 run -f "$DB_DIR/tests/10_fixtures.sql"
 run -f "$DB_DIR/tests/20_tests.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /GEÇTİ/p'
+
+# Test verisi üretecinin çıktısı şemaya ve kısıtlara uyuyor mu? (ayrı, boş veritabanında)
+if command -v pnpm >/dev/null; then
+  run -c "set client_min_messages = warning" -c "drop database if exists imustro_seed" -c "create database imustro_seed"
+  SEED_URL="$(printf '%s' "$DATABASE_URL" | sed -E 's#/[^/?]*(\?|$)#/imustro_seed\1#')"
+  DATABASE_URL="$SEED_URL"
+  run -f "$DB_DIR/tests/00_supabase_shim.sql"
+  for f in "$DB_DIR"/migrations/*.sql; do run -f "$f"; done
+  pnpm --silent --dir "$ROOT/packages/seed" sql | run
+  run -c "select 'ok - test verisi yüklendi: ' || (select count(*) from public.pages) || ' sayfa, ' || (select count(*) from public.enrollments) || ' kayıt'" -tA
+fi
