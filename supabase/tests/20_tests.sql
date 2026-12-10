@@ -27,6 +27,10 @@ update public.profiles set display_name = 'Deniz' where id = :C1;
 select t.ok((select display_name from public.profiles where id = :C1) = 'Deniz', 'danışan kendi profilini günceller');
 rollback;
 
+begin; select t.as_user(:C1);
+select t.throws($$select public.clone_program_version('00000000-0000-4000-b000-000000000011')$$, 'danışan sürüm kopyalayamaz');
+rollback;
+
 begin; select t.as_user(:C2);
 select t.ok((select count(*) from public.enrollments) = 0, 'başka danışan kaydı görmez');
 select t.ok((select count(*) from public.enrollment_weeks) = 0, 'başka danışan haftaları görmez');
@@ -75,7 +79,7 @@ select t.throws($$insert into public.settings (key, scope, value) values ('remin
 rollback;
 
 begin;
-select t.throws($$update public.audit_log set action = 'x'$$, 'denetim kaydı değiştirilemez (süper kullanıcı için bile)');
+select t.throws($$update public.audit_log set action = 'x'$$, 'denetim kaydı değiştirilemez (tablo sahibi için bile)');
 rollback;
 begin;
 select t.throws($$delete from public.journey_events$$, 'yolculuk günlüğü silinemez');

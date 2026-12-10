@@ -1,0 +1,43 @@
+name: Test veritabanını güncelle
+# Elle tetiklenir (Actions → bu iş → Run workflow). Yalnız TEST projesi içindir.
+# Anahtarlar GitHub'ın gizli ayarlarında (Settings → Secrets and variables → Actions).
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Test verisini de yükle
+        type: boolean
+        default: true
+concurrency:
+  group: db-deploy
+  cancel-in-progress: false
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Migration'ları uygula
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: bash scripts/db-migrate.sh
+      - if: inputs.seed
+        uses: pnpm/action-setup@v4
+      - if: inputs.seed
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: inputs.seed
+        name: Test verisini yükle
+        env:
+          IMUSTRO_ENV: test
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @imustro/shared build
+          pnpm --filter @imustro/seed seed

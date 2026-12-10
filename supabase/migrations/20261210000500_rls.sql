@@ -1,7 +1,8 @@
 -- =====================================================================
 -- Imustro v1 · Satır güvenliği (RLS)
 --
--- İlke: her tablo RLS açık; anonim kullanıcı hiçbir şey görmez; yazma
+-- İlke: her tablo RLS açık (tablo sahibi = migration rolü RLS dışında kalır;
+-- güvenlik tanımlı tetikleyiciler bu sayede yazabilir); anonim kullanıcı hiçbir şey görmez; yazma
 -- işlemleri çoğunlukla yöneticiye ya da yetkili fonksiyonlara açık.
 -- Performans: auth.uid() her zaman (select auth.uid()) olarak yazılır,
 -- Postgres bunu sorgu başına bir kez hesaplar (satır başına değil).
@@ -46,7 +47,6 @@ begin
     'enrollments', 'enrollment_weeks', 'journey_events'
   ] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('alter table public.%I force row level security', t);
     execute format('revoke all on public.%I from anon', t);
     -- Yönetici her tabloyu okur. Yazma yetkisi aşağıda tablo tablo.
     execute format(

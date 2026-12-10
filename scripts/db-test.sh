@@ -18,12 +18,14 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 
 run() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -X "$@"; }
+# Supabase'teki gibi: migration'lar süper kullanıcı olmayan sahip rolüyle çalışır.
+run_owner() { psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -X -c "set role app_owner" "$@"; }
 
 run -f "$DB_DIR/tests/00_supabase_shim.sql"
-for f in "$DB_DIR"/migrations/*.sql; do run -f "$f"; done
-run -f "$DB_DIR/tests/helpers.sql"
-run -f "$DB_DIR/tests/10_fixtures.sql"
-run -f "$DB_DIR/tests/20_tests.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /GEÇTİ/p'
+for f in "$DB_DIR"/migrations/*.sql; do run_owner -f "$f"; done
+run_owner -f "$DB_DIR/tests/helpers.sql"
+run_owner -f "$DB_DIR/tests/10_fixtures.sql"
+run_owner -f "$DB_DIR/tests/20_tests.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /GEÇTİ/p'
 
 # Test verisi üretecinin çıktısı şemaya ve kısıtlara uyuyor mu? (ayrı, boş veritabanında)
 if command -v pnpm >/dev/null; then
@@ -31,7 +33,7 @@ if command -v pnpm >/dev/null; then
   SEED_URL="$(printf '%s' "$DATABASE_URL" | sed -E 's#/[^/?]*(\?|$)#/imustro_seed\1#')"
   DATABASE_URL="$SEED_URL"
   run -f "$DB_DIR/tests/00_supabase_shim.sql"
-  for f in "$DB_DIR"/migrations/*.sql; do run -f "$f"; done
-  pnpm --silent --dir "$ROOT/packages/seed" sql | run
+  for f in "$DB_DIR"/migrations/*.sql; do run_owner -f "$f"; done
+  pnpm --silent --dir "$ROOT/packages/seed" sql | run_owner -f -
   run -c "select 'ok - test verisi yüklendi: ' || (select count(*) from public.pages) || ' sayfa, ' || (select count(*) from public.enrollments) || ' kayıt'" -tA
 fi

@@ -185,7 +185,9 @@ declare
   v_src public.program_versions;
   v_new uuid;
 begin
-  if not internal.is_admin() and current_user <> 'service_role' and current_user <> 'postgres' then
+  -- security definer içinde current_user sahibi gösterir; kimlik JWT'den okunur.
+  -- Oturumsuz çağrı (service_role / migration) serbest, oturumlu çağrı yönetici olmalı.
+  if (select auth.uid()) is not null and not internal.is_admin() then
     raise exception 'Yetkisiz' using errcode = 'insufficient_privilege';
   end if;
   select * into v_src from public.program_versions where id = source_version_id;
