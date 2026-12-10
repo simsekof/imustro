@@ -1,6 +1,6 @@
 -- Test yardımcıları: kullanıcı olarak davranma ve doğrulama.
 create schema if not exists t;
-grant usage on schema t to authenticated, anon;
+grant usage on schema t to authenticated, anon, service_role;
 
 create or replace function t.as_user(p_id uuid) returns void language plpgsql as $$
 begin
@@ -31,4 +31,4 @@ begin
   end;
   raise exception 'BAŞARISIZ (hata bekleniyordu): %', msg;
 end $$;
-grant execute on all functions in schema t to authenticated, anon;
+grant execute on all functions in schema t to authenticated, anon, service_role;
