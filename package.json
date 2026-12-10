@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:db": "bash scripts/db-test.sh",
     "lint": "biome check .",
     "format": "biome format --write ."
   },

@@ -24,3 +24,5 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # Runner'da Postgres kurulu: migration + RLS testleri, ek servis/ücret yok.
+      - run: pnpm test:db
