@@ -9,6 +9,10 @@
 select t.ok((select count(*) from public.profiles) = 4, 'her kullanıcıya profil açıldı');
 select t.ok((select count(*) from public.user_roles where role = 'client') = 4, 'varsayılan rol: client');
 
+begin; set local role service_role;
+select t.ok((select count(*) from public.profiles) = 4, 'sunucu rolü (service_role) tablolara yazıp okuyabilir');
+rollback;
+
 begin; select t.as_anon();
 select t.throws('select * from public.profiles', 'anonim kullanıcı profillere erişemez');
 rollback;

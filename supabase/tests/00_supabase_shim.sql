@@ -12,8 +12,7 @@ grant anon, authenticated, service_role to app_owner;
 grant all on schema public to app_owner;
 do $$ begin execute format('grant create on database %I to app_owner', current_database()); end $$;
 grant usage on schema public to anon, authenticated, service_role;
-alter default privileges for role app_owner in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges for role app_owner in schema public grant all on sequences to anon, authenticated, service_role;
+-- Tablolara varsayılan yetki VERİLMEZ (güncel Supabase gibi): grant'lar migration'larda olmalı.
 alter default privileges for role app_owner in schema public grant all on functions to anon, authenticated, service_role;
 
 create schema if not exists auth;
