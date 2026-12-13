@@ -433,4 +433,19 @@ select t.ok((select kind from public.ai_imports where id = (:'ex1'::jsonb->>'id'
 select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 500, 'video')$$, 'bilinmeyen içe aktarma türü reddedilir');
 rollback;
 
+-- ===================== Programa kayıt =====================
+begin; select t.as_user(:OA);
+select public.enroll_in_program(:WA, :C2, :V1, '00000000-0000-4000-e000-000000000020', :E) as en \gset
+select t.ok((select status from public.enrollments where id = :'en') = 'active', 'danışan haftalık programa kaydedildi');
+select t.ok((select count(*) from public.enrollment_weeks where enrollment_id = :'en' and state = 'open' and seq = 1) = 1, 'ilk hafta açıldı');
+select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020'), 'aynı anda ikinci program açılmaz');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.enrollment_weeks where enrollment_id = :'en') = 1, 'danışan açılan haftasını görür');
+select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020'), 'danışan kendini kaydedemez');
+select t.as_user(:E);
+select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020', :OA), 'uzman başkası adına kayıt açamaz');
+select t.as_user(:OB);
+select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020'), 'başka klinik kayıt açamaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

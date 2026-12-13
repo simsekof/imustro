@@ -250,12 +250,16 @@ export function LibraryPage() {
           target={
             assigning.item_type === 'form'
               ? { instrumentVersionId: assigning.published_version_id }
-              : { programVersionId: assigning.published_version_id }
+              : filterKey(assigning) === 'course'
+                ? { enrollVersionId: assigning.published_version_id }
+                : { programVersionId: assigning.published_version_id }
           }
           note={
             assigning.item_type === 'form'
               ? 'Hatırlatma ve paylaşım ayarı formdan gelir. Danışan izin verdiyseniz saatini kendisi değiştirebilir.'
-              : undefined
+              : filterKey(assigning) === 'course'
+                ? 'Danışan programa başlar ve ilk hafta hemen açılır. Bir danışanın aynı anda tek bir programı olabilir.'
+                : undefined
           }
           onClose={() => {
             setAssigning(null);
@@ -282,8 +286,8 @@ function LibraryCard({
   onCopy: () => void;
   onAssign: () => void;
 }) {
-  // Haftalık program kaydı seans akışıyla açılır; doğrudan atanabilenler: egzersiz ve form.
-  const assignable = canAssign && own && !!i.published_version && filterKey(i) !== 'course';
+  // Haftalık programa kayıt açılır; egzersiz ve form atanır. Kütüphanedekiler de doğrudan kullanılabilir.
+  const assignable = canAssign && !!i.published_version;
   return (
     <article className="lib-card">
       <div className="row wrap tight">
@@ -316,7 +320,7 @@ function LibraryCard({
         )}
         {assignable && (
           <button type="button" className="secondary" onClick={onAssign}>
-            Danışana ata
+            {filterKey(i) === 'course' ? 'Programa kaydet' : 'Danışana ata'}
           </button>
         )}
       </div>

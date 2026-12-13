@@ -23,7 +23,10 @@ export function AssignDialog({
   onClose,
 }: {
   workspaceId: string;
-  target: { instrumentVersionId: string } | { programVersionId: string };
+  target:
+    | { instrumentVersionId: string }
+    | { programVersionId: string }
+    | { enrollVersionId: string };
   title: string;
   note?: string | undefined;
   onClose: () => void;
@@ -38,6 +41,24 @@ export function AssignDialog({
   const [expertId, setExpertId] = useState(roles.includes('expert') ? (me ?? '') : '');
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const enrolling = 'enrollVersionId' in target;
+  const [tracks, setTracks] = useState<{ id: string; name: string }[]>([]);
+  const [trackId, setTrackId] = useState('');
+
+  useEffect(() => {
+    if (!enrolling) return;
+    void supabase
+      .from('tracks')
+      .select('id, name, workspace_id')
+      .eq('active', true)
+      .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+      .order('session_minutes')
+      .then(({ data }) => {
+        const list = (data ?? []) as { id: string; name: string }[];
+        setTracks(list);
+        if (list[0]) setTrackId(list[0].id);
+      });
+  }, [enrolling, workspaceId]);
 
   useEffect(() => {
     void supabase
@@ -83,8 +104,35 @@ export function AssignDialog({
     setPicked(next);
   }
 
+  async function enroll() {
+    if (!('enrollVersionId' in target)) return;
+    if (!trackId) return setMsg({ kind: 'error', text: 'Seans türünü seçin.' });
+    if (!expertId) return setMsg({ kind: 'error', text: 'Sorumlu uzmanı seçin.' });
+    setBusy(true);
+    const failed: string[] = [];
+    for (const clientId of picked) {
+      const { error } = await supabase.rpc('enroll_in_program', {
+        p_workspace_id: workspaceId,
+        p_client_id: clientId,
+        p_program_version_id: target.enrollVersionId,
+        p_track_id: trackId,
+        p_expert_id: expertId,
+      });
+      if (error) failed.push(`${clients.find((c) => c.id === clientId)?.name}: ${error.message}`);
+    }
+    setBusy(false);
+    const ok = picked.size - failed.length;
+    setPicked(new Set());
+    setMsg(
+      failed.length
+        ? { kind: 'error', text: `${ok} kayıt açıldı. Açılamayanlar: ${failed.join('; ')}` }
+        : { kind: 'ok', text: `${ok} danışan programa kaydedildi; ilk hafta açıldı.` },
+    );
+  }
+
   async function assign() {
     if (picked.size === 0) return setMsg({ kind: 'error', text: 'En az bir danışan seçin.' });
+    if (enrolling) return enroll();
     setBusy(true);
     const rows = [...picked].map((clientId) => ({
       workspace_id: workspaceId,
@@ -97,7 +145,7 @@ export function AssignDialog({
             // Form süreklidir: danışan her gün ya da istediği sıklıkta doldurur.
             schedule: { type: 'recurring', everyDays: 1, times: 52 },
           }
-        : { program_version_id: target.programVersionId }),
+        : { program_version_id: 'programVersionId' in target ? target.programVersionId : '' }),
     }));
     const { error } = await supabase.from('assignments').insert(rows);
     setBusy(false);
@@ -115,7 +163,9 @@ export function AssignDialog({
         onKeyDown={(e) => e.key === 'Escape' && onClose()}
       >
         <div className="row">
-          <h2 className="grow">Danışana ata: {title}</h2>
+          <h2 className="grow">
+            {enrolling ? 'Programa kaydet' : 'Danışana ata'}: {title}
+          </h2>
           <button type="button" className="link" onClick={onClose}>
             Kapat
           </button>
@@ -131,6 +181,18 @@ export function AssignDialog({
             </label>
           ))}
         </div>
+        {enrolling && (
+          <label>
+            Seans türü
+            <select value={trackId} onChange={(e) => setTrackId(e.target.value)}>
+              {tracks.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {isManager && (
           <label>
             Sorumlu uzman
@@ -146,7 +208,11 @@ export function AssignDialog({
         )}
         <div className="row">
           <button type="button" disabled={busy || picked.size === 0} onClick={() => void assign()}>
-            {picked.size > 1 ? `${picked.size} danışana ata` : 'Ata'}
+            {enrolling
+              ? 'Programa kaydet'
+              : picked.size > 1
+                ? `${picked.size} danışana ata`
+                : 'Ata'}
           </button>
           {msg && <span className={msg.kind}>{msg.text}</span>}
         </div>
