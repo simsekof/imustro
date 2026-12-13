@@ -29,6 +29,7 @@ interface BlockRow {
 interface InstrumentOption {
   versionId: string;
   label: string;
+  purpose: 'assessment' | 'exercise';
 }
 interface TextStyle {
   align?: 'start' | 'center' | 'end';
@@ -89,7 +90,7 @@ export function PageEditorPage() {
     void supabase
       .from('instruments')
       .select(
-        'name, instrument_versions!instrument_versions_instrument_id_fkey(id, version, status)',
+        'name, purpose, instrument_versions!instrument_versions_instrument_id_fkey(id, version, status)',
       )
       .or(`workspace_id.eq.${wsId},visibility.eq.library`)
       .order('name')
@@ -97,11 +98,16 @@ export function PageEditorPage() {
         const out: InstrumentOption[] = [];
         for (const i of (data ?? []) as {
           name: string;
+          purpose: 'assessment' | 'exercise';
           instrument_versions: { id: string; version: number; status: string }[];
         }[])
           for (const v of i.instrument_versions)
             if (v.status === 'published')
-              out.push({ versionId: v.id, label: `${i.name} (sürüm ${v.version})` });
+              out.push({
+                versionId: v.id,
+                label: `${i.name} (sürüm ${v.version})`,
+                purpose: i.purpose,
+              });
         setInstruments(out);
       });
   }, [wsId]);
@@ -368,11 +374,13 @@ function BlockEditor({
             onChange={(e) => set('instrumentVersionId', e.target.value)}
           >
             <option value="">Seçin…</option>
-            {instruments.map((o) => (
-              <option key={o.versionId} value={o.versionId}>
-                {o.label}
-              </option>
-            ))}
+            {instruments
+              .filter((o) => o.purpose === 'assessment')
+              .map((o) => (
+                <option key={o.versionId} value={o.versionId}>
+                  {o.label}
+                </option>
+              ))}
           </select>
         </label>
       )}
@@ -380,16 +388,24 @@ function BlockEditor({
       {block.type === 'exercise' && (
         <>
           <label>
-            Egzersiz kodu (raporlarda gruplamak için, ör. duygu_gunlugu)
-            <input
-              value={String(props.exerciseCode ?? '')}
+            Egzersiz / ödev formu (yayındaki sürüm; alanlar ve hatırlatma formun kendisinde)
+            <select
+              value={String(props.instrumentVersionId ?? '')}
               disabled={!editable}
-              maxLength={64}
-              onChange={(e) => set('exerciseCode', e.target.value)}
-            />
+              onChange={(e) => set('instrumentVersionId', e.target.value)}
+            >
+              <option value="">Seçin…</option>
+              {instruments
+                .filter((o) => o.purpose === 'exercise')
+                .map((o) => (
+                  <option key={o.versionId} value={o.versionId}>
+                    {o.label}
+                  </option>
+                ))}
+            </select>
           </label>
           <label>
-            Danışana yönerge
+            Sayfadaki kısa giriş (isteğe bağlı)
             <textarea
               rows={3}
               value={String(props.prompt ?? '')}
@@ -507,13 +523,16 @@ function Preview({
               </div>
             );
           }
-          if (b.type === 'exercise')
+          if (b.type === 'exercise') {
+            const o = instruments.find((x) => x.versionId === b.props.instrumentVersionId);
             return (
               <div key={b.id} className="phone-card">
-                <strong>Egzersiz</strong>
-                <p className="pre-line">{String(b.props.prompt ?? '')}</p>
+                <strong>{o?.label.replace(/ \(sürüm \d+\)$/, '') ?? 'Egzersiz'}</strong>
+                {!!b.props.prompt && <p className="pre-line">{String(b.props.prompt)}</p>}
+                <span className="phone-pill">Doldur</span>
               </div>
             );
+          }
           return (
             <div key={b.id} className="phone-card muted">
               {BLOCK_LABEL[b.type as BlockType] ?? b.type}

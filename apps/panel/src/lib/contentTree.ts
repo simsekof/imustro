@@ -111,7 +111,7 @@ export function emptyProps(type: BlockType): Record<string, unknown> {
     case 'assessment':
       return { instrumentVersionId: '' };
     case 'exercise':
-      return { exerciseCode: 'egzersiz', prompt: '' };
+      return { instrumentVersionId: '', prompt: '' };
     default:
       return {};
   }
@@ -122,8 +122,8 @@ export function blockProblem(type: string, props: unknown): string | null {
   if (type === 'text' && !String((props as { md?: unknown })?.md ?? '').trim()) return 'Metin boş.';
   if (type === 'assessment' && !(props as { instrumentVersionId?: string })?.instrumentVersionId)
     return 'Ölçek seçin.';
-  if (type === 'exercise' && !String((props as { prompt?: unknown })?.prompt ?? '').trim())
-    return 'Egzersiz yönergesini yazın.';
+  if (type === 'exercise' && !(props as { instrumentVersionId?: string })?.instrumentVersionId)
+    return 'Egzersiz formu seçin.';
   const r = Block.safeParse({ type, props });
   if (r.success) return null;
   const i = r.error.issues[0];

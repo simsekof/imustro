@@ -304,7 +304,8 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
               : {
                   type: 'exercise',
                   props: {
-                    exerciseCode: 'duygu_gunlugu',
+                    // Aşağıdaki "Duygu günlüğü" egzersiz formu (kütüphane).
+                    instrumentVersionId: seedId(T.instrumentVersion, 3),
                     prompt: 'Bugün hangi duyguyu fark ettin?',
                   },
                 },
@@ -465,6 +466,32 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       },
     ],
   });
+  const exerciseDef = InstrumentDefinition.parse({
+    instructions: 'Gün içinde fark ettiğin bir duyguyu ve onu neyin tetiklediğini yaz.',
+    items: [
+      { id: 'durum', text: 'Ne oldu?', type: 'text', multiline: true },
+      { id: 'duygu', text: 'Ne hissettin?', type: 'text' },
+      {
+        id: 'yogunluk',
+        text: 'Duygunun yoğunluğu',
+        type: 'number',
+        min: 0,
+        max: 10,
+        display: 'slider',
+      },
+      {
+        id: 'nefes',
+        text: 'Nefes egzersizini yaptım',
+        type: 'single_choice',
+        display: 'checkbox',
+        required: false,
+        options: [
+          { value: 0, label: 'Hayır' },
+          { value: 1, label: 'Evet' },
+        ],
+      },
+    ],
+  });
   const instruments = [
     {
       id: seedId(T.instrument, 1),
@@ -473,6 +500,8 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       name: 'Haftalık iyi oluş kontrolü (örnek)',
       visibility: 'library',
       license_note: 'Imustro tarafından yazılmış örnek sorular; test amaçlı.',
+      purpose: 'assessment',
+      exercise_settings: {},
     },
     {
       id: seedId(T.instrument, 2),
@@ -481,6 +510,21 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       name: 'Uyku ve destek (kliniğin kendi formu)',
       visibility: 'private',
       license_note: '',
+      purpose: 'assessment',
+      exercise_settings: {},
+    },
+    {
+      id: seedId(T.instrument, 3),
+      workspace_id: WORKSPACES.platform.id,
+      code: 'duygu_gunlugu',
+      name: 'Duygu günlüğü (örnek egzersiz)',
+      visibility: 'library',
+      license_note: 'Imustro tarafından yazılmış örnek egzersiz; test amaçlı.',
+      purpose: 'exercise',
+      exercise_settings: {
+        reminder: { mode: 'daily', time: '20:00', clientCanChange: true },
+        shareWithExpert: true,
+      },
     },
   ];
   const instrumentVersions = [
@@ -495,6 +539,12 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       instrument_id: instruments[1]?.id ?? '',
       version: 1,
       definition: clinicDef,
+    },
+    {
+      id: seedId(T.instrumentVersion, 3),
+      instrument_id: instruments[2]?.id ?? '',
+      version: 1,
+      definition: exerciseDef,
     },
   ];
 

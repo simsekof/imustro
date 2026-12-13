@@ -76,12 +76,16 @@ export const AssessmentBlock = z.object({
   props: z.object({ instrumentVersionId: z.uuid() }),
 });
 
-/** Danışanın yapacağı egzersiz (ör. duygu günlüğü); kayıtları ilerleme tablosunda. */
+/**
+ * Danışanın dolduracağı egzersiz / ödev formu (ör. duygu günlüğü). Form, ölçekler
+ * gibi `instruments` tablosundadır (purpose = 'exercise') ve SÜRÜME bağlanır;
+ * kayıtlar danışanın hesabında yanıt olarak saklanır. `prompt`: sayfadaki kısa giriş.
+ */
 export const ExerciseBlock = z.object({
   type: z.literal('exercise'),
   props: z.object({
-    exerciseCode: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/),
-    prompt: z.string().max(2000),
+    instrumentVersionId: z.uuid(),
+    prompt: z.string().max(2000).optional(),
   }),
 });
 

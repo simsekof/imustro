@@ -72,9 +72,12 @@ describe('içerik ağacı', () => {
     expect(
       blockProblem('assessment', { instrumentVersionId: '00000000-0000-4000-8000-000000000001' }),
     ).toBeNull();
-    expect(blockProblem('exercise', { exerciseCode: 'Kötü Kod', prompt: 'Yaz' })).toMatch(
-      /^exerciseCode/,
+    expect(blockProblem('exercise', { instrumentVersionId: '', prompt: 'Yaz' })).toBe(
+      'Egzersiz formu seçin.',
     );
-    expect(blockProblem('exercise', { exerciseCode: 'gunluk', prompt: 'Yaz' })).toBeNull();
+    expect(blockProblem('exercise', { instrumentVersionId: 'x' })).toMatch(/^instrumentVersionId/);
+    expect(
+      blockProblem('exercise', { instrumentVersionId: '00000000-0000-4000-8000-000000000001' }),
+    ).toBeNull();
   });
 });

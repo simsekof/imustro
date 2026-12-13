@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AnswerError, InstrumentDefinition, scoreResponse } from '../src/index.js';
+import { AnswerError, InstrumentDefinition, Reminder, scoreResponse } from '../src/index.js';
 
 // Veritabanı testindeki (supabase/tests/10_fixtures.sql) örnek ölçeğin AYNISI:
 // iki taraf aynı puanı vermeli.
@@ -82,5 +82,40 @@ describe('ölçek tanımı doğrulama', () => {
         items: [{ id: 'a', text: 'x', type: 'single_choice', options: [{ value: 1, label: 'x' }] }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('egzersiz formları', () => {
+  it('uzun not, 0–10 kaydırıcı ve onay kutusu tanımda geçerli', () => {
+    const r = InstrumentDefinition.safeParse({
+      instructions: 'Bugünü yaz.',
+      items: [
+        { id: 'not', text: 'Not', type: 'text', multiline: true },
+        { id: 'puan', text: 'Yoğunluk', type: 'number', min: 0, max: 10, display: 'slider' },
+        {
+          id: 'yaptim',
+          text: 'Yaptım',
+          type: 'single_choice',
+          display: 'checkbox',
+          options: [
+            { value: 0, label: 'Hayır' },
+            { value: 1, label: 'Evet' },
+          ],
+        },
+      ],
+    });
+    expect(r.success).toBe(true);
+  });
+  it('hatırlatma kuralları veritabanıyla aynı', () => {
+    expect(Reminder.safeParse({ mode: 'daily', time: '20:00' }).success).toBe(true);
+    expect(Reminder.safeParse({ mode: 'daily', time: '24:00' }).success).toBe(false);
+    expect(Reminder.safeParse({ mode: 'weekdays', time: '09:00', days: [] }).success).toBe(false);
+    expect(Reminder.safeParse({ mode: 'weekdays', time: '09:00', days: [1, 3] }).success).toBe(
+      true,
+    );
+    expect(
+      Reminder.safeParse({ mode: 'after_session', time: '10:00', afterDays: 15 }).success,
+    ).toBe(false);
+    expect(Reminder.safeParse({ mode: 'none' }).success).toBe(true);
   });
 });

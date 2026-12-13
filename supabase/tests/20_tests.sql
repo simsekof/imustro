@@ -362,4 +362,57 @@ insert into public.settings (key, scope, value, valid_from) values ('ai.import_m
 select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 10)$$, 'sınır 0 iken özellik kapalı');
 rollback;
 
+-- ===================== Egzersiz formları =====================
+begin; select t.as_user(:OA);
+insert into public.instruments (id, workspace_id, code, name, purpose, exercise_settings) values
+  ('00000000-0000-4000-f000-0000000000e1', :WA, 'dusunce_kaydi', 'Düşünce kaydı', 'exercise',
+   '{"reminder":{"mode":"daily","time":"20:00","clientCanChange":true},"shareWithExpert":false}');
+select t.throws($$insert into public.instruments (workspace_id, code, name, purpose, exercise_settings) values ('00000000-0000-4000-d000-00000000000a', 'x_bad', 'x', 'exercise', '{"reminder":{"mode":"daily","time":"25:00"}}')$$, 'geçersiz hatırlatma saati reddedilir');
+select t.throws($$insert into public.instruments (workspace_id, code, name, purpose, exercise_settings) values ('00000000-0000-4000-d000-00000000000a', 'x_bad2', 'x', 'exercise', '{"reminder":{"mode":"weekdays","time":"09:00","days":[0,8]}}')$$, 'geçersiz gün reddedilir');
+insert into public.instrument_versions (id, instrument_id, version, definition) values
+  ('00000000-0000-4000-f000-0000000000e2', '00000000-0000-4000-f000-0000000000e1', 1,
+   '{"instructions":"Bugünkü düşünceni yaz.","items":[{"id":"durum","type":"text","multiline":true},{"id":"yogunluk","type":"number","min":0,"max":10,"display":"slider"},{"id":"yaptim","type":"single_choice","display":"checkbox","options":[{"value":0,"label":"Hayır"},{"value":1,"label":"Evet"}]}]}');
+update public.instrument_versions set status = 'published' where id = '00000000-0000-4000-f000-0000000000e2';
+select t.ok((select status from public.instrument_versions where id = '00000000-0000-4000-f000-0000000000e2') = 'published', 'uzun not, 0–10 ve onay kutusu içeren form yayınlanır');
+insert into public.assignments (id, workspace_id, client_id, expert_id, instrument_version_id, schedule)
+  values ('00000000-0000-4000-c000-0000000000e1', :WA, :C1, :E, '00000000-0000-4000-f000-0000000000e2', '{"type":"recurring","everyDays":1,"times":30}');
+select t.ok((select reminder ->> 'time' from public.assignments where id = '00000000-0000-4000-c000-0000000000e1') = '20:00', 'formun hatırlatması atamaya kopyalandı');
+select t.ok((select not share_with_expert from public.assignments where id = '00000000-0000-4000-c000-0000000000e1'), 'paylaşmama tercihi atamaya kopyalandı');
+insert into public.assignments (id, workspace_id, client_id, expert_id, instrument_version_id, reminder)
+  values ('00000000-0000-4000-c000-0000000000e2', :WA, :C1, :E, '00000000-0000-4000-f000-0000000000e2', '{"mode":"after_session","time":"10:00","afterDays":2,"clientCanChange":false}');
+select t.ok((select reminder ->> 'mode' from public.assignments where id = '00000000-0000-4000-c000-0000000000e2') = 'after_session', 'uzman atamada farklı hatırlatma seçebilir');
+select public.copy_instrument_to_workspace('00000000-0000-4000-f000-0000000000e2', :WA) as cv \gset
+select t.ok((select purpose = 'exercise' and exercise_settings ? 'reminder' from public.instruments i join public.instrument_versions v on v.instrument_id = i.id where v.id = :'cv'), 'kopya formun türünü ve ayarlarını taşır');
+
+select t.as_user(:C1);
+select public.submit_assessment('00000000-0000-4000-f000-0000000000e2', '{"durum":"Toplantıda gerildim","yogunluk":6,"yaptim":1}', '00000000-0000-4000-c000-0000000000e1');
+select t.ok((select count(*) from public.my_exercise_entries()) = 1, 'danışan kendi kaydını görür');
+select t.ok((select answers ->> 'durum' from public.my_exercise_entries('00000000-0000-4000-f000-0000000000e1')) = 'Toplantıda gerildim', 'danışan notunu okur');
+select t.ok((select count(*) from public.my_exercise_entries()) = 1 and (select count(*) from public.my_exercise_entries() where not shared) = 1, 'kayıt paylaşılmadı olarak işaretlendi');
+select public.set_my_reminder('00000000-0000-4000-c000-0000000000e1', '{"mode":"daily","time":"08:30","clientCanChange":false}');
+select t.ok((select reminder ->> 'time' from public.assignments where id = '00000000-0000-4000-c000-0000000000e1') = '08:30', 'danışan hatırlatma saatini değiştirir');
+select t.ok((select (reminder ->> 'clientCanChange')::boolean from public.assignments where id = '00000000-0000-4000-c000-0000000000e1'), 'danışan değiştirme iznini kendinden alamaz');
+select t.throws($$select public.set_my_reminder('00000000-0000-4000-c000-0000000000e1', '{"mode":"daily","time":"99:00"}')$$, 'geçersiz saat reddedilir');
+select t.throws($$select public.set_my_reminder('00000000-0000-4000-c000-0000000000e2', '{"mode":"none"}')$$, 'uzmanın kilitlediği hatırlatma değiştirilemez');
+update public.assignments set share_with_expert = true where id = '00000000-0000-4000-c000-0000000000e1';
+select t.ok((select share_with_expert from public.assignments where id = '00000000-0000-4000-c000-0000000000e1') = false, 'paylaşım ayarı danışanca değişmedi');
+
+select t.as_user(:E);
+select t.ok((select count(*) from public.assessment_responses where instrument_id = '00000000-0000-4000-f000-0000000000e1') = 0, 'uzman paylaşılmayan notu okuyamaz');
+select t.ok((select count(*) from public.response_log(:WA, :C1) where not shared) = 1, 'uzman formun doldurulduğunu görür');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.assessment_responses where instrument_id = '00000000-0000-4000-f000-0000000000e1') = 0, 'klinik sahibi de paylaşılmayan notu okuyamaz');
+update public.assignments set share_with_expert = true where id = '00000000-0000-4000-c000-0000000000e1';
+select t.ok((select count(*) from public.assessment_responses where instrument_id = '00000000-0000-4000-f000-0000000000e1') = 0, 'sonradan açılan paylaşım eski notu açmaz');
+select t.as_user(:C1);
+select public.submit_assessment('00000000-0000-4000-f000-0000000000e2', '{"durum":"Daha iyi","yogunluk":3,"yaptim":1}', '00000000-0000-4000-c000-0000000000e1');
+select t.as_user(:E);
+select t.ok((select count(*) from public.assessment_responses where instrument_id = '00000000-0000-4000-f000-0000000000e1') = 1, 'paylaşım açıldıktan sonraki not uzmana görünür');
+select t.as_user(:OB);
+select t.throws(format($$select * from public.response_log(%L, %L)$$, :WA, :C1), 'başka klinik kayıt listesini göremez');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.my_exercise_entries()) = 0, 'danışan başkasının kaydını görmez');
+select t.throws(format($$select * from public.response_log(%L, %L)$$, :WA, :C1), 'danışan kayıt listesini göremez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'
