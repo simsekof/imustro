@@ -13,6 +13,8 @@ import type {
 } from '@imustro/shared';
 import { nextItemId } from './instrumentDraft';
 
+export { DAY_LABEL, reminderText } from '@imustro/shared';
+
 export type FieldKind = 'short' | 'long' | 'scale' | 'choice' | 'check';
 
 export const FIELD_KIND_LABEL: Record<FieldKind, string> = {
@@ -111,8 +113,6 @@ export function renumber(options: readonly { label: string }[]) {
   return options.map((o, i) => ({ value: i + 1, label: o.label }));
 }
 
-export const DAY_LABEL = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'] as const;
-
 export const DEFAULT_REMINDER: Reminder = { mode: 'daily', time: '20:00', clientCanChange: true };
 
 export interface FullSettings {
@@ -142,24 +142,5 @@ export function withMode(r: Reminder, mode: Reminder['mode']): Reminder {
       return { mode, time, days: 'days' in r ? r.days : [1, 3, 5], clientCanChange };
     case 'after_session':
       return { mode, time, afterDays: 'afterDays' in r ? r.afterDays : 2, clientCanChange };
-  }
-}
-
-/** Danışana gösterilecek tek cümlelik özet. */
-export function reminderText(r: Reminder): string {
-  switch (r.mode) {
-    case 'none':
-      return 'Hatırlatma yok; danışan istediği zaman doldurur.';
-    case 'daily':
-      return `Her gün ${r.time}'de, o gün doldurmadıysa hatırlatılır.`;
-    case 'weekdays':
-      return `${[...r.days]
-        .sort()
-        .map((d) => DAY_LABEL[d - 1])
-        .join(', ')} günleri ${r.time}'de hatırlatılır.`;
-    case 'after_session':
-      return r.afterDays === 0
-        ? `Seans günü ${r.time}'de bir kez hatırlatılır.`
-        : `Seanstan ${r.afterDays} gün sonra ${r.time}'de bir kez hatırlatılır.`;
   }
 }

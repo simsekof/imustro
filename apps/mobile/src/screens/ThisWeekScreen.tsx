@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type AssignmentRow, relativeDay, type Task, toTasks } from '../lib/forms';
 import { supabase } from '../lib/supabase';
 import { buildWeekItems, KIND_LABEL, type PageRow, type WeekItem } from '../lib/week';
 import { useTheme } from '../theme';
@@ -46,17 +48,44 @@ async function loadWeek(): Promise<WeekState | null> {
   };
 }
 
+/** Atanan formlar/ölçekler ve egzersizlerin son kayıt zamanı (iki küçük sorgu, paralel). */
+async function loadTasks(): Promise<{ tasks: Task[]; last: Record<string, string> }> {
+  const { data: u } = await supabase.auth.getUser();
+  const [a, e] = await Promise.all([
+    supabase
+      .from('assignments')
+      .select(
+        'id, reminder, share_with_expert, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
+      )
+      .eq('status', 'active')
+      .eq('client_id', u.user?.id ?? '')
+      .not('instrument_version_id', 'is', null),
+    supabase.rpc('my_exercise_entries'),
+  ]);
+  if (a.error) throw a.error;
+  const last: Record<string, string> = {};
+  for (const r of (e.data ?? []) as { assignment_id: string | null; submitted_at: string }[])
+    if (r.assignment_id && !last[r.assignment_id]) last[r.assignment_id] = r.submitted_at;
+  return { tasks: toTasks((a.data ?? []) as unknown as AssignmentRow[]), last };
+}
+
 export function ThisWeekScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<WeekState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [tasks, setTasks] = useState<{ tasks: Task[]; last: Record<string, string> }>({
+    tasks: [],
+    last: {},
+  });
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      setState(await loadWeek());
+      const [w, tk] = await Promise.all([loadWeek(), loadTasks()]);
+      setState(w);
+      setTasks(tk);
       setError(null);
     } catch {
       setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
@@ -65,9 +94,12 @@ export function ThisWeekScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  // Form doldurup geri dönünce "bugün dolduruldu" bilgisi tazelensin.
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
 
   return (
     <FlatList
@@ -89,10 +121,35 @@ export function ThisWeekScreen() {
           </Text>
           <Text style={[styles.title, { color: t.text }]}>{state?.title ?? ' '}</Text>
           {error && <Text style={{ color: t.error }}>{error}</Text>}
-          {!state && !refreshing && !error && (
+          {!state && !refreshing && !error && tasks.tasks.length === 0 && (
             <Text style={{ color: t.muted }}>
               Henüz açık bir haftan yok. Programın başlayınca burada görünecek.
             </Text>
+          )}
+          {tasks.tasks.length > 0 && (
+            <View style={styles.tasks}>
+              <Text style={[styles.section, { color: t.text }]}>Egzersizlerim ve formlarım</Text>
+              {tasks.tasks.map((k) => {
+                const last = tasks.last[k.assignmentId];
+                return (
+                  <Pressable
+                    key={k.assignmentId}
+                    accessibilityRole="button"
+                    onPress={() => router.push(`/form/${k.assignmentId}`)}
+                    style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
+                  >
+                    <Text style={[styles.cardTitle, { color: t.text }]}>{k.name}</Text>
+                    <Text style={{ color: t.muted }}>
+                      {k.purpose === 'exercise' ? 'Egzersiz' : 'Kısa test'}
+                      {last ? ` · son kayıt ${relativeDay(last)}` : ' · henüz doldurulmadı'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {state && (
+                <Text style={[styles.section, { color: t.text }]}>Bu haftanın içeriği</Text>
+              )}
+            </View>
           )}
         </View>
       }
@@ -132,5 +189,7 @@ const styles = StyleSheet.create({
   kicker: { fontSize: 14 },
   title: { fontSize: 24, fontWeight: '600' },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 4 },
+  tasks: { gap: 10, marginTop: 12 },
+  section: { fontSize: 18, fontWeight: '600', marginTop: 4 },
   cardTitle: { fontSize: 16, fontWeight: '600' },
 });
