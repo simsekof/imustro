@@ -1,13 +1,19 @@
-import { slugCode } from '@imustro/shared';
+import { type ExerciseSettings, type InstrumentPurpose, slugCode } from '@imustro/shared';
 import { supabase } from './supabase';
 
 /**
- * Yeni ölçek + boş taslak sürüm oluşturur. Kod addan üretilir; aynı kod
+ * Yeni ölçek ya da egzersiz formu + boş taslak sürüm oluşturur. Kod addan üretilir; aynı kod
  * varsa sonuna sayı eklenerek yeniden denenir. Taslak sürümün kimliğini döndürür.
  */
 export async function createInstrument(
   workspaceId: string,
-  meta: { name: string; description: string; license_note?: string },
+  meta: {
+    name: string;
+    description: string;
+    license_note?: string;
+    purpose?: InstrumentPurpose;
+    exercise_settings?: ExerciseSettings;
+  },
 ): Promise<{ id: string; versionId: string }> {
   let code = slugCode(meta.name);
   for (let k = 2; k < 20; k++) {

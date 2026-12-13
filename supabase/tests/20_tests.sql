@@ -415,4 +415,15 @@ select t.ok((select count(*) from public.my_exercise_entries()) = 0, 'danışan 
 select t.throws(format($$select * from public.response_log(%L, %L)$$, :WA, :C1), 'danışan kayıt listesini göremez');
 rollback;
 
+-- ===================== Kütüphane özeti =====================
+begin; select t.as_user(:OA);
+select t.ok((select count(*) from public.library_overview(:WA) where item_type = 'program') >= 1, 'klinik kütüphane özetinde programları görür');
+select t.ok((select bool_and(workspace_id = :WA::uuid or published_version_id is not null) from public.library_overview(:WA)), 'başkasının yayında olmayan içeriği listelenmez');
+select t.ok((select pages from public.library_overview(:WA) where id = (select program_id from public.program_versions where id = :V1)) > 0, 'sayfa sayısı hesaplanır');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.library_overview(:WB) where workspace_id = :WA) = 0, 'başka kliniğin özel içeriği görünmez');
+select t.as_user(:C1);
+select t.ok((select coalesce(max(clients), 0) from public.library_overview(:WA)) <= 1, 'danışan yalnız kendini sayabilir, başkalarını görmez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

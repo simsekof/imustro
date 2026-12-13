@@ -49,6 +49,7 @@ export function InstrumentsPage() {
     const { data, error: e } = await supabase
       .from('instruments')
       .select(INSTRUMENT_COLUMNS)
+      .eq('purpose', 'assessment')
       .or(`workspace_id.eq.${wsId},visibility.eq.library`)
       .order('name');
     if (e) return setError(e.message);

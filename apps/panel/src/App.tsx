@@ -8,6 +8,7 @@ import { BrandPage } from './pages/BrandPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
+import { ExerciseFormEditorPage } from './pages/ExerciseFormEditorPage';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
 import { InstrumentsPage } from './pages/InstrumentsPage';
@@ -57,6 +58,7 @@ function Gate() {
           <>
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
+            <Route path="/kutuphane/form/:id" element={<ExerciseFormEditorPage />} />
             <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />
             <Route path="/kutuphane/:id/sayfa/:pageId" element={<PageEditorPage />} />
           </>

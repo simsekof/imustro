@@ -19,9 +19,21 @@ interface Quota {
  * fonksiyonunda yapay zekâyla ölçek yapısına dönüştürülür; sonuç TASLAK olarak
  * oluşturucuda açılır. Hiçbir şey otomatik yayınlanmaz.
  */
-export function ImportInstrument({ workspaceId }: { workspaceId: string }) {
+export function ImportInstrument({
+  workspaceId,
+  startOpen = false,
+  onClose,
+}: {
+  workspaceId: string;
+  startOpen?: boolean;
+  onClose?: () => void;
+}) {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(startOpen);
+  const setOpen = (v: boolean) => {
+    setOpenState(v);
+    if (!v) onClose?.();
+  };
   const [quota, setQuota] = useState<Quota | null>(null);
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');

@@ -89,10 +89,11 @@ export function ClientDetailPage() {
     void supabase
       .from('instrument_versions')
       .select(
-        'id, definition, instrument:instruments!instrument_versions_instrument_id_fkey!inner(id, name, workspace_id, visibility)',
+        'id, definition, instrument:instruments!instrument_versions_instrument_id_fkey!inner(id, name, workspace_id, visibility, purpose)',
       )
       .eq('status', 'published')
       .or(`workspace_id.eq.${wsId},visibility.eq.library`, { referencedTable: 'instrument' })
+      .eq('instrument.purpose', 'assessment')
       .then(({ data }) => {
         type Row = {
           id: string;
