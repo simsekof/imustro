@@ -47,7 +47,10 @@ export function useSetting<K extends SettingKey>(
         validFrom: r.valid_from,
         validTo: r.valid_to,
       }));
-      setValue(resolveSetting(key, records, { at: new Date(), workspaceId, expertId: expertId ?? null }).value);
+      setValue(
+        resolveSetting(key, records, { at: new Date(), workspaceId, expertId: expertId ?? null })
+          .value,
+      );
     });
     return () => {
       alive = false;
