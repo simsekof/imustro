@@ -209,6 +209,35 @@ select t.as_user(:OA);
 select t.throws($$select public.copy_instrument_to_workspace('00000000-0000-4000-f000-000000000011', '00000000-0000-4000-d000-00000000000a')$$, 'lisanslı (kopyalanamaz) kütüphane ölçeği kopyalanamaz');
 rollback;
 
+-- ===================== İçerik düzenleyicisi =====================
+begin; select t.as_user(:OA);
+select public.copy_program_to_workspace('00000000-0000-4000-b000-000000000011', :WA) as pv \gset
+select (select id from public.modules where program_version_id = :'pv' and position = 2) as m2 \gset
+select public.move_content('module', :'m2', -1);
+select t.ok((select position from public.modules where id = :'m2') = 1, 'modül bir yukarı taşındı (tek işlemde yer değiştirme)');
+select t.ok((select count(distinct position) from public.modules where program_version_id = :'pv') = 2, 'sıra numaraları çakışmadı');
+select public.move_content('module', :'m2', -1);
+select t.ok((select position from public.modules where id = :'m2') = 1, 'en baştaki öğe yukarı taşınınca yerinde kalır');
+select t.throws($$select public.move_content('tablo', gen_random_uuid(), 1)$$, 'bilinmeyen içerik türü reddedilir');
+select t.throws(format($$select public.publish_program_version(%L)$$, :'pv'), 'içeriği olmayan sayfa varken yayınlanamaz');
+insert into public.blocks (program_version_id, page_id, position, type, props)
+  select :'pv', id, 1, 'text', '{"md":"Ek"}' from public.pages p
+  where p.program_version_id = :'pv' and not exists (select 1 from public.blocks b where b.page_id = p.id);
+select public.publish_program_version(:'pv');
+select t.ok((select status from public.program_versions where id = :'pv') = 'published', 'kliniğin kopyası yayınlandı');
+select t.throws(format($$select public.move_content('module', %L, 1)$$, :'m2'), 'yayınlanmış sürümde sıra değişmez');
+select (select program_id from public.program_versions where id = :'pv') as prog \gset
+select public.new_program_draft(:'prog') as pv2 \gset
+select t.ok(public.new_program_draft(:'prog') = :'pv2'::uuid, 'taslak varken ikinci taslak açılmaz');
+select t.ok((select count(*) from public.pages where program_version_id = :'pv2') =
+            (select count(*) from public.pages where program_version_id = :'pv'), 'yeni taslak yayındaki sürümün kopyası');
+select public.publish_program_version(:'pv2');
+select t.ok((select status from public.program_versions where id = :'pv') = 'archived', 'yeni sürüm yayınlanınca eskisi arşive gider');
+select t.as_user(:OB);
+select t.throws(format($$select public.publish_program_version(%L)$$, :'pv2'), 'başka klinik yayınlayamaz');
+select t.throws(format($$select public.new_program_draft(%L)$$, :'prog'), 'başka klinik taslak açamaz');
+rollback;
+
 -- ===================== Ekip ekranı =====================
 begin; select t.as_user(:OA);
 select t.ok((select count(*) from public.team_overview(:WA) where email like '%@test.invalid') >= 3, 'klinik sahibi ekibini e-postasıyla görür');
