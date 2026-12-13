@@ -1,0 +1,509 @@
+import type { InstrumentDefinition, Scores } from '@imustro/shared';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { useAuth } from '../auth/AuthProvider';
+import { fmtDate } from '../lib/labels';
+import { chartGeometry, nextDue, type Schedule } from '../lib/progress';
+import { supabase } from '../lib/supabase';
+import { useSetting } from '../lib/useSetting';
+
+interface AssignmentRow {
+  id: string;
+  expert_id: string | null;
+  schedule: Schedule;
+  status: 'active' | 'completed' | 'cancelled';
+  show_scores: boolean;
+  note: string;
+  created_at: string;
+  instrument_version: {
+    id: string;
+    version: number;
+    instrument: { id: string; name: string } | null;
+  } | null;
+}
+
+interface ResponseRow {
+  id: string;
+  instrument_id: string;
+  instrument_version_id: string;
+  assignment_id: string | null;
+  scores: Scores;
+  submitted_at: string;
+}
+
+interface InstrumentOption {
+  versionId: string;
+  instrumentId: string;
+  name: string;
+  library: boolean;
+  bands: NonNullable<InstrumentDefinition['scoring']>['bands'];
+}
+
+const ASSIGNMENT_COLUMNS =
+  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments(id, name))';
+
+const STATUS_LABEL = { active: 'Sürüyor', completed: 'Tamamlandı', cancelled: 'İptal' } as const;
+
+const scheduleText = (s: Schedule) =>
+  s.type === 'once' ? 'Bir kez' : `${s.everyDays} günde bir, ${s.times} kez`;
+
+/** Danışan ayrıntısı: ölçek atamaları ve gelişim. */
+export function ClientDetailPage() {
+  const { id: clientId } = useParams();
+  const { current } = useAuth();
+  const wsId = current?.id ?? null;
+  const [name, setName] = useState('');
+  const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [responses, setResponses] = useState<ResponseRow[]>([]);
+  const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!wsId || !clientId) return;
+    const [p, a, r] = await Promise.all([
+      supabase.from('profiles').select('display_name').eq('id', clientId).maybeSingle(),
+      supabase
+        .from('assignments')
+        .select(ASSIGNMENT_COLUMNS)
+        .eq('workspace_id', wsId)
+        .eq('client_id', clientId)
+        .not('instrument_version_id', 'is', null)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('assessment_responses')
+        .select('id, instrument_id, instrument_version_id, assignment_id, scores, submitted_at')
+        .eq('workspace_id', wsId)
+        .eq('client_id', clientId)
+        .order('submitted_at')
+        .limit(500),
+    ]);
+    setError(p.error?.message ?? a.error?.message ?? r.error?.message ?? null);
+    setName(p.data?.display_name ?? '');
+    setAssignments((a.data ?? []) as unknown as AssignmentRow[]);
+    setResponses((r.data ?? []) as ResponseRow[]);
+  }, [wsId, clientId]);
+
+  // Atanabilir ölçekler: kliniğin ve kütüphanenin yayındaki sürümleri (bantlar grafiğin ölçeği için).
+  useEffect(() => {
+    if (!wsId) return;
+    void supabase
+      .from('instrument_versions')
+      .select('id, definition, instrument:instruments!inner(id, name, workspace_id, visibility)')
+      .eq('status', 'published')
+      .or(`workspace_id.eq.${wsId},visibility.eq.library`, { referencedTable: 'instruments' })
+      .then(({ data }) => {
+        type Row = {
+          id: string;
+          definition: InstrumentDefinition;
+          instrument: { id: string; name: string; workspace_id: string; visibility: string };
+        };
+        setInstruments(
+          ((data ?? []) as unknown as Row[])
+            .map((v) => ({
+              versionId: v.id,
+              instrumentId: v.instrument.id,
+              name: v.instrument.name,
+              library: v.instrument.workspace_id !== wsId,
+              bands: v.definition.scoring?.bands,
+            }))
+            .sort((x, y) => x.name.localeCompare(y.name, 'tr')),
+        );
+      });
+  }, [wsId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const byInstrument = useMemo(() => {
+    const m = new Map<string, ResponseRow[]>();
+    for (const r of responses) m.set(r.instrument_id, [...(m.get(r.instrument_id) ?? []), r]);
+    return m;
+  }, [responses]);
+
+  const instrumentName = (instrumentId: string) =>
+    instruments.find((i) => i.instrumentId === instrumentId)?.name ??
+    assignments.find((a) => a.instrument_version?.instrument?.id === instrumentId)
+      ?.instrument_version?.instrument?.name ??
+    'Ölçek';
+
+  return (
+    <section className="stack">
+      <p>
+        <Link to="/danisanlar">← Danışanlar</Link>
+      </p>
+      <h1>{name || 'Danışan'}</h1>
+      {error && <p className="error">{error}</p>}
+
+      <fieldset className="card stack">
+        <legend>Gelişim</legend>
+        {byInstrument.size === 0 ? (
+          <p className="muted">Henüz doldurulmuş ölçek yok.</p>
+        ) : (
+          [...byInstrument.entries()].map(([instId, rows]) => (
+            <ProgressBlock
+              key={instId}
+              name={instrumentName(instId)}
+              rows={rows}
+              bands={instruments.find((i) => i.instrumentId === instId)?.bands}
+            />
+          ))
+        )}
+      </fieldset>
+
+      {wsId && clientId && (
+        <AssignForm
+          workspaceId={wsId}
+          clientId={clientId}
+          instruments={instruments}
+          onCreated={load}
+        />
+      )}
+
+      <fieldset className="card stack">
+        <legend>Ölçek atamaları</legend>
+        {assignments.length === 0 ? (
+          <p className="muted">Bu danışana henüz ölçek atanmadı.</p>
+        ) : (
+          <AssignmentTable rows={assignments} responses={responses} onChanged={load} />
+        )}
+      </fieldset>
+    </section>
+  );
+}
+
+function ProgressBlock({
+  name,
+  rows,
+  bands,
+}: {
+  name: string;
+  rows: ResponseRow[];
+  bands: InstrumentOption['bands'];
+}) {
+  const points = rows
+    .filter((r) => typeof r.scores.total === 'number')
+    .map((r) => ({ at: r.submitted_at, value: r.scores.total as number }));
+  const totalBands = (bands ?? []).filter((b) => b.scale === 'total');
+  const yRange = totalBands.length
+    ? {
+        min: Math.min(...totalBands.map((b) => b.min)),
+        max: Math.max(...totalBands.map((b) => b.max)),
+      }
+    : undefined;
+  const box = { width: 560, height: 180, pad: 24 };
+  const g = chartGeometry(points, box, yRange);
+  const last = rows[rows.length - 1];
+  const lastBand = last?.scores.bands.total;
+  return (
+    <div className="stack progress-block">
+      <div className="row">
+        <strong>{name}</strong>
+        <span className="muted">
+          {rows.length} ölçüm · son: {fmtDate(last?.submitted_at)} · puan{' '}
+          {last?.scores.total ?? '—'}
+          {lastBand && ` (${lastBand.label})`}
+        </span>
+      </div>
+      {g && (
+        <svg
+          viewBox={`0 0 ${box.width} ${box.height}`}
+          className="chart"
+          role="img"
+          aria-label={`${name} toplam puanının zaman içindeki değişimi`}
+        >
+          <line x1={box.pad} x2={box.width - box.pad} y1={box.pad} y2={box.pad} className="grid" />
+          <line
+            x1={box.pad}
+            x2={box.width - box.pad}
+            y1={box.height - box.pad}
+            y2={box.height - box.pad}
+            className="grid"
+          />
+          <text x={4} y={box.pad + 4} className="axis">
+            {g.yMax}
+          </text>
+          <text x={4} y={box.height - box.pad + 4} className="axis">
+            {g.yMin}
+          </text>
+          <path d={g.path} className="line" />
+          {g.dots.map((d) => (
+            <g key={d.at}>
+              <circle cx={d.x} cy={d.y} r={4} className="dot" />
+              <text x={d.x} y={d.y - 9} textAnchor="middle" className="label">
+                {d.value}
+              </text>
+              <title>
+                {fmtDate(d.at)}: {d.value}
+              </title>
+            </g>
+          ))}
+        </svg>
+      )}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Tarih</th>
+            <th>Toplam</th>
+            <th>Alt ölçekler</th>
+            <th>Yorum</th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...rows].reverse().map((r) => (
+            <tr key={r.id}>
+              <td>{fmtDate(r.submitted_at)}</td>
+              <td>{r.scores.total ?? '—'}</td>
+              <td>
+                {Object.entries(r.scores.subscales)
+                  .map(([k, v]) => `${k}: ${v ?? '—'}`)
+                  .join(' · ') || '—'}
+              </td>
+              <td>
+                {Object.values(r.scores.bands)
+                  .map((b) => b.label)
+                  .join(' · ') || '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AssignForm({
+  workspaceId,
+  clientId,
+  instruments,
+  onCreated,
+}: {
+  workspaceId: string;
+  clientId: string;
+  instruments: InstrumentOption[];
+  onCreated: () => void;
+}) {
+  const { session, roles } = useAuth();
+  const me = session?.user.id ?? null;
+  const isManager = roles.includes('owner') || roles.includes('admin');
+  const [experts, setExperts] = useState<{ id: string; name: string }[]>([]);
+  // Uzman kendi adına atar; uzman olmayan yönetici sorumlu uzmanı listeden seçer.
+  const [expertId, setExpertId] = useState<string>(roles.includes('expert') ? (me ?? '') : '');
+  const showDefault = useSetting('assessments.show_scores_to_client', {
+    workspaceId,
+    expertId: expertId || null,
+  });
+  const [versionId, setVersionId] = useState('');
+  const [recurring, setRecurring] = useState(false);
+  const [everyDays, setEveryDays] = useState('14');
+  const [times, setTimes] = useState('6');
+  const [showScores, setShowScores] = useState(false);
+  const [touchedShow, setTouchedShow] = useState(false);
+  const [note, setNote] = useState('');
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Uzman listesi yalnız yöneticiye gerekir (uzman kendi adına atar).
+  useEffect(() => {
+    if (!isManager) return;
+    void supabase.rpc('team_overview', { p_workspace_id: workspaceId }).then(({ data }) => {
+      const list = (
+        (data ?? []) as { user_id: string; display_name: string; role: string; status: string }[]
+      )
+        .filter((m) => m.role === 'expert' && m.status === 'active')
+        .map((m) => ({ id: m.user_id, name: m.display_name }));
+      setExperts(list);
+    });
+  }, [isManager, workspaceId]);
+
+  useEffect(() => {
+    if (!touchedShow && showDefault !== undefined) setShowScores(showDefault);
+  }, [showDefault, touchedShow]);
+
+  async function assign() {
+    if (!versionId) return setMsg({ kind: 'error', text: 'Bir ölçek seçin.' });
+    const ed = Number(everyDays);
+    const tm = Number(times);
+    if (
+      recurring &&
+      (!Number.isInteger(ed) || ed < 1 || ed > 90 || !Number.isInteger(tm) || tm < 1 || tm > 52)
+    )
+      return setMsg({ kind: 'error', text: 'Aralık 1–90 gün, tekrar 1–52 olmalı.' });
+    setBusy(true);
+    const { error } = await supabase.from('assignments').insert({
+      workspace_id: workspaceId,
+      client_id: clientId,
+      expert_id: expertId || null,
+      instrument_version_id: versionId,
+      schedule: recurring ? { type: 'recurring', everyDays: ed, times: tm } : { type: 'once' },
+      show_scores: showScores,
+      note: note.trim(),
+      created_by: me,
+    });
+    setBusy(false);
+    if (error) return setMsg({ kind: 'error', text: `Atanamadı: ${error.message}` });
+    setMsg({ kind: 'ok', text: 'Atandı. Danışan uygulamada ölçeği görecek.' });
+    setNote('');
+    onCreated();
+  }
+
+  return (
+    <fieldset className="card stack">
+      <legend>Ölçek ata</legend>
+      <div className="row">
+        <label>
+          Ölçek
+          <select value={versionId} onChange={(e) => setVersionId(e.target.value)}>
+            <option value="">Seçin…</option>
+            {instruments.map((i) => (
+              <option key={i.versionId} value={i.versionId}>
+                {i.name}
+                {i.library ? ' (kütüphane)' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        {isManager && (
+          <label>
+            Sorumlu uzman
+            <select value={expertId} onChange={(e) => setExpertId(e.target.value)}>
+              <option value="">—</option>
+              {experts.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="row">
+        <label className="check">
+          <input type="radio" checked={!recurring} onChange={() => setRecurring(false)} />
+          Bir kez
+        </label>
+        <label className="check">
+          <input type="radio" checked={recurring} onChange={() => setRecurring(true)} />
+          Tekrarlı
+        </label>
+        {recurring && (
+          <>
+            <input
+              className="narrow"
+              inputMode="numeric"
+              value={everyDays}
+              aria-label="Kaç günde bir"
+              onChange={(e) => setEveryDays(e.target.value)}
+            />
+            <span>günde bir,</span>
+            <input
+              className="narrow"
+              inputMode="numeric"
+              value={times}
+              aria-label="Kaç kez"
+              onChange={(e) => setTimes(e.target.value)}
+            />
+            <span>kez</span>
+          </>
+        )}
+      </div>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={showScores}
+          onChange={(e) => {
+            setTouchedShow(true);
+            setShowScores(e.target.checked);
+          }}
+        />
+        Puanı ve yorumu danışana göster
+      </label>
+      <label>
+        Danışana not (isteğe bağlı)
+        <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <div className="row">
+        <button type="button" disabled={busy} onClick={() => void assign()}>
+          Ata
+        </button>
+        {msg && <span className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</span>}
+      </div>
+    </fieldset>
+  );
+}
+
+function AssignmentTable({
+  rows,
+  responses,
+  onChanged,
+}: {
+  rows: AssignmentRow[];
+  responses: ResponseRow[];
+  onChanged: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  async function update(id: string, patch: Partial<Pick<AssignmentRow, 'status' | 'show_scores'>>) {
+    const { error: e } = await supabase.from('assignments').update(patch).eq('id', id);
+    setError(e?.message ?? null);
+    onChanged();
+  }
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Ölçek</th>
+            <th>Plan</th>
+            <th>Yapılan</th>
+            <th>Sıradaki</th>
+            <th>Puan danışana</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((a) => {
+            const done = responses.filter((r) => r.assignment_id === a.id).length;
+            const due = a.status === 'active' ? nextDue(a.created_at, a.schedule, done) : null;
+            return (
+              <tr key={a.id} className={a.status === 'cancelled' ? 'muted' : ''}>
+                <td>
+                  {a.instrument_version?.instrument?.name ?? 'Ölçek'}
+                  <small className="muted"> · s{a.instrument_version?.version}</small>
+                  <br />
+                  <small className="muted">
+                    {STATUS_LABEL[a.status]} · {fmtDate(a.created_at)}
+                  </small>
+                </td>
+                <td>{scheduleText(a.schedule)}</td>
+                <td>{done}</td>
+                <td>{due ? fmtDate(due.toISOString()) : '—'}</td>
+                <td>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={a.show_scores}
+                      onChange={(e) => void update(a.id, { show_scores: e.target.checked })}
+                    />
+                    {a.show_scores ? 'Görünür' : 'Gizli'}
+                  </label>
+                </td>
+                <td>
+                  {a.status === 'active' && (
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() => void update(a.id, { status: 'cancelled' })}
+                    >
+                      İptal et
+                    </button>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </>
+  );
+}

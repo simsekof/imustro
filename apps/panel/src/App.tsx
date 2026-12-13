@@ -5,6 +5,8 @@ import { Layout } from './components/Layout';
 import { isConfigured } from './lib/supabase';
 import { NAV, PANEL_ROLES } from './nav';
 import { BrandPage } from './pages/BrandPage';
+import { ClientDetailPage } from './pages/ClientDetailPage';
+import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
@@ -19,6 +21,7 @@ const PAGES: Record<string, ReactNode> = {
   '/ekip': <TeamPage />,
   '/marka': <BrandPage />,
   '/olcekler': <InstrumentsPage />,
+  '/danisanlar': <ClientsPage />,
 };
 
 function Gate() {
@@ -47,7 +50,10 @@ function Gate() {
           />
         ))}
         {roles.some((r) => PANEL_ROLES.includes(r)) && (
-          <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
+          <>
+            <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
+            <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
+          </>
         )}
         <Route path="*" element={<ComingSoon title="Sayfa bulunamadı" stage="—" />} />
       </Route>
