@@ -53,12 +53,12 @@ export function PageEditorPage() {
 
   const load = useCallback(async () => {
     if (!pageId) return;
+    // Sayfanın sürümüne doğrudan yabancı anahtarı yok (haftaya bileşik anahtarla bağlı):
+    // sürüm ve program bilgisi ikinci sorguda okunur.
     const [p, b] = await Promise.all([
       supabase
         .from('pages')
-        .select(
-          'id, title, required, hidden_by_default, program_version_id, program_versions(status, programs(workspace_id, name))',
-        )
+        .select('id, title, required, hidden_by_default, program_version_id')
         .eq('id', pageId)
         .single(),
       supabase
@@ -68,7 +68,13 @@ export function PageEditorPage() {
         .order('position'),
     ]);
     if (p.error) return setMsg({ kind: 'error', text: p.error.message });
-    setPage(p.data as unknown as PageInfo);
+    const v = await supabase
+      .from('program_versions')
+      .select('status, programs!program_versions_program_id_fkey(workspace_id, name)')
+      .eq('id', p.data.program_version_id)
+      .single();
+    if (v.error) return setMsg({ kind: 'error', text: v.error.message });
+    setPage({ ...p.data, program_versions: v.data } as unknown as PageInfo);
     setBlocks((b.data ?? []) as BlockRow[]);
   }, [pageId]);
 
