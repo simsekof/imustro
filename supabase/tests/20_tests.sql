@@ -448,4 +448,18 @@ select t.as_user(:OB);
 select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020'), 'başka klinik kayıt açamaz');
 rollback;
 
+-- ===================== Terapi yaklaşımları =====================
+begin; select t.as_user(:P);
+insert into public.therapy_approaches (id, name, position) values ('00000000-0000-4000-e000-0000000000f1', 'Test yaklaşımı', 99);
+insert into public.program_approaches (program_id, approach_id) values ((select program_id from public.program_versions where id = :V1), '00000000-0000-4000-e000-0000000000f1');
+select t.ok((select count(*) from public.therapy_approaches) >= 8, 'platform yaklaşım ekler (başlangıç listesi + yeni)');
+select t.throws($$insert into public.program_approaches values ('00000000-0000-4000-b000-0000000000a1', '00000000-0000-4000-e000-0000000000f1')$$, 'klinik içeriğine yaklaşım etiketi konmaz');
+select t.as_user(:OA);
+select t.ok((select '00000000-0000-4000-e000-0000000000f1'::uuid = any (approaches) from public.library_overview(:WA) where id = (select program_id from public.program_versions where id = :V1)), 'klinik kütüphane içeriğinin yaklaşımını görür');
+select t.throws($$insert into public.therapy_approaches (name) values ('Klinik yaklaşımı')$$, 'klinik yaklaşım listesini değiştiremez');
+delete from public.program_approaches;
+select t.as_user(:P);
+select t.ok((select count(*) from public.program_approaches) = 1, 'klinik etiket silemez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

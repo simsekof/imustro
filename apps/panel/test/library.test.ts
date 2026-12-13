@@ -7,7 +7,13 @@ import {
   reminderText,
   withMode,
 } from '../src/lib/exerciseForm';
-import { countsByFilter, filterItems, type LibraryItem, summaryLine } from '../src/lib/library';
+import {
+  countsByFilter,
+  filterItems,
+  groupByApproach,
+  type LibraryItem,
+  summaryLine,
+} from '../src/lib/library';
 
 const WS = 'ws-a';
 const item = (p: Partial<LibraryItem>): LibraryItem => ({
@@ -27,6 +33,7 @@ const item = (p: Partial<LibraryItem>): LibraryItem => ({
   pages: 48,
   fields: null,
   clients: 0,
+  approaches: [],
   ...p,
 });
 
@@ -76,5 +83,29 @@ describe('egzersiz formu', () => {
       reminder: { mode: 'none', clientCanChange: true },
       shareWithExpert: true,
     });
+  });
+});
+
+describe('terapi yaklaşımı', () => {
+  const A = [
+    { id: 'act', name: 'ACT', position: 2, active: true },
+    { id: 'bdt', name: 'BDT', position: 1, active: true },
+    { id: 'eski', name: 'Eski', position: 3, active: false },
+  ];
+  const items = [
+    item({ id: '1', workspace_id: 'p', approaches: ['bdt', 'act'] }),
+    item({ id: '2', workspace_id: 'p', approaches: ['act'] }),
+    item({ id: '3', workspace_id: 'p', approaches: ['eski'] }),
+  ];
+  it('yaklaşım başlıkları altında gruplar; etiketsiz ve gizli yaklaşımlılar Diğer', () => {
+    expect(groupByApproach(items, A).map((g) => [g.name, g.items.map((i) => i.id)])).toEqual([
+      ['BDT', ['1']],
+      ['ACT', ['1', '2']],
+      ['Diğer', ['3']],
+    ]);
+  });
+  it('yaklaşıma göre süzer', () => {
+    const o = { workspaceId: WS, tab: 'library' as const, query: '', filter: 'all' as const };
+    expect(filterItems(items, { ...o, approach: 'act' }).map((i) => i.id)).toEqual(['1', '2']);
   });
 });

@@ -6,11 +6,13 @@ import { AssignDialog } from '../components/AssignDialog';
 import { DEFAULT_REMINDER, emptyForm } from '../lib/exerciseForm';
 import { createInstrument } from '../lib/instrumentApi';
 import {
+  type Approach,
   countsByFilter,
   editPath,
   FILTER_LABEL,
   filterItems,
   filterKey,
+  groupByApproach,
   type LibraryFilter,
   type LibraryItem,
   type LibraryTab,
@@ -67,27 +69,66 @@ export function LibraryPage() {
   const [creating, setCreating] = useState<CreateKind | null>(null);
   const [assigning, setAssigning] = useState<LibraryItem | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [approaches, setApproaches] = useState<Approach[]>([]);
+  const [approach, setApproach] = useState<string | null>(null);
+  const [managing, setManaging] = useState(false);
   const navigate = useNavigate();
 
   const load = useCallback(async () => {
     if (!wsId) return;
-    const { data, error } = await supabase.rpc('library_overview', { p_workspace_id: wsId });
-    if (error) return setMsg(error.message);
-    setItems((data ?? []) as LibraryItem[]);
+    const [l, a] = await Promise.all([
+      supabase.rpc('library_overview', { p_workspace_id: wsId }),
+      supabase.from('therapy_approaches').select('id, name, position, active').order('position'),
+    ]);
+    if (l.error) return setMsg(l.error.message);
+    setItems((l.data ?? []) as LibraryItem[]);
+    setApproaches((a.data ?? []) as Approach[]);
   }, [wsId]);
+
+  // Yaklaşımlar yalnız Imustro kütüphanesinde: klinikte "Imustro kütüphanesi" sekmesi,
+  // platformda kendi içerikleri (kütüphanenin kendisi).
+  const byApproach = isPlatform ? tab === 'own' : tab === 'library';
+  const activeApproaches = approaches.filter((a) => a.active);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const ap = byApproach ? approach : null;
   const shown = useMemo(
-    () => filterItems(items ?? [], { workspaceId: wsId ?? '', tab, query, filter }),
-    [items, wsId, tab, query, filter],
+    () => filterItems(items ?? [], { workspaceId: wsId ?? '', tab, query, filter, approach: ap }),
+    [items, wsId, tab, query, filter, ap],
   );
   const counts = useMemo(
-    () => countsByFilter(items ?? [], { workspaceId: wsId ?? '', tab, query }),
-    [items, wsId, tab, query],
+    () => countsByFilter(items ?? [], { workspaceId: wsId ?? '', tab, query, approach: ap }),
+    [items, wsId, tab, query, ap],
   );
+  // Klinik, kütüphanede yaklaşım seçmediyse içerikleri yaklaşım başlıkları altında görür.
+  const groups = useMemo(
+    () => (byApproach && !isPlatform && !ap ? groupByApproach(shown, approaches) : null),
+    [byApproach, isPlatform, ap, shown, approaches],
+  );
+
+  async function toggleApproach(i: LibraryItem, approachId: string, on: boolean) {
+    const table = i.item_type === 'form' ? 'instrument_approaches' : 'program_approaches';
+    const key = i.item_type === 'form' ? 'instrument_id' : 'program_id';
+    const { error } = on
+      ? await supabase.from(table).insert({ [key]: i.id, approach_id: approachId })
+      : await supabase.from(table).delete().eq(key, i.id).eq('approach_id', approachId);
+    if (error) return setMsg(error.message);
+    setItems(
+      (items ?? []).map((x) =>
+        x.id === i.id && x.item_type === i.item_type
+          ? {
+              ...x,
+              approaches: on
+                ? [...x.approaches, approachId]
+                : x.approaches.filter((y) => y !== approachId),
+            }
+          : x,
+      ),
+    );
+  }
 
   async function copy(i: LibraryItem) {
     if (!i.published_version_id || !wsId) return;
@@ -190,6 +231,14 @@ export function LibraryPage() {
         ))}
       </div>
 
+      {isPlatform && managing && (
+        <ApproachManager
+          approaches={approaches}
+          onChanged={load}
+          onClose={() => setManaging(false)}
+        />
+      )}
+
       <div className="tabs" role="tablist">
         <button
           type="button"
@@ -213,11 +262,41 @@ export function LibraryPage() {
         )}
       </div>
 
+      {byApproach && (activeApproaches.length > 0 || isPlatform) && (
+        <div className="row wrap tight">
+          <small className="muted">Yaklaşım:</small>
+          <button
+            type="button"
+            className={!approach ? 'chip on' : 'chip'}
+            aria-pressed={!approach}
+            onClick={() => setApproach(null)}
+          >
+            Tümü
+          </button>
+          {activeApproaches.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className={approach === a.id ? 'chip on' : 'chip'}
+              aria-pressed={approach === a.id}
+              onClick={() => setApproach(approach === a.id ? null : a.id)}
+            >
+              {a.name}
+            </button>
+          ))}
+          {isPlatform && (
+            <button type="button" className="link" onClick={() => setManaging(!managing)}>
+              Yaklaşımları düzenle
+            </button>
+          )}
+        </div>
+      )}
+
       {items === null ? (
         <p className="muted">Yükleniyor…</p>
       ) : shown.length === 0 ? (
         <div className="card empty">
-          {query || filter !== 'all' ? (
+          {query || filter !== 'all' || ap ? (
             <p className="muted">Aramanıza uyan içerik yok.</p>
           ) : tab === 'own' ? (
             <p className="muted">
@@ -229,18 +308,26 @@ export function LibraryPage() {
           )}
         </div>
       ) : (
-        <div className="lib-grid">
-          {shown.map((i) => (
-            <LibraryCard
-              key={`${i.item_type}-${i.id}`}
-              item={i}
-              own={tab === 'own'}
-              canAssign={isStaff && !isPlatform}
-              onCopy={() => void copy(i)}
-              onAssign={() => setAssigning(i)}
-            />
-          ))}
-        </div>
+        (groups ?? [{ id: 'all', name: '', items: shown }]).map((g) => (
+          <section key={g.id ?? 'diger'} className="stack tight">
+            {g.name && <h2 className="group-title">{g.name}</h2>}
+            <div className="lib-grid">
+              {g.items.map((i) => (
+                <LibraryCard
+                  key={`${i.item_type}-${i.id}`}
+                  item={i}
+                  own={tab === 'own'}
+                  canAssign={isStaff && !isPlatform}
+                  approaches={byApproach ? approaches : []}
+                  editApproaches={isPlatform && tab === 'own'}
+                  onToggleApproach={(id, on) => void toggleApproach(i, id, on)}
+                  onCopy={() => void copy(i)}
+                  onAssign={() => setAssigning(i)}
+                />
+              ))}
+            </div>
+          </section>
+        ))
       )}
 
       {assigning?.published_version_id && wsId && (
@@ -277,15 +364,23 @@ function LibraryCard({
   item: i,
   own,
   canAssign,
+  approaches,
+  editApproaches,
+  onToggleApproach,
   onCopy,
   onAssign,
 }: {
   item: LibraryItem;
   own: boolean;
   canAssign: boolean;
+  approaches: Approach[];
+  editApproaches: boolean;
+  onToggleApproach: (approachId: string, on: boolean) => void;
   onCopy: () => void;
   onAssign: () => void;
 }) {
+  const [tagging, setTagging] = useState(false);
+  const tags = approaches.filter((a) => (i.approaches ?? []).includes(a.id));
   // Haftalık programa kayıt açılır; egzersiz ve form atanır. Kütüphanedekiler de doğrudan kullanılabilir.
   const assignable = canAssign && !!i.published_version;
   return (
@@ -303,6 +398,40 @@ function LibraryCard({
       <h2>{i.name}</h2>
       {i.description && <p className="muted clamp">{i.description}</p>}
       <p className="muted small">{summaryLine(i, own)}</p>
+      {(tags.length > 0 || editApproaches) && (
+        <div className="row wrap tight">
+          {tags.map((a) => (
+            <span key={a.id} className="pill approach-pill">
+              {a.name}
+            </span>
+          ))}
+          {editApproaches && (
+            <button
+              type="button"
+              className="link small"
+              aria-expanded={tagging}
+              onClick={() => setTagging(!tagging)}
+            >
+              {tags.length ? 'Yaklaşımları değiştir' : '+ Yaklaşım ekle'}
+            </button>
+          )}
+        </div>
+      )}
+      {tagging && (
+        <fieldset className="plain stack tight" aria-label="Terapi yaklaşımları">
+          {approaches.map((a) => (
+            <label key={a.id} className="check small">
+              <input
+                type="checkbox"
+                checked={(i.approaches ?? []).includes(a.id)}
+                onChange={(e) => onToggleApproach(a.id, e.target.checked)}
+              />
+              {a.name}
+              {!a.active && <span className="muted"> (gizli)</span>}
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="row tight">
         {own ? (
           <Link className="btn" to={editPath(i)}>
@@ -448,6 +577,136 @@ function NewProgram({
         </button>
         {error && <span className="error">{error}</span>}
       </div>
+    </fieldset>
+  );
+}
+
+/** Platform: terapi yaklaşımı listesini yönetir (ekle, adlandır, sırala, gizle). */
+function ApproachManager({
+  approaches,
+  onChanged,
+  onClose,
+}: {
+  approaches: Approach[];
+  onChanged: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const list = [...approaches].sort((a, b) => a.position - b.position);
+
+  async function run(p: PromiseLike<{ error: { message: string } | null }>) {
+    const { error: e } = await p;
+    setError(
+      e ? (e.message.includes('duplicate') ? 'Bu adla bir yaklaşım zaten var.' : e.message) : null,
+    );
+    await onChanged();
+  }
+
+  async function swap(i: number, d: -1 | 1) {
+    const a = list[i];
+    const b = list[i + d];
+    if (!a || !b) return;
+    await run(
+      Promise.all([
+        supabase.from('therapy_approaches').update({ position: b.position }).eq('id', a.id),
+        supabase
+          .from('therapy_approaches')
+          .update({ position: a.position === b.position ? a.position + d : a.position })
+          .eq('id', b.id),
+      ]).then((r) => r.find((x) => x.error) ?? { error: null }),
+    );
+  }
+
+  return (
+    <fieldset className="card stack">
+      <legend>Terapi yaklaşımları (Imustro kütüphanesi)</legend>
+      <p className="muted small">
+        Klinikler kütüphanede bu yaklaşımlara göre süzer ve içerikleri bu başlıklar altında görür.
+        Gizlenen yaklaşım kliniklere gösterilmez; etiketleri silinmez.
+      </p>
+      {list.map((a, i) => (
+        <div key={a.id} className="row wrap tight">
+          <input
+            className="grow"
+            aria-label="Yaklaşım adı"
+            defaultValue={a.name}
+            maxLength={80}
+            onBlur={(e) =>
+              e.target.value.trim() &&
+              e.target.value.trim() !== a.name &&
+              void run(
+                supabase
+                  .from('therapy_approaches')
+                  .update({ name: e.target.value.trim() })
+                  .eq('id', a.id),
+              )
+            }
+          />
+          <button
+            type="button"
+            className="link"
+            disabled={i === 0}
+            onClick={() => void swap(i, -1)}
+            aria-label="Yukarı"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={i === list.length - 1}
+            onClick={() => void swap(i, 1)}
+            aria-label="Aşağı"
+          >
+            ↓
+          </button>
+          <label className="check small">
+            <input
+              type="checkbox"
+              checked={a.active}
+              onChange={(e) =>
+                void run(
+                  supabase
+                    .from('therapy_approaches')
+                    .update({ active: e.target.checked })
+                    .eq('id', a.id),
+                )
+              }
+            />
+            Görünür
+          </label>
+        </div>
+      ))}
+      <div className="row wrap tight">
+        <input
+          className="grow"
+          placeholder="Yeni yaklaşım, ör. EMDR"
+          value={name}
+          maxLength={80}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <button
+          type="button"
+          disabled={!name.trim()}
+          onClick={() => {
+            const n = name.trim();
+            setName('');
+            void run(
+              supabase.from('therapy_approaches').insert({
+                name: n,
+                position: (list[list.length - 1]?.position ?? 0) + 1,
+              }),
+            );
+          }}
+        >
+          Ekle
+        </button>
+        <button type="button" className="link" onClick={onClose}>
+          Kapat
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
     </fieldset>
   );
 }

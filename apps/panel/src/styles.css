@@ -720,3 +720,12 @@ fieldset.plain {
 .answers dd {
   margin: 0;
 }
+.group-title {
+  font-size: 1.05rem;
+  margin: 8px 0 0;
+}
+.approach-pill {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
+  font-weight: 600;
+}
