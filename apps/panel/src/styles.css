@@ -700,3 +700,23 @@ fieldset.plain {
   margin: 0;
   min-width: 0;
 }
+.entry-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.answers {
+  margin: 6px 0 4px;
+  display: grid;
+  gap: 6px;
+}
+.answers dt {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.answers dd {
+  margin: 0;
+}

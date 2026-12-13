@@ -6,6 +6,7 @@ import { fmtDate } from '../lib/labels';
 import { chartGeometry, nextDue, type Schedule } from '../lib/progress';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
+import { ExerciseLog } from './ExerciseLog';
 
 interface AssignmentRow {
   id: string;
@@ -18,7 +19,7 @@ interface AssignmentRow {
   instrument_version: {
     id: string;
     version: number;
-    instrument: { id: string; name: string } | null;
+    instrument: { id: string; name: string; purpose: 'assessment' | 'exercise' } | null;
   } | null;
 }
 
@@ -40,7 +41,7 @@ interface InstrumentOption {
 }
 
 const ASSIGNMENT_COLUMNS =
-  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments!instrument_versions_instrument_id_fkey(id, name))';
+  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))';
 
 const STATUS_LABEL = { active: 'Sürüyor', completed: 'Tamamlandı', cancelled: 'İptal' } as const;
 
@@ -54,6 +55,7 @@ export function ClientDetailPage() {
   const wsId = current?.id ?? null;
   const [name, setName] = useState('');
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
+  const [exerciseAssignments, setExerciseAssignments] = useState<AssignmentRow[]>([]);
   const [responses, setResponses] = useState<ResponseRow[]>([]);
   const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +73,10 @@ export function ClientDetailPage() {
         .order('created_at', { ascending: false }),
       supabase
         .from('assessment_responses')
-        .select('id, instrument_id, instrument_version_id, assignment_id, scores, submitted_at')
+        .select(
+          'id, instrument_id, instrument_version_id, assignment_id, scores, submitted_at, instrument:instruments!inner(purpose)',
+        )
+        .eq('instrument.purpose', 'assessment')
         .eq('workspace_id', wsId)
         .eq('client_id', clientId)
         .order('submitted_at')
@@ -79,7 +84,11 @@ export function ClientDetailPage() {
     ]);
     setError(p.error?.message ?? a.error?.message ?? r.error?.message ?? null);
     setName(p.data?.display_name ?? '');
-    setAssignments((a.data ?? []) as unknown as AssignmentRow[]);
+    const all = (a.data ?? []) as unknown as AssignmentRow[];
+    setAssignments(all.filter((x) => x.instrument_version?.instrument?.purpose !== 'exercise'));
+    setExerciseAssignments(
+      all.filter((x) => x.instrument_version?.instrument?.purpose === 'exercise'),
+    );
     setResponses((r.data ?? []) as ResponseRow[]);
   }, [wsId, clientId]);
 
@@ -137,6 +146,15 @@ export function ClientDetailPage() {
       </p>
       <h1>{name || 'Danışan'}</h1>
       {error && <p className="error">{error}</p>}
+
+      {wsId && clientId && (
+        <ExerciseLog
+          workspaceId={wsId}
+          clientId={clientId}
+          assignments={exerciseAssignments}
+          onChanged={load}
+        />
+      )}
 
       <fieldset className="card stack">
         <legend>Gelişim</legend>
