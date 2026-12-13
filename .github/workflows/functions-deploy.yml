@@ -34,9 +34,9 @@ jobs:
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::error::ANTHROPIC_API_KEY gizli ayarı yok"; exit 1
           fi
-          supabase secrets set --project-ref "$PROJECT_REF" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
+          supabase secrets set --remote="$PROJECT_REF" --yes ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
       # Oturum denetimi fonksiyonun içinde, veritabanında yapılır (begin_ai_import
       # oturumsuz isteği reddeder; model çağrılmaz). Ağ geçidinin eski tip JWT
       # denetimi yeni imzalama anahtarlarıyla uyumsuz olabildiği için kapalı.
       - name: instrument-import fonksiyonunu yayınla
-        run: supabase functions deploy instrument-import --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy instrument-import --remote="$PROJECT_REF" --no-verify-jwt --yes
