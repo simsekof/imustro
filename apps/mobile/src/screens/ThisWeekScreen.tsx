@@ -1,8 +1,11 @@
+import { resolveSetting, type SettingRecord } from '@imustro/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type AssignmentRow, relativeDay, type Task, toTasks } from '../lib/forms';
+import { syncReminders } from '../lib/notifications';
+import { planReminders } from '../lib/reminderPlan';
 import { supabase } from '../lib/supabase';
 import { buildWeekItems, KIND_LABEL, type PageRow, type WeekItem } from '../lib/week';
 import { useTheme } from '../theme';
@@ -49,13 +52,17 @@ async function loadWeek(): Promise<WeekState | null> {
 }
 
 /** Atanan formlar/ölçekler ve egzersizlerin son kayıt zamanı (iki küçük sorgu, paralel). */
-async function loadTasks(): Promise<{ tasks: Task[]; last: Record<string, string> }> {
+async function loadTasks(): Promise<{
+  tasks: Task[];
+  last: Record<string, string>;
+  workspaceId: string | null;
+}> {
   const { data: u } = await supabase.auth.getUser();
   const [a, e] = await Promise.all([
     supabase
       .from('assignments')
       .select(
-        'id, reminder, share_with_expert, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
+        'id, workspace_id, reminder, share_with_expert, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
       )
       .eq('status', 'active')
       .eq('client_id', u.user?.id ?? '')
@@ -66,7 +73,55 @@ async function loadTasks(): Promise<{ tasks: Task[]; last: Record<string, string
   const last: Record<string, string> = {};
   for (const r of (e.data ?? []) as { assignment_id: string | null; submitted_at: string }[])
     if (r.assignment_id && !last[r.assignment_id]) last[r.assignment_id] = r.submitted_at;
-  return { tasks: toTasks((a.data ?? []) as unknown as AssignmentRow[]), last };
+  const rows = (a.data ?? []) as unknown as (AssignmentRow & { workspace_id: string })[];
+  return { tasks: toTasks(rows), last, workspaceId: rows[0]?.workspace_id ?? null };
+}
+
+/** Günlük bildirim sınırı (yönetici ayarı; genel > klinik katmanları). */
+async function maxPerDay(workspaceId: string | null): Promise<number> {
+  const { data } = await supabase
+    .from('settings')
+    .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
+    .eq('key', 'notifications.max_per_day');
+  const records: SettingRecord[] = (
+    (data ?? []) as {
+      key: string;
+      scope: SettingRecord['scope'];
+      workspace_id: string | null;
+      scope_ref: string | null;
+      value: unknown;
+      valid_from: string;
+      valid_to: string | null;
+    }[]
+  ).map((r) => ({
+    key: r.key,
+    scope: r.scope,
+    workspaceId: r.workspace_id,
+    scopeId: r.scope_ref,
+    value: r.value,
+    validFrom: r.valid_from,
+    validTo: r.valid_to,
+  }));
+  return resolveSetting('notifications.max_per_day', records, {
+    at: new Date(),
+    workspaceId,
+    expertId: null,
+  }).value;
+}
+
+/** Telefondaki yerel hatırlatmaları güncel atamalara göre yeniden kurar. */
+async function refreshReminders(t: Awaited<ReturnType<typeof loadTasks>>) {
+  const inputs = t.tasks
+    .filter((k) => k.purpose === 'exercise')
+    .map((k) => ({
+      assignmentId: k.assignmentId,
+      reminder: k.reminder,
+      lastEntry: t.last[k.assignmentId] ?? null,
+    }));
+  const limit = inputs.some((i) => i.reminder && i.reminder.mode !== 'none')
+    ? await maxPerDay(t.workspaceId)
+    : 0;
+  await syncReminders(planReminders(inputs, { now: new Date(), maxPerDay: limit }));
 }
 
 export function ThisWeekScreen() {
@@ -87,6 +142,7 @@ export function ThisWeekScreen() {
       setState(w);
       setTasks(tk);
       setError(null);
+      void refreshReminders(tk);
     } catch {
       setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
     } finally {
