@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ArchivedList } from '../components/ArchivedList';
+import { ConfirmButton } from '../components/ConfirmButton';
+import { deleteLibraryItem, deleteMessage } from '../lib/deleteItem';
 import { createInstrument } from '../lib/instrumentApi';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
@@ -42,6 +45,8 @@ export function InstrumentsPage() {
   const [own, setOwn] = useState<InstrumentRow[]>([]);
   const [library, setLibrary] = useState<InstrumentRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
 
   const load = useCallback(async () => {
     if (!wsId) return;
@@ -50,6 +55,7 @@ export function InstrumentsPage() {
       .from('instruments')
       .select(INSTRUMENT_COLUMNS)
       .eq('purpose', 'assessment')
+      .is('archived_at', null)
       .or(`workspace_id.eq.${wsId},visibility.eq.library`)
       .order('name');
     if (e) return setError(e.message);
@@ -62,6 +68,17 @@ export function InstrumentsPage() {
     void load();
   }, [load]);
 
+  async function remove(r: InstrumentRow) {
+    setError(null);
+    setNotice(null);
+    try {
+      setNotice(deleteMessage(r.name, await deleteLibraryItem('instrument', r.id)));
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   return (
     <section className="stack">
       <h1>Ölçme araçları</h1>
@@ -71,6 +88,7 @@ export function InstrumentsPage() {
         eder.
       </p>
       {error && <p className="error">{error}</p>}
+      {notice && <p className="ok">{notice}</p>}
       {wsId && (
         <div className="row">
           <NewInstrument workspaceId={wsId} />
@@ -82,7 +100,20 @@ export function InstrumentsPage() {
         {own.length === 0 ? (
           <p className="muted">Henüz ölçek yok. Yeni oluşturun ya da kütüphaneden kopyalayın.</p>
         ) : (
-          <InstrumentTable rows={own} showLibraryFlag={isPlatform} />
+          <InstrumentTable rows={own} showLibraryFlag={isPlatform} onDelete={remove} />
+        )}
+        {wsId && (
+          <>
+            <button
+              type="button"
+              className="link small"
+              aria-expanded={showArchive}
+              onClick={() => setShowArchive(!showArchive)}
+            >
+              {showArchive ? 'Arşivi gizle' : 'Arşivi göster'}
+            </button>
+            {showArchive && <ArchivedList workspaceId={wsId} what="scales" onRestored={load} />}
+          </>
         )}
       </fieldset>
       {!isPlatform && wsId && (
@@ -113,9 +144,11 @@ function StatusCell({ row }: { row: InstrumentRow }) {
 function InstrumentTable({
   rows,
   showLibraryFlag,
+  onDelete,
 }: {
   rows: InstrumentRow[];
   showLibraryFlag: boolean;
+  onDelete: (r: InstrumentRow) => Promise<void>;
 }) {
   return (
     <table className="table">
@@ -140,8 +173,9 @@ function InstrumentTable({
               <StatusCell row={r} />
             </td>
             <td>{fmtDate(publishedOf(r)?.published_at)}</td>
-            <td>
+            <td className="row tight">
               <Link to={`/olcekler/${r.id}`}>Aç</Link>
+              <ConfirmButton label="Sil" onConfirm={() => onDelete(r)} />
             </td>
           </tr>
         ))}

@@ -2,7 +2,10 @@ import { slugCode } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ArchivedList } from '../components/ArchivedList';
 import { AssignDialog } from '../components/AssignDialog';
+import { ConfirmButton } from '../components/ConfirmButton';
+import { deleteLibraryItem, deleteMessage } from '../lib/deleteItem';
 import { DEFAULT_REMINDER, emptyForm } from '../lib/exerciseForm';
 import { createInstrument } from '../lib/instrumentApi';
 import {
@@ -69,6 +72,8 @@ export function LibraryPage() {
   const [creating, setCreating] = useState<CreateKind | null>(null);
   const [assigning, setAssigning] = useState<LibraryItem | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
   const [approaches, setApproaches] = useState<Approach[]>([]);
   const [approach, setApproach] = useState<string | null>(null);
   const [managing, setManaging] = useState(false);
@@ -160,6 +165,18 @@ export function LibraryPage() {
     if (nv) navigate(`/kutuphane/${nv.program_id}`);
   }
 
+  async function remove(i: LibraryItem) {
+    setMsg(null);
+    setNotice(null);
+    try {
+      const outcome = await deleteLibraryItem(i.item_type, i.id);
+      setNotice(deleteMessage(i.name, outcome));
+      await load();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  }
+
   function pick(kind: CreateKind) {
     setMenu(false);
     setCreating(kind);
@@ -195,6 +212,7 @@ export function LibraryPage() {
       </div>
 
       {msg && <p className="error">{msg}</p>}
+      {notice && <p className="ok">{notice}</p>}
       {wsId && (creating === 'course' || creating === 'exercise') && (
         <NewProgram workspaceId={wsId} kind={creating} onCancel={() => setCreating(null)} />
       )}
@@ -323,11 +341,26 @@ export function LibraryPage() {
                   onToggleApproach={(id, on) => void toggleApproach(i, id, on)}
                   onCopy={() => void copy(i)}
                   onAssign={() => setAssigning(i)}
+                  onDelete={isStaff && tab === 'own' ? () => remove(i) : null}
                 />
               ))}
             </div>
           </section>
         ))
+      )}
+
+      {isStaff && tab === 'own' && wsId && (
+        <div className="stack tight">
+          <button
+            type="button"
+            className="link small"
+            aria-expanded={showArchive}
+            onClick={() => setShowArchive(!showArchive)}
+          >
+            {showArchive ? 'Arşivi gizle' : 'Arşivi göster'}
+          </button>
+          {showArchive && <ArchivedList workspaceId={wsId} what="library" onRestored={load} />}
+        </div>
       )}
 
       {assigning?.published_version_id && wsId && (
@@ -369,6 +402,7 @@ function LibraryCard({
   onToggleApproach,
   onCopy,
   onAssign,
+  onDelete,
 }: {
   item: LibraryItem;
   own: boolean;
@@ -378,6 +412,7 @@ function LibraryCard({
   onToggleApproach: (approachId: string, on: boolean) => void;
   onCopy: () => void;
   onAssign: () => void;
+  onDelete: (() => Promise<void>) | null;
 }) {
   const [tagging, setTagging] = useState(false);
   const tags = approaches.filter((a) => (i.approaches ?? []).includes(a.id));
@@ -452,6 +487,7 @@ function LibraryCard({
             {filterKey(i) === 'course' ? 'Programa kaydet' : 'Danışana ata'}
           </button>
         )}
+        {onDelete && <ConfirmButton label="Sil" onConfirm={onDelete} />}
       </div>
     </article>
   );

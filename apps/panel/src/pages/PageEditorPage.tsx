@@ -92,6 +92,7 @@ export function PageEditorPage() {
       .select(
         'name, purpose, instrument_versions!instrument_versions_instrument_id_fkey(id, version, status)',
       )
+      .is('archived_at', null)
       .or(`workspace_id.eq.${wsId},visibility.eq.library`)
       .order('name')
       .then(({ data }) => {

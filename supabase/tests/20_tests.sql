@@ -462,4 +462,49 @@ select t.as_user(:P);
 select t.ok((select count(*) from public.program_approaches) = 1, 'klinik etiket silemez');
 rollback;
 
+-- ===================== Kütüphanede silme =====================
+begin; select t.as_anon(); reset role; -- kurulum (RLS dışı)
+-- Hiç kullanılmamış taslak program: tamamen silinir (sürüm, modül ve sayfalarıyla).
+insert into public.programs (id, workspace_id, code, name) values ('00000000-0000-4000-b000-0000000000d1', :WA, 'silinecek', 'Silinecek');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-0000000000d2', '00000000-0000-4000-b000-0000000000d1', 1);
+insert into public.modules (program_version_id, position, code, title) values ('00000000-0000-4000-b000-0000000000d2', 1, 'mm', 'M');
+select t.as_user(:OA);
+select t.ok(public.delete_library_item('program', '00000000-0000-4000-b000-0000000000d1') = 'deleted', 'kullanılmamış program tamamen silinir');
+select t.ok((select count(*) from public.program_versions where id = '00000000-0000-4000-b000-0000000000d2') = 0, 'sürümleri de silinir');
+-- Yayınlanmış ama kullanılmamış form: silinir.
+insert into public.instruments (id, workspace_id, code, name, purpose) values ('00000000-0000-4000-f000-0000000000d1', :WA, 'sil_form', 'Silinecek form', 'exercise');
+insert into public.instrument_versions (id, instrument_id, version, definition) values ('00000000-0000-4000-f000-0000000000d2', '00000000-0000-4000-f000-0000000000d1', 1, '{"items":[{"id":"n","type":"text"}]}');
+update public.instrument_versions set status = 'published' where id = '00000000-0000-4000-f000-0000000000d2';
+-- Uzman başkasının içeriğini silemez.
+select t.as_user(:E);
+select t.throws($$select public.delete_library_item('form', '00000000-0000-4000-f000-0000000000d1')$$, 'uzman başkasının oluşturduğu içeriği silemez');
+select t.as_user(:OB);
+select t.throws($$select public.delete_library_item('form', '00000000-0000-4000-f000-0000000000d1')$$, 'başka klinik silemez');
+select t.as_anon(); reset role;
+-- Bir programın sayfasında kullanılan form arşivlenir, silinmez.
+insert into public.programs (id, workspace_id, code, name) values ('00000000-0000-4000-b000-0000000000d3', :WA, 'formlu', 'Formlu');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-0000000000d4', '00000000-0000-4000-b000-0000000000d3', 1);
+insert into public.modules (id, program_version_id, position, code, title) values ('00000000-0000-4000-b000-0000000000d5', '00000000-0000-4000-b000-0000000000d4', 1, 'mm', 'M');
+insert into public.weeks (id, program_version_id, module_id, position, title) values ('00000000-0000-4000-b000-0000000000d6', '00000000-0000-4000-b000-0000000000d4', '00000000-0000-4000-b000-0000000000d5', 1, 'H');
+insert into public.pages (id, program_version_id, week_id, position, title) values ('00000000-0000-4000-b000-0000000000d7', '00000000-0000-4000-b000-0000000000d4', '00000000-0000-4000-b000-0000000000d6', 1, 'S');
+insert into public.blocks (program_version_id, page_id, position, type, props) values ('00000000-0000-4000-b000-0000000000d4', '00000000-0000-4000-b000-0000000000d7', 1, 'exercise', '{"instrumentVersionId":"00000000-0000-4000-f000-0000000000d2"}');
+select t.as_user(:OA);
+select t.ok(public.delete_library_item('form', '00000000-0000-4000-f000-0000000000d1') = 'archived', 'program sayfasında kullanılan form arşivlenir');
+select t.ok((select count(*) from public.instrument_versions where id = '00000000-0000-4000-f000-0000000000d2') = 1, 'arşivlenen formun sürümü durur');
+select t.ok((select count(*) from public.library_overview(:WA) where id = '00000000-0000-4000-f000-0000000000d1') = 0, 'arşivlenen form kütüphanede görünmez');
+select t.throws(format($$insert into public.assignments (workspace_id, client_id, instrument_version_id) values (%L, %L, '00000000-0000-4000-f000-0000000000d2')$$, :WA, :C1), 'arşivlenen form yeni atanamaz');
+select t.throws($$select public.delete_library_item('form', '00000000-0000-4000-f000-0000000000d1')$$, 'arşivdeki içerik ikinci kez silinmez');
+select public.restore_library_item('form', '00000000-0000-4000-f000-0000000000d1');
+select t.ok((select count(*) from public.library_overview(:WA) where id = '00000000-0000-4000-f000-0000000000d1') = 1, 'arşivden geri alınan form kütüphaneye döner');
+-- Danışanı olan kütüphane programı (platform): arşivlenir, kayıt sürer, yeni kayıt ve kopya olmaz.
+select t.as_user(:P);
+select t.ok(public.delete_library_item('program', (select program_id from public.program_versions where id = :V1)) = 'archived', 'danışanı olan program arşivlenir');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.enrollments where program_version_id = :V1) >= 1, 'mevcut kayıtlar korunur');
+select t.ok((select count(*) from public.library_overview(:WA) where id = (select program_id from public.program_versions where id = :V1)) = 0, 'arşivlenen program klinik kütüphanesinde görünmez');
+select t.throws(format($$select public.enroll_in_program(%L, %L, %L, %L)$$, :WA, :C2, :V1, '00000000-0000-4000-e000-000000000020'), 'arşivlenen programa yeni kayıt açılmaz');
+select t.throws(format($$select public.copy_program_to_workspace(%L, %L)$$, :V1, :WA), 'arşivlenen program kopyalanamaz');
+select t.throws(format($$select public.restore_library_item('program', %L)$$, (select program_id from public.program_versions where id = :V1)), 'klinik platform içeriğini geri alamaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

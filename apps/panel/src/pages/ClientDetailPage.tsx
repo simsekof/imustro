@@ -103,6 +103,7 @@ export function ClientDetailPage() {
       .eq('status', 'published')
       .or(`workspace_id.eq.${wsId},visibility.eq.library`, { referencedTable: 'instrument' })
       .eq('instrument.purpose', 'assessment')
+      .is('instrument.archived_at', null)
       .then(({ data }) => {
         type Row = {
           id: string;

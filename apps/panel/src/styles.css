@@ -729,3 +729,15 @@ fieldset.plain {
   color: var(--text);
   font-weight: 600;
 }
+
+/* Arşiv listesi */
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.row.between {
+  justify-content: space-between;
+}
