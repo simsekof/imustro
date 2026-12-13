@@ -177,6 +177,38 @@ select t.ok((select count(*) from public.audit_log where table_name in ('enrollm
 select t.ok((select count(*) from public.workspaces) >= 3, 'platform yöneticisi çalışma alanlarını görür');
 rollback;
 
+-- ===================== Ölçek kopyalama, taslak, yayın =====================
+begin; select t.as_user(:OA);
+select public.copy_instrument_to_workspace(:IV, :WA) as cv \gset
+select t.ok((select i.workspace_id = :WA and i.visibility = 'private' and i.source_version_id = :IV
+             from public.instrument_versions v join public.instruments i on i.id = v.instrument_id where v.id = :'cv'),
+            'kütüphane ölçeği kliniğe özel kopya olarak gelir (köken izi var)');
+select t.ok((select definition from public.instrument_versions where id = :'cv') =
+            (select definition from public.instrument_versions where id = :IV), 'kopyanın soruları kaynakla aynı');
+select (select instrument_id from public.instrument_versions where id = :'cv') as ci \gset
+select t.ok(public.new_instrument_draft(:'ci') = :'cv'::uuid, 'taslak varken yeni taslak açılmaz, var olan döner');
+select public.publish_instrument_version(:'cv');
+insert into public.assignments (workspace_id, client_id, expert_id, instrument_version_id, schedule)
+  values (:WA, :C1, :E, :'cv', '{"type":"recurring","everyDays":7,"times":3}') returning id as ca \gset
+select public.new_instrument_draft(:'ci') as cv2 \gset
+select t.ok((select version from public.instrument_versions where id = :'cv2') = 2, 'yayından sonra yeni taslak 2. sürüm olur');
+update public.instrument_versions set definition = jsonb_set(definition, '{items,0,text}', '"Gergin (yeni)"') where id = :'cv2';
+select public.publish_instrument_version(:'cv2');
+select t.ok((select status from public.instrument_versions where id = :'cv') = 'archived', 'yeni sürüm yayınlanınca eski sürüm arşivlenir');
+select t.ok((select count(*) from public.instrument_versions where instrument_id = :'ci' and status = 'published') = 1, 'tek yayındaki sürüm');
+select t.as_user(:C1);
+select t.ok((public.submit_assessment(:'cv', :ANS::jsonb, :'ca') ->> 'responseId') is not null, 'süren atama arşiv sürümle tamamlanabilir');
+select t.throws(format($$select public.submit_assessment(%L, '{"q1":1,"q2":1,"q4":1}', null, null, %L)$$, :'cv', :WA), 'atamasız ölçüm arşiv sürümle yapılamaz');
+select t.as_user(:OB);
+select t.throws(format($$select public.copy_instrument_to_workspace(%L, '00000000-0000-4000-d000-00000000000b')$$, :'cv'), 'başka kliniğin ölçeği kopyalanamaz');
+select t.throws(format($$select public.new_instrument_draft(%L)$$, :'ci'), 'başka kliniğin ölçeğinde taslak açılamaz');
+select t.throws(format($$select public.publish_instrument_version(%L)$$, :'cv2'), 'başka kliniğin ölçeği yayınlanamaz');
+reset role;
+update public.instruments set copyable = false where id = '00000000-0000-4000-f000-000000000001';
+select t.as_user(:OA);
+select t.throws($$select public.copy_instrument_to_workspace('00000000-0000-4000-f000-000000000011', '00000000-0000-4000-d000-00000000000a')$$, 'lisanslı (kopyalanamaz) kütüphane ölçeği kopyalanamaz');
+rollback;
+
 -- ===================== Ekip ekranı =====================
 begin; select t.as_user(:OA);
 select t.ok((select count(*) from public.team_overview(:WA) where email like '%@test.invalid') >= 3, 'klinik sahibi ekibini e-postasıyla görür');

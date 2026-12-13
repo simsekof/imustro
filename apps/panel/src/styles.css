@@ -29,6 +29,9 @@
 body {
   margin: 0;
 }
+a {
+  color: var(--accent);
+}
 h1 {
   font-size: 1.4rem;
   margin: 0;
@@ -289,4 +292,58 @@ input[type="color"] {
   .brand-grid {
     grid-template-columns: 1fr;
   }
+}
+label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.spacer {
+  flex: 1;
+}
+input.narrow {
+  width: 5rem;
+}
+input.narrow-wide {
+  width: 8rem;
+}
+.item-edit {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.item-edit:first-of-type {
+  border-top: 0;
+  padding-top: 0;
+}
+.item-edit .options {
+  padding-left: 12px;
+  gap: 6px;
+}
+.item-edit .options input:not(.narrow) {
+  flex: 1;
+  width: auto;
+}
+.issues {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--error);
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 8px;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.08);
+}
+.tryout-item {
+  gap: 4px;
+  padding: 6px 0;
+}
+ol.stack {
+  margin: 0;
+  padding-left: 20px;
+}
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  min-width: auto;
+  padding: 0;
 }

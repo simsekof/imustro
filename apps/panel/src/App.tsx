@@ -7,6 +7,8 @@ import { NAV, PANEL_ROLES } from './nav';
 import { BrandPage } from './pages/BrandPage';
 import { ComingSoon } from './pages/ComingSoon';
 import { HomePage } from './pages/HomePage';
+import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
+import { InstrumentsPage } from './pages/InstrumentsPage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
@@ -16,6 +18,7 @@ const PAGES: Record<string, ReactNode> = {
   '/ayarlar': <SettingsPage />,
   '/ekip': <TeamPage />,
   '/marka': <BrandPage />,
+  '/olcekler': <InstrumentsPage />,
 };
 
 function Gate() {
@@ -43,6 +46,9 @@ function Gate() {
             }
           />
         ))}
+        {roles.some((r) => PANEL_ROLES.includes(r)) && (
+          <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
+        )}
         <Route path="*" element={<ComingSoon title="Sayfa bulunamadı" stage="—" />} />
       </Route>
     </Routes>
