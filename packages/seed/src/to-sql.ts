@@ -71,7 +71,19 @@ out.push(
 );
 out.push(insert('public.price_lists', s.priceLists));
 out.push(insert('public.revenue_splits', s.revenueSplits));
+out.push(insert('public.workspaces', s.workspaces));
+out.push(insert('public.workspace_members', s.members));
+out.push(insert('public.workspace_members', s.clientMembers));
 out.push(insert('public.enrollments', s.enrollments));
 out.push(insert('public.enrollment_weeks', s.enrollmentWeeks));
+out.push(insert('public.assessments', s.assessments));
+out.push(insert('public.assessment_versions', s.assessmentVersions));
+out.push("update public.assessment_versions set status = 'published' where status = 'draft';");
+out.push(insert('public.assessment_assignments', s.assignments));
+out.push(insert('public.assessment_responses', s.responses));
+for (const r of s.responses)
+  out.push(
+    `update public.assessment_assignments set status = 'completed', completed_at = ${lit(r.submitted_at)} where id = ${lit(r.assignment_id)};`,
+  );
 out.push('commit;');
 process.stdout.write(out.filter(Boolean).join('\n'));

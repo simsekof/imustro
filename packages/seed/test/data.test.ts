@@ -1,4 +1,10 @@
-import { Block, parseRule } from '@imustro/shared';
+import {
+  AssessmentDefinition,
+  Block,
+  parseRule,
+  scoreAssessment,
+  validateAnswers,
+} from '@imustro/shared';
 import { describe, expect, it } from 'vitest';
 import { buildSeed, seedId, TEST_EMAIL_DOMAIN } from '../src/data.js';
 
@@ -40,6 +46,22 @@ describe('test verisi', () => {
         }),
       ).not.toThrow();
     }
+  });
+
+  it('ölçek tanımları ve hazır yanıtlar ortak kurallara uyar', () => {
+    for (const v of s.assessmentVersions)
+      expect(AssessmentDefinition.safeParse(v.definition).success).toBe(true);
+    const def = AssessmentDefinition.parse(s.assessmentVersions[0]?.definition);
+    for (const r of s.responses) {
+      expect(validateAnswers(def, r.answers)).toEqual([]);
+      expect(r.scores).toEqual(scoreAssessment(def, r.answers));
+    }
+  });
+
+  it('her danışan bir çalışma alanının üyesi; kayıtlar platform alanında', () => {
+    const clientIds = new Set(s.clientMembers.map((m) => m.user_id));
+    for (const e of s.enrollments) expect(clientIds.has(e.client_id)).toBe(true);
+    for (const a of s.assignments) expect(clientIds.has(a.client_id)).toBe(true);
   });
 
   it('seedId aralık kontrolü', () => {

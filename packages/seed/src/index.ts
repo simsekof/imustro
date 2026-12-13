@@ -128,14 +128,56 @@ async function main(): Promise<void> {
     if (error) throw new Error(`${table}: ${error.message}`);
   }
 
+  // Çalışma alanları ve üyelik (platform alanını migration açar; burada örnek klinik).
+  await upsert(db, 'workspaces', s.workspaces);
+  await upsert(db, 'workspace_members', s.members, 'workspace_id,user_id');
+  await upsert(db, 'workspace_members', s.clientMembers, 'workspace_id,user_id');
+
   await upsert(db, 'enrollments', s.enrollments);
   const { error: ewErr } = await db
     .from('enrollment_weeks')
     .upsert(s.enrollmentWeeks, { onConflict: 'id', ignoreDuplicates: true });
   if (ewErr) throw ewErr;
 
+  // Ölçekler: yayınlanmış sürüm değişmez, yanıt değişmez → yalnız eksikler eklenir.
+  await upsert(db, 'assessments', s.assessments);
+  {
+    const { error } = await db
+      .from('assessment_versions')
+      .upsert(s.assessmentVersions, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw new Error(`assessment_versions: ${error.message}`);
+  }
+  {
+    const { error } = await db
+      .from('assessment_versions')
+      .update({ status: 'published' })
+      .in(
+        'id',
+        s.assessmentVersions.map((v) => v.id),
+      )
+      .eq('status', 'draft');
+    if (error) throw new Error(`assessment_versions: ${error.message}`);
+  }
+  for (const [table, rows] of [
+    ['assessment_assignments', s.assignments],
+    ['assessment_responses', s.responses],
+  ] as const) {
+    const { error } = await db
+      .from(table)
+      .upsert(rows as object[], { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw new Error(`${table}: ${error.message}`);
+  }
+  for (const r of s.responses) {
+    const { error } = await db
+      .from('assessment_assignments')
+      .update({ status: 'completed', completed_at: r.submitted_at })
+      .eq('id', r.assignment_id)
+      .eq('status', 'pending');
+    if (error) throw new Error(`assessment_assignments: ${error.message}`);
+  }
+
   console.log(
-    `Test verisi hazır: ${s.users.length} kullanıcı, ${s.weeks.length} hafta, ${s.pages.length} sayfa, ${s.enrollments.length} aktif kayıt.`,
+    `Test verisi hazır: ${s.users.length} kullanıcı, ${s.weeks.length} hafta, ${s.pages.length} sayfa, ${s.enrollments.length} aktif kayıt, ${s.workspaces.length + 1} çalışma alanı, ${s.responses.length} ölçek yanıtı.`,
   );
 }
 

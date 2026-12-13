@@ -154,7 +154,11 @@ describe('klinik ve uzman ayarları', () => {
       resolveSetting('reminders.client_nudge_day', records, { ...ctx, expertId: 'baska' }),
     ).toEqual({ value: 5, source: 'workspace' });
     expect(
-      resolveSetting('reminders.client_nudge_day', records, { at, trackId: 't1', workspaceId: 'w2' }),
+      resolveSetting('reminders.client_nudge_day', records, {
+        at,
+        trackId: 't1',
+        workspaceId: 'w2',
+      }),
     ).toEqual({ value: 4, source: 'track' });
   });
 });

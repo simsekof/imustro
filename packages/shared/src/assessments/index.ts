@@ -72,23 +72,39 @@ export const AssessmentDefinition = z
     const scored = new Set<string>();
     d.items.forEach((it, i) => {
       if (ids.has(it.id))
-        ctx.addIssue({ code: 'custom', path: ['items', i, 'id'], message: 'Soru kimliği tekrar ediyor' });
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', i, 'id'],
+          message: 'Soru kimliği tekrar ediyor',
+        });
       ids.add(it.id);
       if (it.type === 'choice') {
         if (new Set(it.options.map((o) => o.value)).size !== it.options.length)
-          ctx.addIssue({ code: 'custom', path: ['items', i], message: 'Seçenek değerleri tekrar ediyor' });
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', i],
+            message: 'Seçenek değerleri tekrar ediyor',
+          });
         scored.add(it.id);
       }
       if (it.type === 'number') {
         if (it.min >= it.max)
-          ctx.addIssue({ code: 'custom', path: ['items', i], message: 'En az, en çoktan küçük olmalı' });
+          ctx.addIssue({
+            code: 'custom',
+            path: ['items', i],
+            message: 'En az, en çoktan küçük olmalı',
+          });
         scored.add(it.id);
       }
     });
     const codes = new Set<string>();
     d.scales?.forEach((s, si) => {
       if (codes.has(s.code))
-        ctx.addIssue({ code: 'custom', path: ['scales', si, 'code'], message: 'Alt ölçek kodu tekrar ediyor' });
+        ctx.addIssue({
+          code: 'custom',
+          path: ['scales', si, 'code'],
+          message: 'Alt ölçek kodu tekrar ediyor',
+        });
       codes.add(s.code);
       for (const ref of s.items)
         if (!scored.has(ref))
@@ -119,8 +135,7 @@ const isRequired = (it: AssessmentItem): boolean => it.required ?? it.type !== '
 export function validateAnswers(def: AssessmentDefinition, answers: Answers): string[] {
   const errors: string[] = [];
   const byId = new Map(def.items.map((it) => [it.id, it]));
-  for (const k of Object.keys(answers))
-    if (!byId.has(k)) errors.push(`Ölçekte olmayan soru: ${k}`);
+  for (const k of Object.keys(answers)) if (!byId.has(k)) errors.push(`Ölçekte olmayan soru: ${k}`);
   for (const it of def.items) {
     const v = answers[it.id];
     if (v === undefined || v === null) {

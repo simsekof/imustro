@@ -25,7 +25,9 @@ run -f "$DB_DIR/tests/00_supabase_shim.sql"
 for f in "$DB_DIR"/migrations/*.sql; do run_owner -f "$f"; done
 run_owner -f "$DB_DIR/tests/helpers.sql"
 run_owner -f "$DB_DIR/tests/10_fixtures.sql"
-run_owner -f "$DB_DIR/tests/20_tests.sql" 2>&1 | sed -n 's/.*NOTICE:  //p; /GEÇTİ/p; /ERROR/p'
+for t in "$DB_DIR"/tests/[2-9][0-9]_*tests.sql; do
+  run_owner -f "$t" 2>&1 | sed -n 's/.*NOTICE:  //p; /GEÇTİ/p; /ERROR/p'
+done
 
 # Test verisi üretecinin çıktısı şemaya ve kısıtlara uyuyor mu? (ayrı, boş veritabanında)
 if command -v pnpm >/dev/null; then

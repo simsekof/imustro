@@ -58,4 +58,5 @@ export const CATEGORY_LABEL: Record<SettingDef['category'], string> = {
   sessions: 'Seanslar',
   enrollment: 'Program ve kayıt',
   payments: 'Ödemeler',
+  assessments: 'Ölçekler',
 };

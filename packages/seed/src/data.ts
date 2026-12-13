@@ -487,7 +487,9 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       { id: 'duygu', type: 'number', text: 'Bu hafta genel ruh halin (0-10)?', min: 0, max: 10 },
       { id: 'enerji', type: 'number', text: 'Bu hafta enerjin (0-10)?', min: 0, max: 10 },
     ],
-    scales: [{ code: 'ortalama', label: 'Haftalık ortalama', method: 'mean', items: ['duygu', 'enerji'] }],
+    scales: [
+      { code: 'ortalama', label: 'Haftalık ortalama', method: 'mean', items: ['duygu', 'enerji'] },
+    ],
   });
   const assessments = [
     {
@@ -510,8 +512,18 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
     },
   ];
   const assessmentVersions = [
-    { id: seedId(T.assessmentVersion, 1), assessment_id: seedId(T.assessment, 1), version: 1, definition: screening },
-    { id: seedId(T.assessmentVersion, 2), assessment_id: seedId(T.assessment, 2), version: 1, definition: mood },
+    {
+      id: seedId(T.assessmentVersion, 1),
+      assessment_id: seedId(T.assessment, 1),
+      version: 1,
+      definition: screening,
+    },
+    {
+      id: seedId(T.assessmentVersion, 2),
+      assessment_id: seedId(T.assessment, 2),
+      version: 1,
+      definition: mood,
+    },
   ];
 
   // Gelişim için: her klinik danışanına 14 günde bir tekrarlanan tarama; 3 uygulama dolu, 1 bekliyor.
