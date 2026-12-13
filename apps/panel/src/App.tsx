@@ -11,8 +11,10 @@ import { ComingSoon } from './pages/ComingSoon';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
 import { InstrumentsPage } from './pages/InstrumentsPage';
-import { LibraryPage, ProgramDetailPage } from './pages/LibraryPage';
+import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
+import { PageEditorPage } from './pages/PageEditorPage';
+import { ProgramDetailPage } from './pages/ProgramEditorPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
 
@@ -56,6 +58,7 @@ function Gate() {
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
             <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />
+            <Route path="/kutuphane/:id/sayfa/:pageId" element={<PageEditorPage />} />
           </>
         )}
         <Route path="*" element={<ComingSoon title="Sayfa bulunamadı" stage="—" />} />

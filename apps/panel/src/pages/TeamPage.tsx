@@ -1,6 +1,7 @@
 import type { Role } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { ConfirmButton } from '../components/ConfirmButton';
 import { fmtDate, ROLE_LABEL } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
@@ -336,31 +337,5 @@ function MemberList({
         Askıya alınan kişi bu klinikte hiçbir şey göremez; geçmiş kayıtları silinmez.
       </p>
     </fieldset>
-  );
-}
-
-/** Tarayıcı penceresi açmadan iki adımlı onay. */
-function ConfirmButton({ label, onConfirm }: { label: string; onConfirm: () => Promise<void> }) {
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const t = setTimeout(() => setArmed(false), 4000);
-    return () => clearTimeout(t);
-  }, [armed]);
-  return armed ? (
-    <button
-      type="button"
-      className="link danger"
-      onClick={() => {
-        setArmed(false);
-        void onConfirm();
-      }}
-    >
-      Emin misiniz? {label}
-    </button>
-  ) : (
-    <button type="button" className="link" onClick={() => setArmed(true)}>
-      {label}
-    </button>
   );
 }

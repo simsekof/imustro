@@ -238,6 +238,28 @@ select t.throws(format($$select public.publish_program_version(%L)$$, :'pv2'), '
 select t.throws(format($$select public.new_program_draft(%L)$$, :'prog'), 'başka klinik taslak açamaz');
 rollback;
 
+-- ===================== İçerik ekleme =====================
+begin; select t.as_user(:OA);
+select public.copy_program_to_workspace('00000000-0000-4000-b000-000000000011', :WA) as pv \gset
+select (select id from public.modules where program_version_id = :'pv' order by position limit 1) as m1 \gset
+select public.add_content('week', :'m1', 'Yeni hafta') as wk \gset
+select t.ok((select position from public.weeks where id = :'wk') =
+            (select max(position) from public.weeks where module_id = :'m1'), 'hafta modülün sonuna eklendi');
+select t.ok((select program_version_id from public.weeks where id = :'wk') = :'pv'::uuid, 'sürüm ebeveynden alındı');
+select public.add_content('day', :'wk', '1. gün') as d1 \gset
+select public.add_content('page', :'wk', 'Haftalık sayfa') as p0 \gset
+select public.add_content('page', :'wk', 'Gün sayfası', :'d1') as p1 \gset
+select public.add_content('page', :'wk', 'Gün sayfası 2', :'d1') as p2 \gset
+select t.ok((select position from public.pages where id = :'p2') = 2, 'gün içindeki sayfa sırası ayrı sayılır');
+select t.ok((select day_id from public.pages where id = :'p1') = :'d1'::uuid, 'sayfa güne bağlandı');
+select t.throws($$select public.add_content('page', (select id from public.weeks limit 1), 'x', gen_random_uuid())$$, 'başka haftanın günü kullanılamaz');
+select t.throws(format($$select public.add_content('week', %L, '   ')$$, :'m1'), 'boş başlık reddedilir');
+select t.throws(format($$select public.add_content('block', %L, 'x')$$, :'wk'), 'bilinmeyen tür reddedilir');
+select t.throws($$select public.add_content('week', '00000000-0000-4000-b000-000000000021', 'x')$$, 'yayınlanmış sürüme hafta eklenemez');
+select t.as_user(:OB);
+select t.throws(format($$select public.add_content('week', %L, 'x')$$, :'m1'), 'başka klinik içerik ekleyemez');
+rollback;
+
 -- ===================== Ekip ekranı =====================
 begin; select t.as_user(:OA);
 select t.ok((select count(*) from public.team_overview(:WA) where email like '%@test.invalid') >= 3, 'klinik sahibi ekibini e-postasıyla görür');
