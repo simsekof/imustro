@@ -161,7 +161,12 @@ export function LibraryPage() {
         <NewForm workspaceId={wsId} onCancel={() => setCreating(null)} />
       )}
       {wsId && creating === 'import' && (
-        <ImportInstrument workspaceId={wsId} startOpen onClose={() => setCreating(null)} />
+        <ImportInstrument
+          workspaceId={wsId}
+          startOpen
+          defaultKind="exercise"
+          onClose={() => setCreating(null)}
+        />
       )}
 
       <div className="row wrap">

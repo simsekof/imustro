@@ -426,4 +426,11 @@ select t.as_user(:C1);
 select t.ok((select coalesce(max(clients), 0) from public.library_overview(:WA)) <= 1, 'danışan yalnız kendini sayabilir, başkalarını görmez');
 rollback;
 
+-- ===================== İçe aktarma türü =====================
+begin; select t.as_user(:OA);
+select public.begin_ai_import(:WA, 500, 'exercise') as ex1 \gset
+select t.ok((select kind from public.ai_imports where id = (:'ex1'::jsonb->>'id')::uuid) = 'exercise', 'egzersiz formu içe aktarması kaydedilir');
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 500, 'video')$$, 'bilinmeyen içe aktarma türü reddedilir');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

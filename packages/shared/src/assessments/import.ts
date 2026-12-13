@@ -222,3 +222,90 @@ export function importToDefinition(raw: RawImport): ImportResult {
     valid: parsed.success,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Egzersiz / ödev formu içe aktarma
+// ---------------------------------------------------------------------------
+
+export interface RawExerciseField {
+  number: number;
+  text: string;
+  kind: 'short' | 'long' | 'scale' | 'choice' | 'multi' | 'check';
+  required: boolean;
+  options: string[];
+  min: number | null;
+  max: number | null;
+}
+export interface RawExerciseImport {
+  name: string;
+  description: string;
+  instructions: string;
+  fields: RawExerciseField[];
+  notes: string[];
+}
+
+/** Modelin form yapısını egzersiz formu TASLAĞINA çevirir (puanlama yok). */
+export function exerciseImportToDefinition(raw: RawExerciseImport): ImportResult {
+  const warnings: string[] = [...(raw.notes ?? [])];
+  const fields = [...(raw.fields ?? [])].sort((a, b) => a.number - b.number).slice(0, 200);
+  const items: InstrumentDefinition['items'] = fields.map((f, i) => {
+    const id = `s${i + 1}`;
+    const text = (f.text || `Alan ${i + 1}`).slice(0, 1000);
+    const opt = f.required === false ? { required: false } : {};
+    const labels = (f.options ?? [])
+      .map((o) => o.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+    switch (f.kind) {
+      case 'long':
+        return { id, text, type: 'text', multiline: true, ...opt };
+      case 'scale': {
+        const min = f.min ?? 0;
+        const max = f.max ?? 10;
+        if (!(min < max)) {
+          warnings.push(`${f.number}. alan: aralık anlaşılamadı, 0–10 yapıldı.`);
+          return { id, text, type: 'number', min: 0, max: 10, display: 'slider', ...opt };
+        }
+        return { id, text, type: 'number', min, max, display: 'slider', ...opt };
+      }
+      case 'choice':
+      case 'multi':
+        if (labels.length < 2) {
+          warnings.push(`${f.number}. alan: seçenekler bulunamadı, kısa metin yapıldı.`);
+          return { id, text, type: 'text', ...opt };
+        }
+        return {
+          id,
+          text,
+          type: f.kind === 'multi' ? 'multi_choice' : 'single_choice',
+          options: labels.map((label, j) => ({ value: j + 1, label: label.slice(0, 200) })),
+          ...opt,
+        };
+      case 'check':
+        return {
+          id,
+          text,
+          type: 'single_choice',
+          display: 'checkbox',
+          options: [
+            { value: 0, label: 'Hayır' },
+            { value: 1, label: 'Evet' },
+          ],
+          ...opt,
+        };
+      default:
+        return { id, text, type: 'text', ...opt };
+    }
+  });
+  const definition: InstrumentDefinition = {
+    instructions: (raw.instructions ?? '').slice(0, 4000),
+    items,
+  };
+  return {
+    name: (raw.name || 'İçe aktarılan form').slice(0, 200),
+    description: (raw.description ?? '').slice(0, 2000),
+    definition,
+    warnings,
+    valid: items.length > 0 && DefinitionSchema.safeParse(definition).success,
+  };
+}

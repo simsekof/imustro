@@ -1,7 +1,13 @@
-import { importToDefinition, type RawImport } from '@imustro/shared';
+import {
+  exerciseImportToDefinition,
+  importToDefinition,
+  type RawExerciseImport,
+  type RawImport,
+} from '@imustro/shared';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DocxError, extractDocxText } from '../lib/docxText';
+import { DEFAULT_REMINDER } from '../lib/exerciseForm';
 import { createInstrument } from '../lib/instrumentApi';
 import { supabase } from '../lib/supabase';
 
@@ -23,11 +29,14 @@ export function ImportInstrument({
   workspaceId,
   startOpen = false,
   onClose,
+  defaultKind = 'instrument',
 }: {
   workspaceId: string;
   startOpen?: boolean;
   onClose?: () => void;
+  defaultKind?: 'instrument' | 'exercise';
 }) {
+  const [kind, setKind] = useState<'instrument' | 'exercise'>(defaultKind);
   const navigate = useNavigate();
   const [open, setOpenState] = useState(startOpen);
   const setOpen = (v: boolean) => {
@@ -71,24 +80,35 @@ export function ImportInstrument({
     setStatus('Belge yapay zekâyla inceleniyor. Uzun ölçeklerde bu bir iki dakika sürebilir…');
     try {
       const { data, error: fe } = await supabase.functions.invoke('instrument-import', {
-        body: { workspaceId, text },
+        body: { workspaceId, text, kind },
       });
       if (fe) {
         // Sunucu fonksiyonunun Türkçe hata mesajını göster.
         const body = await (fe as { context?: Response }).context?.json?.().catch(() => null);
         throw new Error((body as { error?: string } | null)?.error ?? fe.message);
       }
-      const res = data as { raw?: RawImport; error?: string };
+      const res = data as { raw?: unknown; error?: string };
       if (res.error || !res.raw) throw new Error(res.error ?? 'Yanıt alınamadı');
 
       setStatus('Taslak oluşturuluyor…');
-      const result = importToDefinition(res.raw);
+      const isForm = kind === 'exercise';
+      const result = isForm
+        ? exerciseImportToDefinition(res.raw as RawExerciseImport)
+        : importToDefinition(res.raw as RawImport);
       if (result.definition.items.length === 0)
-        throw new Error(`Belgede ölçek maddesi bulunamadı. ${result.warnings.join(' ')}`);
+        throw new Error(
+          `Belgede ${isForm ? 'form alanı' : 'ölçek maddesi'} bulunamadı. ${result.warnings.join(' ')}`,
+        );
       const { id, versionId } = await createInstrument(workspaceId, {
         name: result.name,
         description: result.description,
         license_note: license.trim(),
+        ...(isForm
+          ? {
+              purpose: 'exercise' as const,
+              exercise_settings: { reminder: DEFAULT_REMINDER, shareWithExpert: true },
+            }
+          : {}),
       });
       const { error: ue } = await supabase
         .from('instrument_versions')
@@ -96,7 +116,7 @@ export function ImportInstrument({
         .eq('id', versionId);
       if (ue) throw new Error(ue.message);
       sessionStorage.setItem(importWarningsKey(id), JSON.stringify(result.warnings));
-      navigate(`/olcekler/${id}`);
+      navigate(isForm ? `/kutuphane/form/${id}` : `/olcekler/${id}`);
     } catch (e) {
       setError((e as Error).message);
       setStatus(null);
@@ -117,10 +137,32 @@ export function ImportInstrument({
   return (
     <fieldset className="card stack">
       <legend>Word'den içe aktar (yapay zekâ ile taslak)</legend>
+      <fieldset className="row wrap tight plain" aria-label="Ne içe aktarılıyor?">
+        <button
+          type="button"
+          aria-pressed={kind === 'instrument'}
+          className={kind === 'instrument' ? 'choice on' : 'choice'}
+          disabled={busy}
+          onClick={() => setKind('instrument')}
+        >
+          Ölçek
+        </button>
+        <button
+          type="button"
+          aria-pressed={kind === 'exercise'}
+          className={kind === 'exercise' ? 'choice on' : 'choice'}
+          disabled={busy}
+          onClick={() => setKind('exercise')}
+        >
+          Egzersiz / ödev formu
+        </button>
+      </fieldset>
       <p className="muted">
-        Maddeleri, yanıt seçeneklerini ve puanlama yönergesini içeren Word belgesini seçin. Sistem
-        bir taslak hazırlar; siz kontrol edip deneyerek yayınlarsınız. Belgeye yalnız ölçek metni
-        koyun: danışan bilgisi içermemeli.
+        {kind === 'instrument'
+          ? 'Maddeleri, yanıt seçeneklerini ve puanlama yönergesini içeren Word belgesini seçin.'
+          : 'Düşünce kaydı, duygu günlüğü gibi bir ödev formunu seçin; sütunlar ve kutular doldurulabilir alanlara çevrilir.'}{' '}
+        Sistem bir taslak hazırlar; siz kontrol edip yayınlarsınız. Belgede danışan bilgisi
+        olmamalı.
       </p>
       {quota && (
         <p className="muted">
@@ -158,7 +200,8 @@ export function ImportInstrument({
           disabled={busy}
           onChange={(e) => setConsent(e.target.checked)}
         />
-        Bu ölçeği kullanma ve dijital ortama aktarma hakkımız var (telifsiz, izinli ya da lisanslı).
+        Bu {kind === 'instrument' ? 'ölçeği' : 'formu'} kullanma ve dijital ortama aktarma hakkımız
+        var (telifsiz, izinli, lisanslı ya da kendi hazırladığımız).
       </label>
       <div className="row">
         <button

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { IMPORT_SCHEMA } from '../../../supabase/functions/instrument-import/schema.js';
 import {
+  EXERCISE_SCHEMA,
+  IMPORT_SCHEMA,
+} from '../../../supabase/functions/instrument-import/schema.js';
+import {
+  exerciseImportToDefinition,
   InstrumentDefinition,
   importToDefinition,
+  type RawExerciseImport,
   type RawImport,
   scoreResponse,
 } from '../src/index.js';
@@ -120,6 +125,92 @@ describe('modele gönderilen şema', () => {
     expect(props(IMPORT_SCHEMA.properties.items.items).sort()).toEqual(Object.keys(item(1)).sort());
     expect(props(IMPORT_SCHEMA.properties.scoring).sort()).toEqual(
       Object.keys(sample.scoring).sort(),
+    );
+  });
+});
+
+describe('egzersiz formu içe aktarma', () => {
+  const raw: RawExerciseImport = {
+    name: 'Düşünce kaydı',
+    description: 'Otomatik düşünceleri fark etme',
+    instructions: 'Zorlandığın bir anı yaz.',
+    fields: [
+      {
+        number: 2,
+        text: 'Otomatik düşünce',
+        kind: 'long',
+        required: true,
+        options: [],
+        min: null,
+        max: null,
+      },
+      {
+        number: 1,
+        text: 'Durum',
+        kind: 'short',
+        required: true,
+        options: [],
+        min: null,
+        max: null,
+      },
+      {
+        number: 3,
+        text: 'Duygu yoğunluğu',
+        kind: 'scale',
+        required: true,
+        options: [],
+        min: 0,
+        max: 100,
+      },
+      {
+        number: 4,
+        text: 'Duygu',
+        kind: 'choice',
+        required: true,
+        options: ['Üzüntü'],
+        min: null,
+        max: null,
+      },
+      {
+        number: 5,
+        text: 'Yaptım',
+        kind: 'check',
+        required: false,
+        options: [],
+        min: null,
+        max: null,
+      },
+    ],
+    notes: [],
+  };
+  it('alanları sırayla ve doğru türle çevirir', () => {
+    const r = exerciseImportToDefinition(raw);
+    expect(r.valid).toBe(true);
+    expect(r.definition.instructions).toBe('Zorlandığın bir anı yaz.');
+    expect(r.definition.items.map((i) => i.text)).toEqual([
+      'Durum',
+      'Otomatik düşünce',
+      'Duygu yoğunluğu',
+      'Duygu',
+      'Yaptım',
+    ]);
+    expect(r.definition.items[1]).toMatchObject({ type: 'text', multiline: true });
+    expect(r.definition.items[2]).toMatchObject({
+      type: 'number',
+      min: 0,
+      max: 100,
+      display: 'slider',
+    });
+    // Tek seçenekli "choice" kısa metne düşer ve uyarı verir.
+    expect(r.definition.items[3]).toMatchObject({ type: 'text' });
+    expect(r.warnings.join(' ')).toContain('4. alan');
+    expect(r.definition.items[4]).toMatchObject({ display: 'checkbox', required: false });
+  });
+  it('şema alanları ham türle aynı', () => {
+    const keys = Object.keys(EXERCISE_SCHEMA.properties).sort();
+    expect(keys).toEqual(Object.keys(raw).sort());
+    expect(Object.keys(EXERCISE_SCHEMA.properties.fields.items.properties).sort()).toEqual(
+      Object.keys(raw.fields[0] ?? {}).sort(),
     );
   });
 });

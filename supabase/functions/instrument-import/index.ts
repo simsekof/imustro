@@ -18,7 +18,7 @@
  */
 import Anthropic from 'npm:@anthropic-ai/sdk@^1.20.0';
 import { createClient } from 'npm:@supabase/supabase-js@^2.120.0';
-import { IMPORT_SCHEMA, SYSTEM_PROMPT } from './schema.ts';
+import { EXERCISE_PROMPT, EXERCISE_SCHEMA, IMPORT_SCHEMA, SYSTEM_PROMPT } from './schema.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -53,11 +53,13 @@ Deno.serve(async (req) => {
 
   let workspaceId: string;
   let text: string;
+  let kind: 'instrument' | 'exercise';
   try {
-    const body = (await req.json()) as { workspaceId?: unknown; text?: unknown };
+    const body = (await req.json()) as { workspaceId?: unknown; text?: unknown; kind?: unknown };
     if (typeof body.workspaceId !== 'string' || typeof body.text !== 'string') throw new Error();
     workspaceId = body.workspaceId;
     text = body.text.trim();
+    kind = body.kind === 'exercise' ? 'exercise' : 'instrument';
   } catch {
     return json({ error: 'Geçersiz istek' }, 400);
   }
@@ -71,6 +73,7 @@ Deno.serve(async (req) => {
   const { data: started, error: startErr } = await db.rpc('begin_ai_import', {
     p_workspace_id: workspaceId,
     p_input_chars: text.length,
+    p_kind: kind,
   });
   if (startErr) return json({ error: startErr.message }, 400);
   const { id, model, remaining } = started as { id: string; model: string; remaining: number };
@@ -106,9 +109,12 @@ Deno.serve(async (req) => {
             ...fallback,
             output_config: {
               effort: 'medium',
-              format: { type: 'json_schema', schema: IMPORT_SCHEMA },
+              format: {
+                type: 'json_schema',
+                schema: kind === 'exercise' ? EXERCISE_SCHEMA : IMPORT_SCHEMA,
+              },
             },
-            system: SYSTEM_PROMPT,
+            system: kind === 'exercise' ? EXERCISE_PROMPT : SYSTEM_PROMPT,
             messages: [
               {
                 role: 'user',
