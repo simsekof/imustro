@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router';
 import { DocxError, extractDocxText } from '../lib/docxText';
 import { DEFAULT_REMINDER } from '../lib/exerciseForm';
 import { createInstrument } from '../lib/instrumentApi';
+import { extractPdfText, PdfError } from '../lib/pdfText';
 import { supabase } from '../lib/supabase';
 
 /** Oluşturucu, içe aktarmanın uyarılarını bu anahtardan okur (sekme kapanınca silinir). */
@@ -62,19 +63,29 @@ export function ImportInstrument({
   async function onFile(f: File | undefined) {
     setError(null);
     if (!f) return;
+    const isPdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
     try {
-      const t = await extractDocxText(f);
-      if (!t.trim()) return setError('Belgede metin bulunamadı (taranmış görüntü olabilir).');
+      setStatus(isPdf ? 'PDF okunuyor…' : null);
+      const t = isPdf ? await extractPdfText(f) : await extractDocxText(f);
+      setStatus(null);
+      if (!t.trim())
+        return setError(
+          isPdf
+            ? 'Bu PDF taranmış (görüntü) görünüyor, içinde seçilebilir yazı yok. Word hâlini ya da metni yapıştırarak deneyin.'
+            : 'Belgede metin bulunamadı (taranmış görüntü olabilir).',
+        );
       setText(t);
       setFileName(f.name);
     } catch (e) {
-      setError(e instanceof DocxError ? e.message : 'Dosya okunamadı.');
+      setStatus(null);
+      setError(e instanceof DocxError || e instanceof PdfError ? e.message : 'Dosya okunamadı.');
     }
   }
 
   async function run() {
     setError(null);
-    if (!text.trim()) return setError('Önce bir Word dosyası seçin ya da metni yapıştırın.');
+    if (!text.trim())
+      return setError('Önce bir Word ya da PDF dosyası seçin veya metni yapıştırın.');
     if (!consent) return setError('Lisans onayını işaretleyin.');
     setBusy(true);
     setStatus('Belge yapay zekâyla inceleniyor. Uzun ölçeklerde bu bir iki dakika sürebilir…');
@@ -128,7 +139,7 @@ export function ImportInstrument({
     return (
       <div>
         <button type="button" className="secondary" onClick={() => setOpen(true)}>
-          Word'den içe aktar
+          Word / PDF'ten içe aktar
         </button>
       </div>
     );
@@ -136,7 +147,7 @@ export function ImportInstrument({
   const left = quota ? Math.max(0, quota.limit - quota.used) : null;
   return (
     <fieldset className="card stack">
-      <legend>Word'den içe aktar (yapay zekâ ile taslak)</legend>
+      <legend>Word ya da PDF'ten içe aktar (yapay zekâ ile taslak)</legend>
       <fieldset className="row wrap tight plain" aria-label="Ne içe aktarılıyor?">
         <button
           type="button"
@@ -159,8 +170,8 @@ export function ImportInstrument({
       </fieldset>
       <p className="muted">
         {kind === 'instrument'
-          ? 'Maddeleri, yanıt seçeneklerini ve puanlama yönergesini içeren Word belgesini seçin.'
-          : 'Düşünce kaydı, duygu günlüğü gibi bir ödev formunu seçin; sütunlar ve kutular doldurulabilir alanlara çevrilir.'}{' '}
+          ? 'Maddeleri, yanıt seçeneklerini ve puanlama yönergesini içeren belgeyi (Word ya da PDF) seçin.'
+          : 'Düşünce kaydı, duygu günlüğü gibi bir ödev formunu (Word ya da PDF) seçin; sütunlar ve kutular doldurulabilir alanlara çevrilir.'}{' '}
         Sistem bir taslak hazırlar; siz kontrol edip yayınlarsınız. Belgede danışan bilgisi
         olmamalı.
       </p>
@@ -171,10 +182,10 @@ export function ImportInstrument({
         </p>
       )}
       <label>
-        Word dosyası (.docx)
+        Word (.docx) ya da PDF dosyası
         <input
           type="file"
-          accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          accept=".docx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           disabled={busy}
           onChange={(e) => void onFile(e.target.files?.[0])}
         />

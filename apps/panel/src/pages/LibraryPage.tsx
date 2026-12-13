@@ -46,7 +46,7 @@ const CREATE_MENU: { kind: CreateKind; label: string; hint: string }[] = [
   { kind: 'course', label: 'Haftalık program', hint: 'haftalar seansla açılır' },
   { kind: 'exercise', label: 'Tek egzersiz', hint: 'sayfalardan oluşur, danışana doğrudan atanır' },
   { kind: 'form', label: 'Form / ödev', hint: 'not, günlük, değerlendirme; hatırlatmalı' },
-  { kind: 'import', label: 'Dosyadan çevir', hint: 'Word → yapay zekâ taslağı' },
+  { kind: 'import', label: 'Dosyadan çevir', hint: 'Word ya da PDF → yapay zekâ taslağı' },
 ];
 
 /**
