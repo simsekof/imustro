@@ -4,14 +4,18 @@ import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { Layout } from './components/Layout';
 import { isConfigured } from './lib/supabase';
 import { NAV, PANEL_ROLES } from './nav';
+import { BrandPage } from './pages/BrandPage';
 import { ComingSoon } from './pages/ComingSoon';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { TeamPage } from './pages/TeamPage';
 
 const PAGES: Record<string, ReactNode> = {
   '/': <HomePage />,
   '/ayarlar': <SettingsPage />,
+  '/ekip': <TeamPage />,
+  '/marka': <BrandPage />,
 };
 
 function Gate() {

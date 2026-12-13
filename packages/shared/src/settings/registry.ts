@@ -31,7 +31,14 @@ export type SettingUnit = 'day' | 'minute' | 'week' | 'count' | 'none';
 
 interface BaseDef<T> {
   /** Panelde gruplama için. */
-  category: 'reminders' | 'sessions' | 'enrollment' | 'payments' | 'notifications' | 'assessments';
+  category:
+    | 'reminders'
+    | 'sessions'
+    | 'enrollment'
+    | 'payments'
+    | 'notifications'
+    | 'assessments'
+    | 'team';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -177,6 +184,28 @@ export const SETTINGS = {
     min: 1,
     max: 5,
     scopes: ['program', 'workspace', 'global'],
+  },
+  'assessments.show_scores_to_client': {
+    type: 'boolean',
+    category: 'assessments',
+    label: 'Puanı danışana göster (varsayılan)',
+    description:
+      'Yeni ölçek atamalarında danışanın puanını ve yorum etiketini görüp görmeyeceği. Uzman her atamada ayrıca değiştirebilir. Kapalıyken danışan yalnız "Tamamlandı" görür.',
+    unit: 'none',
+    default: false,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'team.invite_valid_days': {
+    type: 'int',
+    category: 'team',
+    label: 'Davet kodu geçerlilik süresi',
+    description:
+      'Yeni oluşturulan davet kodunun kaç gün geçerli olacağı (kod oluşturulurken değiştirilebilir).',
+    unit: 'day',
+    default: 14,
+    min: 1,
+    max: 365,
+    scopes: ['workspace', 'global'],
   },
   'enrollment.max_freeze_weeks': {
     type: 'int',

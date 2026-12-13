@@ -136,7 +136,14 @@ select t.ok((:'r'::jsonb #>> '{scores,subscales,kaygi}')::numeric = 2, 'alt öl�
 select t.ok((:'r'::jsonb #>> '{scores,bands,total,label}') = 'Yüksek', 'toplam puan aralığı: Yüksek');
 select t.ok((:'r'::jsonb #>> '{scores,bands,kaygi,label}') = 'Belirgin', 'alt ölçek aralığı: Belirgin');
 select t.ok((select status from public.assignments where id = :ASG) = 'completed', 'tek seferlik atama tamamlandı');
-select t.ok((select count(*) from public.journey_events where type = 'assessment.completed') = 1, 'puan yolculuk günlüğüne yazıldı');
+select t.ok((select count(*) from public.journey_events where type = 'assessment.completed') = 1, 'ölçüm yolculuk günlüğüne yazıldı');
+select t.ok((select payload ? 'scores' from public.journey_events where type = 'assessment.completed') = false, 'günlükte puan tutulmaz (danışan günlüğü okuyabilir)');
+select t.ok((select count(*) from public.assessment_responses) = 0, 'danışan yanıt tablosunu doğrudan okuyamaz');
+select t.ok((select scores ->> 'total' from public.my_assessment_results()) = '16', 'izinli atamada danışan puanını görür');
+select t.as_user(:E);
+update public.assignments set show_scores = false where id = :ASG;
+select t.as_user(:C1);
+select t.ok((select scores is null and not scores_visible from public.my_assessment_results()), 'uzman gizleyince danışan puanı göremez');
 reset role;
 select t.throws($$update public.assessment_responses set scores = '{}'$$, 'yanıt sonradan değiştirilemez (tablo sahibi için bile)');
 rollback;
@@ -149,9 +156,11 @@ select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-00000
 select t.throws($$insert into public.assessment_responses (workspace_id, client_id, instrument_version_id, instrument_id, answers, scores) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', '00000000-0000-4000-f000-000000000011', '00000000-0000-4000-f000-000000000001', '{}', '{"total":0}')$$, 'danışan puanı doğrudan yazamaz');
 -- İkinci ölçüm: gelişim
 select public.submit_assessment(:IV, '{"q1":0,"q2":3,"q4":2}'::jsonb, null, '00000000-0000-4000-c000-000000000001') as r2 \gset
-select t.ok((:'r2'::jsonb #>> '{scores,total}')::numeric = 2, 'ikinci ölçüm: boş isteğe bağlı soru puanı düşürmez (2)');
-select t.ok((:'r2'::jsonb #>> '{scores,bands,total,label}') = 'Düşük', 'ikinci ölçüm aralığı: Düşük');
+select t.ok((:'r2'::jsonb -> 'scores') = 'null'::jsonb and (:'r2'::jsonb ->> 'scoresVisible') = 'false', 'atamasız ölçümde puan danışana dönmez (varsayılan gizli)');
 select t.as_user(:E);
+select (select scores from public.assessment_responses where id = (:'r2'::jsonb ->> 'responseId')::uuid) as s2 \gset
+select t.ok((:'s2'::jsonb ->> 'total')::numeric = 2, 'ikinci ölçüm: boş isteğe bağlı soru puanı düşürmez (2)');
+select t.ok((:'s2'::jsonb #>> '{bands,total,label}') = 'Düşük', 'ikinci ölçüm aralığı: Düşük');
 select t.ok((select count(*) from public.assessment_responses where client_id = :C1) = 1, 'uzman danışanının ölçüm geçmişini görür');
 select t.as_user(:OA);
 select t.ok((select count(*) from public.assessment_responses) = 1, 'klinik sahibi kliniğindeki yanıtları görür');
@@ -166,6 +175,15 @@ select t.ok((select count(*) from public.journey_events) = 0, 'KVKK: platform y�
 select t.ok((select count(*) from public.assignments) = 0, 'KVKK: platform yöneticisi atamaları göremez');
 select t.ok((select count(*) from public.audit_log where table_name in ('enrollments', 'assignments')) = 0, 'KVKK: denetim kaydından bakım verisi sızmaz');
 select t.ok((select count(*) from public.workspaces) >= 3, 'platform yöneticisi çalışma alanlarını görür');
+rollback;
+
+-- ===================== Ekip ekranı =====================
+begin; select t.as_user(:OA);
+select t.ok((select count(*) from public.team_overview(:WA) where email like '%@test.invalid') >= 3, 'klinik sahibi ekibini e-postasıyla görür');
+select t.as_user(:E);
+select t.throws($$select * from public.team_overview('00000000-0000-4000-d000-00000000000a')$$, 'uzman ekip listesini (e-postalar) göremez');
+select t.as_user(:OB);
+select t.throws($$select * from public.team_overview('00000000-0000-4000-d000-00000000000a')$$, 'başka klinik ekip listesini göremez');
 rollback;
 
 begin; select t.as_user(:OA);

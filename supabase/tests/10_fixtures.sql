@@ -116,10 +116,10 @@ insert into public.enrollments (id, workspace_id, client_id, expert_id, program_
 insert into public.enrollment_weeks (enrollment_id, program_version_id, week_id, seq, state) values
   ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-000000000011', '00000000-0000-4000-b000-000000000031', 1, 'open');
 insert into public.journey_events (enrollment_id, type) values ('00000000-0000-4000-c000-000000000001', 'week.opened');
-insert into public.assignments (id, workspace_id, client_id, expert_id, instrument_version_id, enrollment_id) values
+insert into public.assignments (id, workspace_id, client_id, expert_id, instrument_version_id, enrollment_id, show_scores) values
   ('00000000-0000-4000-c000-0000000000a1', '00000000-0000-4000-d000-00000000000a',
    '00000000-0000-4000-a000-0000000000c1', '00000000-0000-4000-a000-0000000000e1',
-   '00000000-0000-4000-f000-000000000011', '00000000-0000-4000-c000-000000000001');
+   '00000000-0000-4000-f000-000000000011', '00000000-0000-4000-c000-000000000001', true);
 
 insert into public.settings (key, scope, value, valid_from) values ('reminders.client_nudge_day', 'global', '3', now() - interval '1 day');
 insert into public.settings (key, scope, workspace_id, value, valid_from) values

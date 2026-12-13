@@ -15,8 +15,8 @@ export const NAV: readonly NavItem[] = [
   { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES, comingIn: 'Aşama 3' },
   { path: '/kutuphane', label: 'İçerik kütüphanesi', roles: STAFF_ROLES, comingIn: 'Aşama 2' },
   { path: '/olcekler', label: 'Ölçme araçları', roles: STAFF_ROLES, comingIn: 'Aşama 2' },
-  { path: '/ekip', label: 'Ekip ve davetler', roles: ['owner', 'admin'], comingIn: 'Aşama 2' },
-  { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], comingIn: 'Aşama 2' },
+  { path: '/ekip', label: 'Ekip ve davetler', roles: ['owner', 'admin'] },
+  { path: '/marka', label: 'Marka', roles: ['owner', 'admin'] },
   { path: '/projeler', label: 'Projeler', roles: ['owner', 'admin'], comingIn: 'Aşama 7' },
   { path: '/ayarlar', label: 'Ayarlar', roles: ['owner', 'admin'] },
 ];

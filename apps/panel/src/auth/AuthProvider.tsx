@@ -23,6 +23,8 @@ interface AuthState {
   /** Seçili alandaki roller. */
   roles: Role[];
   selectWorkspace: (id: string) => void;
+  /** Üyelik ve marka bilgisini yeniden okur (ör. marka kaydedildikten sonra). */
+  reload: () => void;
   signOut: () => Promise<void>;
 }
 
@@ -50,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isPlatformAdmin, setPlatformAdmin] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(() => localStorage.getItem(LAST_WS));
   const [loading, setLoading] = useState(true);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -68,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPlatformAdmin(false);
       return;
     }
-    setLoading(true);
+    if (version === 0) setLoading(true);
     void Promise.all([
       supabase
         .from('workspace_members')
@@ -103,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setPlatformAdmin(!!admin.data);
       setLoading(false);
     });
-  }, [userId]);
+  }, [userId, version]);
 
   const current = useMemo(
     () =>
@@ -131,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(LAST_WS, id);
       setCurrentId(id);
     },
+    reload: () => setVersion((v) => v + 1),
     signOut: async () => {
       localStorage.removeItem(LAST_WS);
       await supabase.auth.signOut();

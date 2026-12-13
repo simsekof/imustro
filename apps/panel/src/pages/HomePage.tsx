@@ -1,13 +1,5 @@
 import { useAuth } from '../auth/AuthProvider';
-
-const ROLE_LABEL = {
-  owner: 'Sahip',
-  admin: 'Yönetici',
-  expert: 'Uzman',
-  client: 'Danışan',
-} as const;
-
-const KIND_LABEL = { platform: 'Platform', clinic: 'Klinik', solo: 'Bağımsız uzman' } as const;
+import { KIND_LABEL, ROLE_LABEL } from '../lib/labels';
 
 export function HomePage() {
   const { roles, current, isPlatformAdmin } = useAuth();
