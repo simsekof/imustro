@@ -6,7 +6,7 @@
  * - E-postalar `.invalid` alan adında (RFC 2606): hiçbir yere posta gitmez.
  * - Fiyatlar yer tutucudur; gerçek fiyatları yönetici panelden girer.
  */
-import type { Block, Rule } from '@imustro/shared';
+import { AssessmentDefinition, type Block, type Rule, scoreAssessment } from '@imustro/shared';
 
 /** Tablo başına ayrı önek: 8. hane tabloyu, son 12 hane sırayı kodlar. */
 export function seedId(table: number, n: number): string {
@@ -28,7 +28,15 @@ const T = {
   enrollmentWeek: 11,
   price: 12,
   split: 13,
+  workspace: 14,
+  assessment: 15,
+  assessmentVersion: 16,
+  assignment: 17,
+  response: 18,
 } as const;
+
+/** Migration'ın açtığı platform (Imustro) çalışma alanı. */
+export const PLATFORM_WORKSPACE_ID = '00000000-0000-4000-9000-000000000001';
 
 export const TEST_EMAIL_DOMAIN = 'test.invalid';
 
@@ -357,6 +365,7 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
   const activeCount = Math.min(4, clients.length);
   const enrollments = clients.slice(0, activeCount).map((c, i) => ({
     id: seedId(T.enrollment, i + 1),
+    workspace_id: PLATFORM_WORKSPACE_ID,
     client_id: c.id,
     expert_id: firstExpert,
     program_version_id: versionId,
@@ -377,7 +386,202 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
       }))
     : [];
 
+  // ---- Çalışma alanları: platform (Imustro) + bir örnek klinik ----
+  const clinicId = seedId(T.workspace, 1);
+  const clinicUsers: SeedUser[] = [
+    {
+      id: seedId(T.user, 2000),
+      email: `klinik-sahibi@${TEST_EMAIL_DOMAIN}`,
+      displayName: 'Test Klinik Sahibi',
+      roles: ['client', 'expert'],
+      expert: { titleCode: 'clinical_psychologist', bio: 'Örnek kliniğin sahibi. Test hesabı.' },
+    },
+    {
+      id: seedId(T.user, 2001),
+      email: `klinik-uzman@${TEST_EMAIL_DOMAIN}`,
+      displayName: 'Test Klinik Uzmanı',
+      roles: ['client', 'expert'],
+      expert: { titleCode: 'psychological_counselor', bio: 'Örnek klinikte uzman. Test hesabı.' },
+    },
+    ...[0, 1, 2].map((i) => ({
+      id: seedId(T.user, 2100 + i),
+      email: `klinik-danisan${i + 1}@${TEST_EMAIL_DOMAIN}`,
+      displayName: `${FIRST[(i + 6) % FIRST.length]} ${LAST[(i * 7 + 3) % LAST.length]}`,
+      roles: ['client' as const],
+    })),
+  ];
+  users.push(...clinicUsers);
+  const [clinicOwner, clinicExpert, ...clinicClients] = clinicUsers;
+  const workspaces = [
+    {
+      id: clinicId,
+      slug: 'ornek-klinik',
+      name: 'Örnek Klinik (test)',
+      kind: 'clinic' as const,
+      branding: { primary_color: '#2E6F5E', accent_color: '#F2B544', tagline: 'Test kliniği' },
+    },
+  ];
+  const enrolledClient = new Set(enrollments.map((e) => e.client_id));
+  const members = [
+    ...users
+      .filter((u) => u.roles.includes('admin'))
+      .map((u) => ({ workspace_id: PLATFORM_WORKSPACE_ID, user_id: u.id, role: 'owner' })),
+    ...users
+      .filter((u) => u.expert && !clinicUsers.includes(u))
+      .map((u) => ({ workspace_id: PLATFORM_WORKSPACE_ID, user_id: u.id, role: 'expert' })),
+    { workspace_id: clinicId, user_id: clinicOwner?.id ?? '', role: 'owner' },
+    { workspace_id: clinicId, user_id: clinicExpert?.id ?? '', role: 'expert' },
+  ].map((m) => ({ ...m, expert_id: null as string | null }));
+  // Danışanlar sorumlu uzmanlarına bağlıdır (sonra eklenir: uzman önce üye olmalı).
+  const clientMembers = [
+    ...clients.map((c) => ({
+      workspace_id: PLATFORM_WORKSPACE_ID,
+      user_id: c.id,
+      role: 'client',
+      expert_id: enrolledClient.has(c.id) ? firstExpert : null,
+    })),
+    ...clinicClients.map((c) => ({
+      workspace_id: clinicId,
+      user_id: c.id,
+      role: 'client',
+      expert_id: clinicExpert?.id ?? null,
+    })),
+  ];
+
+  // ---- Ölçekler: UYDURMA örnekler (gerçek, lisanslı ölçek metni değil) ----
+  const choice = (id: string, text: string, reverse = false) => ({
+    id,
+    type: 'choice' as const,
+    text,
+    reverse,
+    options: ['Hiç', 'Birkaç gün', 'Günlerin yarısından fazlası', 'Neredeyse her gün'].map(
+      (label, value) => ({ value, label }),
+    ),
+  });
+  const screening = AssessmentDefinition.parse({
+    instructions: 'Son iki haftada aşağıdakileri ne sıklıkla yaşadınız? (Örnek, test ölçeği)',
+    items: [
+      choice('q1', 'Gün içinde gergin hissettim.'),
+      choice('q2', 'Uykuya dalmakta zorlandım.'),
+      choice('q3', 'Kendimi dinlenmiş hissettim.', true),
+      choice('q4', 'Odaklanmakta zorlandım.'),
+      choice('q5', 'Gün içinde keyif aldığım anlar oldu.', true),
+      { id: 'not', type: 'text', text: 'Eklemek istediğiniz bir şey var mı?' },
+    ],
+    scales: [
+      {
+        code: 'toplam',
+        label: 'Toplam puan',
+        method: 'sum',
+        items: ['q1', 'q2', 'q3', 'q4', 'q5'],
+        bands: [
+          { min: 0, max: 4, label: 'Düşük' },
+          { min: 5, max: 9, label: 'Orta' },
+          { min: 10, max: 15, label: 'Yüksek', flag: true },
+        ],
+      },
+    ],
+  });
+  const mood = AssessmentDefinition.parse({
+    items: [
+      { id: 'duygu', type: 'number', text: 'Bu hafta genel ruh halin (0-10)?', min: 0, max: 10 },
+      { id: 'enerji', type: 'number', text: 'Bu hafta enerjin (0-10)?', min: 0, max: 10 },
+    ],
+    scales: [{ code: 'ortalama', label: 'Haftalık ortalama', method: 'mean', items: ['duygu', 'enerji'] }],
+  });
+  const assessments = [
+    {
+      id: seedId(T.assessment, 1),
+      workspace_id: null as string | null,
+      code: 'ornek_tarama',
+      name: 'Örnek tarama ölçeği (test)',
+      description: 'Uydurma, 5 maddelik örnek ölçek. Gerçek bir ölçek değildir.',
+      source_note: 'Test için üretilmiştir.',
+      copyable: true,
+    },
+    {
+      id: seedId(T.assessment, 2),
+      workspace_id: clinicId as string | null,
+      code: 'haftalik_duygu',
+      name: 'Haftalık duygu takibi (klinik)',
+      description: 'Örnek kliniğin kendi kısa ölçeği.',
+      source_note: '',
+      copyable: true,
+    },
+  ];
+  const assessmentVersions = [
+    { id: seedId(T.assessmentVersion, 1), assessment_id: seedId(T.assessment, 1), version: 1, definition: screening },
+    { id: seedId(T.assessmentVersion, 2), assessment_id: seedId(T.assessment, 2), version: 1, definition: mood },
+  ];
+
+  // Gelişim için: her klinik danışanına 14 günde bir tekrarlanan tarama; 3 uygulama dolu, 1 bekliyor.
+  const DAY = 86_400_000;
+  const seriesStart = Date.parse('2026-11-01T09:00:00Z');
+  const assignments: {
+    id: string;
+    workspace_id: string;
+    client_id: string;
+    assessment_version_id: string;
+    assigned_by: string | null;
+    available_from: string;
+    due_at: string;
+    repeat_every_days: number;
+    series_id: string;
+    share_results_with_client: boolean;
+  }[] = [];
+  const responses: {
+    id: string;
+    assignment_id: string;
+    workspace_id: string;
+    client_id: string;
+    assessment_version_id: string;
+    answers: Record<string, number | string>;
+    scores: ReturnType<typeof scoreAssessment>;
+    submitted_at: string;
+  }[] = [];
+  clinicClients.forEach((c, ci) => {
+    const series = seedId(T.assignment, 10_000 + ci);
+    for (let k = 0; k < 4; k++) {
+      const from = seriesStart + k * 14 * DAY;
+      const id = seedId(T.assignment, ci * 10 + k + 1);
+      assignments.push({
+        id,
+        workspace_id: clinicId,
+        client_id: c.id,
+        assessment_version_id: seedId(T.assessmentVersion, 1),
+        assigned_by: clinicExpert?.id ?? null,
+        available_from: new Date(from).toISOString(),
+        due_at: new Date(from + 3 * DAY).toISOString(),
+        repeat_every_days: 14,
+        series_id: series,
+        share_results_with_client: ci === 0,
+      });
+      if (k < 3) {
+        // Puan zamanla düşer (iyileşme örneği); deterministik.
+        const level = Math.max(0, 3 - k - (ci % 2));
+        const answers = { q1: level, q2: Math.min(3, level + 1), q3: 3 - level, q4: level, q5: 2 };
+        responses.push({
+          id: seedId(T.response, ci * 10 + k + 1),
+          assignment_id: id,
+          workspace_id: clinicId,
+          client_id: c.id,
+          assessment_version_id: seedId(T.assessmentVersion, 1),
+          answers,
+          scores: scoreAssessment(screening, answers),
+          submitted_at: new Date(from + DAY).toISOString(),
+        });
+      }
+    }
+  });
+
   return {
+    workspaces,
+    members,
+    clientMembers,
+    assessments,
+    assessmentVersions,
+    assignments,
+    responses,
     users,
     expertTitles: EXPERT_TITLES,
     tracks: TRACKS,

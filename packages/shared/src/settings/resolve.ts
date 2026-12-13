@@ -2,7 +2,8 @@
  * Ayar çözümleyici: veritabanından gelen tarihli, kapsamlı kayıtlardan
  * belirli bir an ve bağlam için geçerli değeri seçer.
  *
- * Öncelik: proje > program > seans türü (track) > genel > kayıt defteri varsayılanı.
+ * Öncelik: proje > program > uzman > çalışma alanı (klinik) > seans türü (track) > genel
+ * > kayıt defteri varsayılanı.
  * Aynı kapsamda birden çok kayıt geçerliyse en son başlayan kazanır.
  *
  * Aynı fonksiyon hem uygulamada hem veritabanı tarafındaki TypeScript
@@ -22,7 +23,7 @@ import {
 export interface SettingRecord {
   key: string;
   scope: SettingScope;
-  /** `global` için null; diğerlerinde ilgili proje / program / track kimliği. */
+  /** `global` için null; diğerlerinde ilgili proje / program / uzman / çalışma alanı / track kimliği. */
   scopeId: string | null;
   value: unknown;
   /** ISO tarih-saat, dahil. */
@@ -35,6 +36,8 @@ export interface SettingContext {
   at: Date;
   projectId?: string | null;
   programId?: string | null;
+  expertId?: string | null;
+  workspaceId?: string | null;
   trackId?: string | null;
 }
 
@@ -51,6 +54,10 @@ function scopeIdFor(scope: SettingScope, ctx: SettingContext): string | null | u
       return ctx.projectId;
     case 'program':
       return ctx.programId;
+    case 'expert':
+      return ctx.expertId;
+    case 'workspace':
+      return ctx.workspaceId;
     case 'track':
       return ctx.trackId;
     case 'global':

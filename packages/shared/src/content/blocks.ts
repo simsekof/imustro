@@ -66,7 +66,10 @@ export const AudioBlock = z.object({
   }),
 });
 
-/** Ölçek / çoktan seçmeli test: soru ve puanlama `assessments` tablosunda (Aşama 2). */
+/**
+ * Ölçek: soru ve puanlama `assessments` / `assessment_versions` tablolarında.
+ * Kod, programın çalışma alanında ya da ortak kütüphanede aranır.
+ */
 export const AssessmentBlock = z.object({
   type: z.literal('assessment'),
   props: z.object({ assessmentCode: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/) }),

@@ -6,11 +6,11 @@
 \set V1 '''00000000-0000-4000-b000-000000000011'''
 
 -- Kayıt tetikleyicisi profil ve danışan rolü üretir
-select t.ok((select count(*) from public.profiles) = 4, 'her kullanıcıya profil açıldı');
-select t.ok((select count(*) from public.user_roles where role = 'client') = 4, 'varsayılan rol: client');
+select t.ok((select count(*) from public.profiles) = 12, 'her kullanıcıya profil açıldı');
+select t.ok((select count(*) from public.user_roles where role = 'client') = 12, 'varsayılan rol: client');
 
 begin; set local role service_role;
-select t.ok((select count(*) from public.profiles) = 4, 'sunucu rolü (service_role) tablolara yazıp okuyabilir');
+select t.ok((select count(*) from public.profiles) = 12, 'sunucu rolü (service_role) tablolara yazıp okuyabilir');
 rollback;
 
 begin; select t.as_anon();
@@ -18,7 +18,8 @@ select t.throws('select * from public.profiles', 'anonim kullanıcı profillere 
 rollback;
 
 begin; select t.as_user(:C1);
-select t.ok((select count(*) from public.profiles) = 1, 'danışan yalnız kendi profilini görür');
+select t.ok((select count(*) from public.profiles) = 3, 'danışan kendi profilini ve kliniğinin personelini görür');
+select t.ok((select count(*) from public.profiles where id = :C2) = 0, 'danışan aynı klinikteki başka danışanı görmez');
 select t.ok((select count(*) from public.enrollments) = 1, 'danışan kendi kaydını görür');
 select t.ok((select count(*) from public.journey_events) = 1, 'danışan kendi yolculuk günlüğünü görür');
 select t.ok((select count(*) from public.blocks) = 1, 'danışan yayındaki içeriği görür');
@@ -66,7 +67,7 @@ select t.ok((select (actions->0->>'pageId')::uuid from public.rules where progra
 update public.blocks set props = '{"md":"Yeni"}' where program_version_id = :'v2';
 select t.ok((select props->>'md' from public.blocks where program_version_id = :V1) = 'Merhaba', 'taslak değişikliği eski sürümü etkilemez');
 select t.throws($$insert into public.weeks (program_version_id, module_id, position, title) values ('$$ || :'v2' || $$', '00000000-0000-4000-b000-000000000021', 9, 'x')$$, 'başka sürümün modülüne hafta eklenemez');
-select t.throws($$insert into public.enrollments (client_id, program_version_id, track_code, start_module_id) select '00000000-0000-4000-a000-0000000000c2', '$$ || :'v2' || $$', 'short_20', id from public.modules where program_version_id = '$$ || :'v2' || $$' limit 1$$, 'taslak sürüme kayıt yapılamaz');
+select t.throws($$insert into public.enrollments (workspace_id, client_id, program_version_id, track_code, start_module_id) select '00000000-0000-4000-9000-000000000001', '00000000-0000-4000-a000-0000000000c2', '$$ || :'v2' || $$', 'short_20', id from public.modules where program_version_id = '$$ || :'v2' || $$' limit 1$$, 'taslak sürüme kayıt yapılamaz');
 select t.as_user(:C1);
 select t.ok((select count(*) from public.blocks) = 1, 'danışan taslak sürümü görmez');
 rollback;

@@ -13,15 +13,26 @@
  */
 import { z } from 'zod';
 
-/** Bir ayarın geçerli olabileceği kapsamlar, darından genişine. */
-export const SETTING_SCOPES = ['project', 'program', 'track', 'global'] as const;
+/**
+ * Bir ayarın geçerli olabileceği kapsamlar, darından genişine (öncelik sırası).
+ * Uzman kendi tercihini, klinik (çalışma alanı) kendi varsayılanını koyar;
+ * ikisi de yoksa platformun seans türü ve genel değeri geçerlidir.
+ */
+export const SETTING_SCOPES = [
+  'project',
+  'program',
+  'expert',
+  'workspace',
+  'track',
+  'global',
+] as const;
 export type SettingScope = (typeof SETTING_SCOPES)[number];
 
 export type SettingUnit = 'day' | 'minute' | 'week' | 'count' | 'none';
 
 interface BaseDef<T> {
   /** Panelde gruplama için. */
-  category: 'reminders' | 'sessions' | 'enrollment' | 'payments' | 'notifications';
+  category: 'reminders' | 'sessions' | 'enrollment' | 'payments' | 'notifications' | 'assessments';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -147,6 +158,27 @@ export const SETTINGS = {
     min: 0,
     max: 12,
     scopes: ALL_SCOPES,
+  },
+  'assessments.share_results_default': {
+    type: 'boolean',
+    category: 'assessments',
+    label: 'Ölçek sonucunu danışanla paylaş',
+    description:
+      'Yeni ölçek atamalarında puanın danışana gösterilmesi varsayılan olarak açık mı olsun? Uzman her atamada değiştirebilir.',
+    unit: 'none',
+    default: false,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'assessments.default_repeat_days': {
+    type: 'int',
+    category: 'assessments',
+    label: 'Tekrarlı ölçüm aralığı',
+    description: 'Gelişimi izlemek için tekrarlanan ölçeklerde önerilen varsayılan aralık (gün).',
+    unit: 'day',
+    default: 14,
+    min: 1,
+    max: 365,
+    scopes: ['expert', 'workspace', 'global'],
   },
   'payments.payout_cycle': {
     type: 'enum',
