@@ -67,10 +67,19 @@ begin
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon', t);
-    execute format(
-      'create policy platform_read on public.%I for select to authenticated using ((select internal.is_platform_admin()))', t);
+    -- KVKK: klinik veri sorumlusu, biz veri işleyeniz. Danışan bakım verisi (kayıt, atama,
+    -- yolculuk, ölçüm yanıtı) platform yöneticisine açılmaz; yalnız kliniğin kendi rolleri görür.
+    if t not in ('enrollments', 'enrollment_weeks', 'journey_events', 'assignments',
+                 'assessment_responses', 'audit_log') then
+      execute format(
+        'create policy platform_read on public.%I for select to authenticated using ((select internal.is_platform_admin()))', t);
+    end if;
   end loop;
 end $$;
+
+-- Denetim kaydında platform yalnız bakım dışı tabloların izini görür.
+create policy platform_read on public.audit_log for select to authenticated using (
+  (select internal.is_platform_admin()) and table_name not in ('enrollments', 'assignments'));
 
 -- Platform yöneticisinin yazabildiği ortak tablolar.
 do $$
@@ -285,7 +294,7 @@ language sql stable security definer set search_path = '' as $$
     where e.id = p_enrollment and (
       e.client_id = (select auth.uid()) or e.expert_id = (select auth.uid())
       or e.workspace_id = any (internal.my_ws(internal.manager_roles())))
-  ) or internal.is_platform_admin();
+  );
 $$;
 
 create policy participant_read on public.enrollments for select to authenticated

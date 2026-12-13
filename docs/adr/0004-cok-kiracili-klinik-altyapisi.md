@@ -21,5 +21,5 @@ Imustro artık yalnız kendi danışanına hizmet satan bir pazar yeri değil. K
 ## Sonuçlar
 
 - v1 migration'ları v2 temeliyle değiştirildi (gerçek veri yoktu). Test veritabanı sıfırlanıp yeniden kurulur.
-- KVKK: klinik veri sorumlusu, Imustro veri işleyen; sözleşme metinleri avukatla.
+- KVKK: klinik veri sorumlusu, Imustro veri işleyen; sözleşme metinleri avukatla. Platform yöneticisi kliniklerin danışan bakım verisini (kayıt, atama, yolculuk, ölçüm yanıtı ve bunların denetim izi) RLS gereği göremez; destek için erişim ileride kliniğin onayıyla, süreli ve kayıtlı açılır.
 - Pazar yeri, hak ediş ve gelir paylaşımı yalnız Imustro'nun kendi çalışma alanında kullanılır; klinikler kendi ücretlerini uygulama dışında alır (MVP).

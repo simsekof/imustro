@@ -159,6 +159,13 @@ select t.as_user(:OB);
 select t.ok((select count(*) from public.assessment_responses) = 0, 'başka klinik yanıtları göremez');
 select t.as_user(:C2);
 select t.ok((select count(*) from public.assessment_responses) = 0, 'başka danışan yanıtları göremez');
+select t.as_user(:P);
+select t.ok((select count(*) from public.assessment_responses) = 0, 'KVKK: platform yöneticisi klinik yanıtlarını göremez');
+select t.ok((select count(*) from public.enrollments) = 0, 'KVKK: platform yöneticisi klinik kayıtlarını göremez');
+select t.ok((select count(*) from public.journey_events) = 0, 'KVKK: platform yöneticisi danışan yolculuğunu göremez');
+select t.ok((select count(*) from public.assignments) = 0, 'KVKK: platform yöneticisi atamaları göremez');
+select t.ok((select count(*) from public.audit_log where table_name in ('enrollments', 'assignments')) = 0, 'KVKK: denetim kaydından bakım verisi sızmaz');
+select t.ok((select count(*) from public.workspaces) >= 3, 'platform yöneticisi çalışma alanlarını görür');
 rollback;
 
 begin; select t.as_user(:OA);
