@@ -383,3 +383,15 @@ details summary {
   cursor: pointer;
   padding: 6px 0;
 }
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.import-warnings {
+  border-left: 4px solid #c58a00;
+}
+.import-warnings ul {
+  margin: 0;
+  padding-left: 20px;
+}

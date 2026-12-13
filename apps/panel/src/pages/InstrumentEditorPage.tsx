@@ -19,6 +19,7 @@ import {
   removeItem,
 } from '../lib/instrumentDraft';
 import { supabase } from '../lib/supabase';
+import { importWarningsKey } from './InstrumentImport';
 import { draftOf, INSTRUMENT_COLUMNS, type InstrumentRow, publishedOf } from './InstrumentsPage';
 
 type Scoring = NonNullable<Draft['scoring']>;
@@ -142,6 +143,8 @@ export function InstrumentEditorPage() {
         {row.license_note && ` · Lisans: ${row.license_note}`}
       </p>
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
+
+      {id && canEdit && <ImportWarnings instrumentId={id} />}
 
       {canEdit && (
         <MetaEditor row={row} isPlatform={current?.kind === 'platform'} onSave={saveMeta} />
@@ -784,6 +787,53 @@ function TryOut({ def }: { def: Draft }) {
       <p>
         <strong>{result}</strong>
       </p>
+    </fieldset>
+  );
+}
+
+/** Word'den içe aktarmanın ardından elle kontrol edilmesi gerekenler. */
+function ImportWarnings({ instrumentId }: { instrumentId: string }) {
+  const key = importWarningsKey(instrumentId);
+  const [list, setList] = useState<string[] | null>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) ?? 'null') as string[] | null;
+    } catch {
+      return null;
+    }
+  });
+  if (!list) return null;
+  return (
+    <fieldset className="card stack import-warnings">
+      <legend>Yapay zekâ taslağı: kontrol edin</legend>
+      <p>
+        Bu ölçek Word belgesinden otomatik hazırlandı. Yayınlamadan önce maddeleri, seçenek
+        puanlarını, ters maddeleri ve kesme aralıklarını belgeyle karşılaştırın; aşağıdaki "Dene"
+        bölümünde birkaç yanıtla puanı sınayın.
+      </p>
+      {list.length > 0 ? (
+        <>
+          <strong>Elle kontrol edilmesi gerekenler:</strong>
+          <ul>
+            {list.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="muted">Dönüştürmede sorun bildirilmedi.</p>
+      )}
+      <div>
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            sessionStorage.removeItem(key);
+            setList(null);
+          }}
+        >
+          Kontrol ettim, gizle
+        </button>
+      </div>
     </fieldset>
   );
 }

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { slugCode } from '../lib/instrumentDraft';
+import { createInstrument } from '../lib/instrumentApi';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
+import { ImportInstrument } from './InstrumentImport';
 
 interface VersionRow {
   id: string;
@@ -69,7 +70,12 @@ export function InstrumentsPage() {
         eder.
       </p>
       {error && <p className="error">{error}</p>}
-      {wsId && <NewInstrument workspaceId={wsId} />}
+      {wsId && (
+        <div className="row">
+          <NewInstrument workspaceId={wsId} />
+          <ImportInstrument workspaceId={wsId} />
+        </div>
+      )}
       <fieldset className="card stack">
         <legend>{isPlatform ? 'Platform ölçekleri' : 'Kliniğin ölçekleri'}</legend>
         {own.length === 0 ? (
@@ -221,32 +227,16 @@ function NewInstrument({ workspaceId }: { workspaceId: string }) {
     const n = name.trim();
     if (!n) return setError('Ölçeğe bir ad verin.');
     setBusy(true);
-    // Kod addan üretilir; çakışırsa sonuna sayı eklenerek yeniden denenir.
-    let code = slugCode(n);
-    let created: { id: string } | null = null;
-    for (let k = 2; k < 20 && !created; k++) {
-      const { data, error: e } = await supabase
-        .from('instruments')
-        .insert({ workspace_id: workspaceId, code, name: n, description: description.trim() })
-        .select('id')
-        .single();
-      if (data) created = data;
-      else if (e?.code === '23505') code = `${slugCode(n).slice(0, 58)}_${k}`;
-      else {
-        setBusy(false);
-        return setError(e?.message ?? 'Oluşturulamadı');
-      }
-    }
-    if (!created) {
+    try {
+      const { id } = await createInstrument(workspaceId, {
+        name: n,
+        description: description.trim(),
+      });
+      navigate(`/olcekler/${id}`);
+    } catch (e) {
       setBusy(false);
-      return setError('Oluşturulamadı');
+      setError((e as Error).message);
     }
-    const { error: e2 } = await supabase.rpc('new_instrument_draft', {
-      p_instrument_id: created.id,
-    });
-    setBusy(false);
-    if (e2) return setError(e2.message);
-    navigate(`/olcekler/${created.id}`);
   }
 
   if (!open)

@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  AI_MODELS,
   checkSettingInvariants,
   resolveAll,
   resolveSetting,
@@ -154,5 +157,41 @@ describe('ayar çözümleyici', () => {
       value: 5,
       source: 'global',
     });
+  });
+});
+
+describe('yapay zekâ ayarları veritabanıyla uyumlu', () => {
+  // Veritabanı (begin_ai_import) ayar satırı yokken kendi varsayılanını kullanır;
+  // o değerler kayıt defteriyle aynı kalmalı.
+  const sql = readFileSync(
+    fileURLToPath(
+      new URL('../../../supabase/migrations/20261213001100_ai_import.sql', import.meta.url),
+    ),
+    'utf8',
+  );
+  const sqlDefault = (key: string): string | undefined =>
+    new RegExp(`global_setting\\('${key.replace('.', '\\.')}', '([^']+)'\\)`).exec(sql)?.[1];
+
+  it('varsayılanlar aynı', () => {
+    expect(JSON.parse(sqlDefault('ai.import_monthly_limit') ?? 'null')).toBe(
+      SETTINGS['ai.import_monthly_limit'].default,
+    );
+    expect(JSON.parse(sqlDefault('ai.import_max_chars') ?? 'null')).toBe(
+      SETTINGS['ai.import_max_chars'].default,
+    );
+    expect(JSON.parse(sqlDefault('ai.import_model') ?? 'null')).toBe(
+      SETTINGS['ai.import_model'].default,
+    );
+  });
+
+  it('model listesi aynı', () => {
+    const list = /v_model not in \(([^)]+)\)/.exec(sql)?.[1] ?? '';
+    expect(list.split(',').map((x) => x.trim().replaceAll("'", ''))).toEqual([...AI_MODELS]);
+  });
+
+  it('yalnız genel kapsamda', () => {
+    for (const k of SETTING_KEYS.filter((k) => k.startsWith('ai.'))) {
+      expect(SETTINGS[k].scopes).toEqual(['global']);
+    }
   });
 });

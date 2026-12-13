@@ -1,0 +1,42 @@
+name: Sunucu fonksiyonlarını yayınla
+# Elle tetiklenir (Actions → bu iş → Run workflow). Yalnız TEST projesi içindir.
+# Gerekli gizli ayarlar (Settings → Secrets and variables → Actions):
+#   SUPABASE_ACCESS_TOKEN  Supabase hesabı → Access Tokens
+#   ANTHROPIC_API_KEY      Claude Console → API Keys (Word içe aktarma için)
+# Anthropic anahtarı GitHub'dan doğrudan Supabase sırlarına aktarılır; kodda ve
+# günlüklerde görünmez.
+on:
+  workflow_dispatch:
+concurrency:
+  group: functions-deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+env:
+  # Test projesinin kimliği (gizli değil: proje adresinde de görünür).
+  PROJECT_REF: jsvjreeawrjythklciot
+  SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v2
+        with:
+          version: 3.6.0
+      - name: Anthropic anahtarını Supabase sırlarına yaz
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::ANTHROPIC_API_KEY gizli ayarı yok"; exit 1
+          fi
+          supabase secrets set --project-ref "$PROJECT_REF" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY"
+      # Oturum denetimi fonksiyonun içinde, veritabanında yapılır (begin_ai_import
+      # oturumsuz isteği reddeder; model çağrılmaz). Ağ geçidinin eski tip JWT
+      # denetimi yeni imzalama anahtarlarıyla uyumsuz olabildiği için kapalı.
+      - name: instrument-import fonksiyonunu yayınla
+        run: supabase functions deploy instrument-import --project-ref "$PROJECT_REF" --no-verify-jwt

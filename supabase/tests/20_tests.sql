@@ -311,4 +311,33 @@ begin;
 select t.throws($$delete from public.journey_events$$, 'yolculuk günlüğü silinemez');
 rollback;
 
+-- ===================== Yapay zekâ ile içe aktarma: kota =====================
+begin; select t.as_user(:P);
+insert into public.settings (key, scope, value, valid_from) values ('ai.import_monthly_limit', 'global', '2', now() - interval '1 minute');
+select t.as_user(:OA);
+select t.throws($$insert into public.settings (key, scope, workspace_id, value) values ('ai.import_monthly_limit', 'workspace', '00000000-0000-4000-d000-00000000000a', '999')$$, 'klinik kendi yapay zekâ kotasını yükseltemez');
+select public.begin_ai_import(:WA, 1200) as imp1 \gset
+select t.ok((:'imp1'::jsonb->>'model') = 'claude-opus-5-5', 'varsayılan model kullanılır');
+select t.ok((:'imp1'::jsonb->>'remaining')::int = 1, 'kalan hak bildirilir');
+select public.finish_ai_import((:'imp1'::jsonb->>'id')::uuid, false, 0, 0, 'model hatası');
+select t.ok((public.ai_import_quota(:WA)->>'used')::int = 0, 'başarısız deneme kotadan düşmez');
+select public.begin_ai_import(:WA, 1200) as imp2 \gset
+select public.finish_ai_import((:'imp2'::jsonb->>'id')::uuid, true, 900, 1500);
+select t.throws($$select public.finish_ai_import('$$ || (:'imp2'::jsonb->>'id') || $$', true, 1, 1)$$, 'kapanmış kayıt yeniden yazılamaz');
+select public.begin_ai_import(:WA, 1200) as imp3 \gset
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 1200)$$, 'aylık hak dolunca yeni içe aktarma açılmaz');
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 999999)$$, 'çok uzun belge reddedilir');
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000b', 10)$$, 'başka kliniğin hakkı kullanılamaz');
+select t.throws($$insert into public.ai_imports (workspace_id, model, input_chars) values ('00000000-0000-4000-d000-00000000000a', 'x', 1)$$, 'kayıt doğrudan yazılamaz');
+select t.ok((select sum(output_tokens) from public.ai_imports where workspace_id = :WA) = 1500, 'yönetici jeton kullanımını görür');
+select t.as_user(:C1);
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 10)$$, 'danışan içe aktarma başlatamaz');
+select t.ok((select count(*) from public.ai_imports) = 0, 'danışan kullanım kaydını görmez');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.ai_imports) = 0, 'başka klinik kullanım kaydını görmez');
+select t.as_user(:P);
+insert into public.settings (key, scope, value, valid_from) values ('ai.import_monthly_limit', 'global', '0', now());
+select t.throws($$select public.begin_ai_import('00000000-0000-4000-d000-00000000000a', 10)$$, 'sınır 0 iken özellik kapalı');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

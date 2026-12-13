@@ -38,7 +38,8 @@ interface BaseDef<T> {
     | 'payments'
     | 'notifications'
     | 'assessments'
-    | 'team';
+    | 'team'
+    | 'ai';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -57,6 +58,9 @@ export type SettingDef =
       max: number;
       maxItems: number;
     });
+
+/** Yapay zekâ içe aktarmada seçilebilecek modeller (veritabanı da aynı listeyi denetler). */
+export const AI_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const;
 
 /** Uzmanın kişisel tercihi olmayan, danışan sürecine ait ayarlar. */
 const PROCESS_SCOPES = ['project', 'program', 'track', 'workspace', 'global'] as const;
@@ -206,6 +210,43 @@ export const SETTINGS = {
     min: 1,
     max: 365,
     scopes: ['workspace', 'global'],
+  },
+  // Yapay zekâ ayarlarının bedelini platform öder: yalnız genel kapsam
+  // (veritabanı da `ai.*` anahtarlarını klinik kapsamında reddeder).
+  'ai.import_model': {
+    type: 'enum',
+    category: 'ai',
+    label: 'Word içe aktarma modeli',
+    description:
+      'Ölçek belgesini taslağa çeviren Claude modeli. Opus en isabetlisi (belge başına yaklaşık 2–20 sent), Sonnet yarı fiyatına, Haiku çok ucuz ama karmaşık puanlamada daha çok elle düzeltme gerektirir.',
+    unit: 'none',
+    default: 'claude-opus-5-5',
+    options: AI_MODELS,
+    scopes: ['global'],
+  },
+  'ai.import_monthly_limit': {
+    type: 'int',
+    category: 'ai',
+    label: 'Klinik başına aylık içe aktarma hakkı',
+    description:
+      'Bir çalışma alanının ayda kaç belgeyi yapay zekâyla taslağa çevirebileceği. Başarısız denemeler sayılmaz. 0 = özellik kapalı.',
+    unit: 'count',
+    default: 20,
+    min: 0,
+    max: 1000,
+    scopes: ['global'],
+  },
+  'ai.import_max_chars': {
+    type: 'int',
+    category: 'ai',
+    label: 'İçe aktarılacak belgenin en fazla uzunluğu',
+    description:
+      'Karakter sayısı. Maliyeti sınırlar: ölçek belgeleri genelde 2.000–15.000 karakterdir.',
+    unit: 'count',
+    default: 60000,
+    min: 2000,
+    max: 200000,
+    scopes: ['global'],
   },
   'enrollment.max_freeze_weeks': {
     type: 'int',

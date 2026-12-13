@@ -5,6 +5,8 @@
  */
 import type { InstrumentDefinition, InstrumentItem } from '@imustro/shared';
 
+export { slugCode } from '@imustro/shared';
+
 export type ItemType = InstrumentItem['type'];
 export type Draft = InstrumentDefinition;
 
@@ -14,20 +16,6 @@ export const ITEM_TYPE_LABEL: Record<ItemType, string> = {
   number: 'Sayı',
   text: 'Serbest metin (puanlanmaz)',
 };
-
-const TR: Record<string, string> = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' };
-
-/** "Uyku Kalitesi Ölçeği" → "uyku_kalitesi_olcegi" (veritabanı kod kuralına uygun). */
-export function slugCode(name: string): string {
-  const s = name
-    .toLocaleLowerCase('tr')
-    .replace(/[çğıöşü]/g, (c) => TR[c] ?? c)
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 60);
-  return /^[a-z]/.test(s) ? s : `olcek_${s}`.replace(/_+$/, '').slice(0, 63);
-}
 
 /** Kullanılmamış en küçük "s<n>" soru kimliği. */
 export function nextItemId(items: readonly { id: string }[]): string {
