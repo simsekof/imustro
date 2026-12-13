@@ -40,7 +40,7 @@ interface InstrumentOption {
 }
 
 const ASSIGNMENT_COLUMNS =
-  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments(id, name))';
+  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments!instrument_versions_instrument_id_fkey(id, name))';
 
 const STATUS_LABEL = { active: 'Sürüyor', completed: 'Tamamlandı', cancelled: 'İptal' } as const;
 
@@ -88,9 +88,9 @@ export function ClientDetailPage() {
     if (!wsId) return;
     void supabase
       .from('instrument_versions')
-      .select('id, definition, instrument:instruments!inner(id, name, workspace_id, visibility)')
+      .select('id, definition, instrument:instruments!instrument_versions_instrument_id_fkey!inner(id, name, workspace_id, visibility)')
       .eq('status', 'published')
-      .or(`workspace_id.eq.${wsId},visibility.eq.library`, { referencedTable: 'instruments' })
+      .or(`workspace_id.eq.${wsId},visibility.eq.library`, { referencedTable: 'instrument' })
       .then(({ data }) => {
         type Row = {
           id: string;

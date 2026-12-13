@@ -24,7 +24,7 @@ export interface InstrumentRow {
 }
 
 export const INSTRUMENT_COLUMNS =
-  'id, workspace_id, code, name, description, visibility, copyable, license_note, instrument_versions(id, version, status, published_at)';
+  'id, workspace_id, code, name, description, visibility, copyable, license_note, instrument_versions!instrument_versions_instrument_id_fkey(id, version, status, published_at)';
 
 export const publishedOf = (i: InstrumentRow) =>
   i.instrument_versions.find((v) => v.status === 'published');

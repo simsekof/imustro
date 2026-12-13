@@ -379,3 +379,7 @@ input[type="radio"] {
   fill: var(--text);
   font-size: 11px;
 }
+details summary {
+  cursor: pointer;
+  padding: 6px 0;
+}

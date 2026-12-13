@@ -11,6 +11,7 @@ import { ComingSoon } from './pages/ComingSoon';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
 import { InstrumentsPage } from './pages/InstrumentsPage';
+import { LibraryPage, ProgramDetailPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
@@ -22,6 +23,7 @@ const PAGES: Record<string, ReactNode> = {
   '/marka': <BrandPage />,
   '/olcekler': <InstrumentsPage />,
   '/danisanlar': <ClientsPage />,
+  '/kutuphane': <LibraryPage />,
 };
 
 function Gate() {
@@ -53,6 +55,7 @@ function Gate() {
           <>
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
+            <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />
           </>
         )}
         <Route path="*" element={<ComingSoon title="Sayfa bulunamadı" stage="—" />} />
