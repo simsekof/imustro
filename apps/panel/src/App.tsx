@@ -21,7 +21,9 @@ function Gate() {
   if (!roles.some((r) => PANEL_ROLES.includes(r))) {
     return (
       <main className="center stack">
-        <p>Bu panel uzman ve yöneticiler içindir. Danışanlar mobil uygulamayı kullanır.</p>
+        <p>
+          Bu panel klinikler, uzmanlar ve yöneticiler içindir. Danışanlar mobil uygulamayı kullanır.
+        </p>
       </main>
     );
   }

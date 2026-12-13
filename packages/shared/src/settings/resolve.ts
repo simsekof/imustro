@@ -2,7 +2,9 @@
  * Ayar çözümleyici: veritabanından gelen tarihli, kapsamlı kayıtlardan
  * belirli bir an ve bağlam için geçerli değeri seçer.
  *
- * Öncelik: proje > program > seans türü (track) > genel > kayıt defteri varsayılanı.
+ * Öncelik: uzman > proje > program > seans türü (track) > çalışma alanı (klinik)
+ * > genel (platform) > kayıt defteri varsayılanı.
+ * Kayıtlar tek bir çalışma alanına aittir; başka alanın kaydı asla eşleşmez.
  * Aynı kapsamda birden çok kayıt geçerliyse en son başlayan kazanır.
  *
  * Aynı fonksiyon hem uygulamada hem veritabanı tarafındaki TypeScript
@@ -22,7 +24,9 @@ import {
 export interface SettingRecord {
   key: string;
   scope: SettingScope;
-  /** `global` için null; diğerlerinde ilgili proje / program / track kimliği. */
+  /** `global` için null; diğer kapsamlarda kaydın ait olduğu çalışma alanı. */
+  workspaceId: string | null;
+  /** expert: uzman kimliği; project / program / track: ilgili kimlik; workspace / global: null. */
   scopeId: string | null;
   value: unknown;
   /** ISO tarih-saat, dahil. */
@@ -33,6 +37,9 @@ export interface SettingRecord {
 
 export interface SettingContext {
   at: Date;
+  /** Hangi klinik / çalışma alanı için çözülüyor. Yoksa yalnız genel ayarlar. */
+  workspaceId?: string | null;
+  expertId?: string | null;
   projectId?: string | null;
   programId?: string | null;
   trackId?: string | null;
@@ -47,15 +54,27 @@ export interface Resolved<K extends SettingKey> {
 
 function scopeIdFor(scope: SettingScope, ctx: SettingContext): string | null | undefined {
   switch (scope) {
+    case 'expert':
+      return ctx.expertId;
     case 'project':
       return ctx.projectId;
     case 'program':
       return ctx.programId;
     case 'track':
       return ctx.trackId;
+    case 'workspace':
     case 'global':
       return null;
   }
+}
+
+function matches(r: SettingRecord, scope: SettingScope, ctx: SettingContext): boolean {
+  if (r.scope !== scope) return false;
+  if (scope === 'global') return r.workspaceId === null;
+  if (!ctx.workspaceId || r.workspaceId !== ctx.workspaceId) return false;
+  if (scope === 'workspace') return true;
+  const wanted = scopeIdFor(scope, ctx);
+  return !!wanted && r.scopeId === wanted;
 }
 
 function isActive(r: SettingRecord, at: number): boolean {
@@ -77,13 +96,9 @@ export function resolveSetting<K extends SettingKey>(
   const allowed: readonly SettingScope[] = def.scopes;
   for (const scope of SETTING_SCOPES) {
     if (!allowed.includes(scope)) continue;
-    const wantedId = scopeIdFor(scope, ctx);
-    if (scope !== 'global' && !wantedId) continue;
-
     let best: SettingRecord | undefined;
     for (const r of records) {
-      if (r.key !== key || r.scope !== scope) continue;
-      if (scope !== 'global' && r.scopeId !== wantedId) continue;
+      if (r.key !== key || !matches(r, scope, ctx)) continue;
       if (!isActive(r, at)) continue;
       if (!schema.safeParse(r.value).success) continue; // bozuk değer: bir üst kapsama düş
       if (!best || Date.parse(r.validFrom) > Date.parse(best.validFrom)) best = r;

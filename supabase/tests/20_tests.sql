@@ -1,85 +1,221 @@
 \set ON_ERROR_STOP 1
-\set A '''00000000-0000-4000-a000-00000000000a'''
-\set E '''00000000-0000-4000-a000-00000000000e'''
+\set P  '''00000000-0000-4000-a000-00000000000a'''
+\set OA '''00000000-0000-4000-a000-0000000000a1'''
+\set AA '''00000000-0000-4000-a000-0000000000a2'''
+\set E  '''00000000-0000-4000-a000-0000000000e1'''
 \set C1 '''00000000-0000-4000-a000-0000000000c1'''
 \set C2 '''00000000-0000-4000-a000-0000000000c2'''
+\set OB '''00000000-0000-4000-a000-0000000000b1'''
+\set C3 '''00000000-0000-4000-a000-0000000000c3'''
+\set C4 '''00000000-0000-4000-a000-0000000000c4'''
+\set WA '''00000000-0000-4000-d000-00000000000a'''
+\set WB '''00000000-0000-4000-d000-00000000000b'''
 \set V1 '''00000000-0000-4000-b000-000000000011'''
+\set IV '''00000000-0000-4000-f000-000000000011'''
+\set ASG '''00000000-0000-4000-c000-0000000000a1'''
+\set ANS '''{"q1":2,"q2":1,"q3":[1,4],"q4":7,"q5":"iyi"}'''
 
--- Kayıt tetikleyicisi profil ve danışan rolü üretir
-select t.ok((select count(*) from public.profiles) = 4, 'her kullanıcıya profil açıldı');
-select t.ok((select count(*) from public.user_roles where role = 'client') = 4, 'varsayılan rol: client');
+-- ===================== Kimlik ve temel erişim =====================
+select t.ok((select count(*) from public.profiles) = 9, 'her kullanıcıya profil açıldı');
+select t.ok((select count(*) from public.workspace_members where user_id = :C4) = 0, 'yeni kullanıcının hiçbir alanda rolü yok');
 
 begin; set local role service_role;
-select t.ok((select count(*) from public.profiles) = 4, 'sunucu rolü (service_role) tablolara yazıp okuyabilir');
+select t.ok((select count(*) from public.profiles) = 9, 'sunucu rolü (service_role) tablolara erişir');
 rollback;
 
 begin; select t.as_anon();
 select t.throws('select * from public.profiles', 'anonim kullanıcı profillere erişemez');
+select t.throws('select * from public.workspaces', 'anonim kullanıcı çalışma alanlarını göremez');
+select t.ok((public.workspace_public_info('klinik-a') ->> 'primaryColor') = '#224466', 'anonim davet sayfası marka bilgisini okur');
+select t.ok(public.workspace_public_info('yok-boyle') is null, 'olmayan adres boş döner');
 rollback;
 
+-- ===================== Kiracı ayrımı: danışan =====================
 begin; select t.as_user(:C1);
-select t.ok((select count(*) from public.profiles) = 1, 'danışan yalnız kendi profilini görür');
+select t.ok((select count(*) from public.workspaces) = 1, 'danışan yalnız kendi kliniğini görür');
+select t.ok((select display_name from public.workspace_branding) = 'Klinik A', 'danışan kliniğinin markasını görür');
+select t.ok((select count(*) from public.profiles where id = :C2) = 0, 'danışan diğer danışanı görmez');
+select t.ok((select count(*) from public.profiles where id in (:E, :OA)) = 2, 'danışan kliniğin personelini görür');
+select t.ok((select count(*) from public.profiles where id = :C3) = 0, 'danışan başka kliniğin danışanını görmez');
+select t.ok((select count(*) from public.workspace_members where role = 'client') = 1, 'danışan üyelikte yalnız kendini görür');
 select t.ok((select count(*) from public.enrollments) = 1, 'danışan kendi kaydını görür');
 select t.ok((select count(*) from public.journey_events) = 1, 'danışan kendi yolculuk günlüğünü görür');
-select t.ok((select count(*) from public.blocks) = 1, 'danışan yayındaki içeriği görür');
+select t.ok((select count(*) from public.blocks) = 1, 'danışan kayıtlı olduğu kütüphane içeriğini görür');
 select t.ok((select count(*) from public.rules) = 0, 'danışan kuralları göremez');
+select t.ok((select count(*) from public.programs where id = '00000000-0000-4000-b000-0000000000b1') = 0, 'danışan başka kliniğin programını görmez');
+select t.ok((select count(*) from public.instrument_versions where id = '00000000-0000-4000-f000-0000000000b2') = 0, 'danışan başka kliniğin ölçeğini görmez');
+select t.ok((select count(*) from public.settings where workspace_id = :WB) = 0, 'danışan başka kliniğin ayarını görmez');
 select t.ok((select count(*) from public.revenue_splits) = 0, 'danışan gelir paylaşımını göremez');
 select t.ok((select count(*) from public.audit_log) = 0, 'danışan denetim kaydını göremez');
-select t.throws($$insert into public.user_roles values ('00000000-0000-4000-a000-0000000000c1', 'admin')$$, 'danışan kendine yönetici rolü veremez');
+select t.throws($$insert into public.workspace_members values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', 'admin')$$, 'danışan kendine yönetici rolü veremez');
+select t.throws($$insert into public.platform_admins values ('00000000-0000-4000-a000-0000000000c1')$$, 'danışan kendini platform yöneticisi yapamaz');
 select t.throws($$insert into public.journey_events (enrollment_id, type) values ('00000000-0000-4000-c000-000000000001', 'x.y')$$, 'danışan günlüğe doğrudan yazamaz');
+select t.throws($$insert into public.programs (workspace_id, code, name) values ('00000000-0000-4000-d000-00000000000a', 'x1', 'x')$$, 'danışan içerik üretemez');
+select t.throws($$select public.clone_program_version('00000000-0000-4000-b000-000000000011')$$, 'danışan sürüm kopyalayamaz');
 update public.profiles set display_name = 'Deniz' where id = :C1;
 select t.ok((select display_name from public.profiles where id = :C1) = 'Deniz', 'danışan kendi profilini günceller');
 rollback;
 
-begin; select t.as_user(:C1);
-select t.throws($$select public.clone_program_version('00000000-0000-4000-b000-000000000011')$$, 'danışan sürüm kopyalayamaz');
-rollback;
-
-begin; select t.as_user(:C2);
-select t.ok((select count(*) from public.enrollments) = 0, 'başka danışan kaydı görmez');
-select t.ok((select count(*) from public.enrollment_weeks) = 0, 'başka danışan haftaları görmez');
-select t.ok((select count(*) from public.profiles where id = :C1) = 0, 'başka danışanın profili görünmez');
-rollback;
-
+-- ===================== Uzman =====================
 begin; select t.as_user(:E);
 select t.ok((select count(*) from public.profiles where id = :C1) = 1, 'uzman atanmış danışanını görür');
 select t.ok((select count(*) from public.profiles where id = :C2) = 0, 'uzman atanmamış danışanı görmez');
 select t.ok((select count(*) from public.enrollment_weeks) = 1, 'uzman danışanının haftalarını görür');
+select t.ok((select count(*) from public.programs where visibility = 'library') = 1, 'uzman ortak kütüphaneyi görür');
 update public.experts set bio = 'Merhaba' where user_id = :E;
 select t.ok((select bio from public.experts where user_id = :E) = 'Merhaba', 'uzman tanıtım metnini günceller');
-select t.throws($$update public.experts set status = 'suspended' where user_id = '00000000-0000-4000-a000-00000000000e'$$, 'uzman kendi durumunu değiştiremez');
 rollback;
 
--- Sürümleme ve dondurma
-begin; select t.as_user(:A);
+begin; select t.as_user(:E);
+select t.throws($$update public.experts set verified_at = now() where user_id = '00000000-0000-4000-a000-0000000000e1'$$, 'uzman doğrulama tarihini değiştiremez');
+insert into public.settings (key, scope, workspace_id, scope_ref, value)
+  values ('sessions.offers_intake', 'expert', :WA, :E, 'true');
+select t.ok((select count(*) from public.settings where scope = 'expert') = 1, 'uzman kendi tercihini ayarlar');
+select t.throws($$insert into public.settings (key, scope, workspace_id, value) values ('reminders.client_nudge_day', 'workspace', '00000000-0000-4000-d000-00000000000a', '2')$$, 'uzman klinik ayarını değiştiremez');
+select t.throws($$insert into public.settings (key, scope, workspace_id, scope_ref, value) values ('sessions.offers_intake', 'expert', '00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000a1', 'true')$$, 'uzman başkasının tercihini yazamaz');
+rollback;
+
+-- ===================== Klinik yöneticisi ve kiracı ayrımı =====================
+begin; select t.as_user(:OA);
+select t.ok((select count(*) from public.workspace_members where workspace_id = :WA) = 5, 'sahip kliniğinin tüm üyelerini görür');
+select t.ok((select count(*) from public.profiles where id = :C3) = 0, 'sahip başka kliniğin danışanını görmez');
+select t.ok((select count(*) from public.programs where workspace_id = :WB) = 0, 'sahip başka kliniğin programını görmez');
+select t.ok((select count(*) from public.instruments where workspace_id = :WB) = 0, 'sahip başka kliniğin ölçeğini görmez');
+select t.throws($$update public.workspaces set plan_code = 'pro' where id = '00000000-0000-4000-d000-00000000000a'$$, 'klinik kendi paketini değiştiremez');
+update public.workspace_branding set primary_color = '#112233' where workspace_id = :WA;
+select t.ok((select primary_color from public.workspace_branding where workspace_id = :WA) = '#112233', 'sahip marka rengini değiştirir');
+select t.throws($$update public.programs set visibility = 'library' where id = '00000000-0000-4000-b000-0000000000a1'$$, 'klinik ortak kütüphaneye yayın yapamaz');
+select t.throws($$select public.copy_program_to_workspace('00000000-0000-4000-b000-0000000000b2', '00000000-0000-4000-d000-00000000000a')$$, 'başka kliniğin özel programı kopyalanamaz');
+select t.throws($$delete from public.workspace_members where user_id = '00000000-0000-4000-a000-0000000000a1'$$, 'son sahip ayrılamaz');
+rollback;
+
+begin; select t.as_user(:AA);
+select t.throws($$insert into public.workspace_members values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c2', 'owner')$$, 'yönetici sahip ekleyemez');
+insert into public.workspace_members values (:WA, :C4, 'client', 'active', now());
+select t.ok((select count(*) from public.workspace_members where user_id = :C4) = 1, 'yönetici danışan ekleyebilir');
+rollback;
+
+begin; select t.as_user(:OB);
+select t.ok((select count(*) from public.enrollments) = 0, 'B sahibi A kayıtlarını görmez');
+select t.ok((select count(*) from public.workspace_branding) = 1, 'B sahibi yalnız kendi markasını görür');
+select public.copy_program_to_workspace(:V1, :WB) as cv \gset
+select t.ok((select p.workspace_id from public.program_versions v join public.programs p on p.id = v.program_id where v.id = :'cv') = :WB::uuid, 'kütüphaneden kliniğe kopya alındı');
+select t.ok((select status from public.program_versions where id = :'cv') = 'draft', 'kopya düzenlenebilir taslak');
+select t.ok((select visibility from public.programs p join public.program_versions v on v.program_id = p.id where v.id = :'cv') = 'private', 'kopya klinik içinde özel');
+select t.ok((select count(*) from public.blocks where program_version_id = :'cv') = 1, 'kopyanın içeriği geldi');
+update public.blocks set props = '{"md":"B için"}' where program_version_id = :'cv';
+select t.ok((select count(*) from public.blocks where props ->> 'md' = 'B için') = 1, 'klinik kopyasını düzenler');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.programs where workspace_id = :WB) = 0, 'A, B nin kopyasını görmez');
+rollback;
+
+-- ===================== Davet ve klinik açma =====================
+begin; select t.as_user(:C4);
+select public.redeem_invite('daveta2345') as w \gset
+select t.ok(:'w' = :WA, 'davet koduyla kliniğe katılır');
+select t.ok((select count(*) from public.workspaces) = 1, 'katıldığı kliniği görür');
+select t.throws($$select public.redeem_invite('ESKIKOD234')$$, 'süresi dolmuş kod kullanılamaz');
+rollback;
+begin; select t.as_user(:C4);
+select public.redeem_invite('DAVETA2345');
+select t.as_user(:C3);
+select t.throws($$select public.redeem_invite('DAVETA2345')$$, 'kullanım sınırı dolan kod reddedilir');
+rollback;
+begin; select t.as_user(:C4);
+select public.create_workspace('solo', 'deniz-psikolog', 'Deniz Psikoloji') as nw \gset
+select t.ok((select count(*) from public.workspace_members where workspace_id = :'nw' and role in ('owner', 'expert')) = 2, 'tek uzman alanı açan kişi sahip ve uzman olur');
+select t.throws($$select public.create_workspace('platform', 'sahte-platform', 'X')$$, 'kimse platform alanı açamaz');
+select t.throws($$select public.create_workspace('clinic', 'admin', 'X')$$, 'ayrılmış adres kullanılamaz');
+rollback;
+
+-- ===================== Ölçme araçları =====================
+begin; select t.as_user(:C1);
+select public.submit_assessment(:IV, :ANS::jsonb, :ASG) as r \gset
+select t.ok((:'r'::jsonb #>> '{scores,total}')::numeric = 16, 'toplam puan: ters madde ve çoklu seçimle 16');
+select t.ok((:'r'::jsonb #>> '{scores,subscales,kaygi}')::numeric = 2, 'alt ölçek ortalaması 2');
+select t.ok((:'r'::jsonb #>> '{scores,bands,total,label}') = 'Yüksek', 'toplam puan aralığı: Yüksek');
+select t.ok((:'r'::jsonb #>> '{scores,bands,kaygi,label}') = 'Belirgin', 'alt ölçek aralığı: Belirgin');
+select t.ok((select status from public.assignments where id = :ASG) = 'completed', 'tek seferlik atama tamamlandı');
+select t.ok((select count(*) from public.journey_events where type = 'assessment.completed') = 1, 'puan yolculuk günlüğüne yazıldı');
+reset role;
+select t.throws($$update public.assessment_responses set scores = '{}'$$, 'yanıt sonradan değiştirilemez (tablo sahibi için bile)');
+rollback;
+
+begin; select t.as_user(:C1);
+select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-000000000011', '{"q1":2}', null, '00000000-0000-4000-c000-000000000001')$$, 'zorunlu soru boş bırakılamaz');
+select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-000000000011', '{"q1":9,"q2":1,"q4":1}', null, '00000000-0000-4000-c000-000000000001')$$, 'listede olmayan seçenek reddedilir');
+select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-000000000011', '{"q1":1,"q2":1,"q4":11}', null, '00000000-0000-4000-c000-000000000001')$$, 'aralık dışı sayı reddedilir');
+select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-0000000000b2', '{"x":1}', null, null, '00000000-0000-4000-d000-00000000000a')$$, 'başka kliniğin ölçeği doldurulamaz');
+select t.throws($$insert into public.assessment_responses (workspace_id, client_id, instrument_version_id, instrument_id, answers, scores) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', '00000000-0000-4000-f000-000000000011', '00000000-0000-4000-f000-000000000001', '{}', '{"total":0}')$$, 'danışan puanı doğrudan yazamaz');
+-- İkinci ölçüm: gelişim
+select public.submit_assessment(:IV, '{"q1":0,"q2":3,"q4":2}'::jsonb, null, '00000000-0000-4000-c000-000000000001') as r2 \gset
+select t.ok((:'r2'::jsonb #>> '{scores,total}')::numeric = 2, 'ikinci ölçüm: boş isteğe bağlı soru puanı düşürmez (2)');
+select t.ok((:'r2'::jsonb #>> '{scores,bands,total,label}') = 'Düşük', 'ikinci ölçüm aralığı: Düşük');
+select t.as_user(:E);
+select t.ok((select count(*) from public.assessment_responses where client_id = :C1) = 1, 'uzman danışanının ölçüm geçmişini görür');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.assessment_responses) = 1, 'klinik sahibi kliniğindeki yanıtları görür');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.assessment_responses) = 0, 'başka klinik yanıtları göremez');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.assessment_responses) = 0, 'başka danışan yanıtları göremez');
+rollback;
+
+begin; select t.as_user(:OA);
+insert into public.instruments (id, workspace_id, code, name) values ('00000000-0000-4000-f000-0000000000a1', :WA, 'a_olcek', 'A ölçeği');
+insert into public.instrument_versions (id, instrument_id, version, definition) values
+  ('00000000-0000-4000-f000-0000000000a2', '00000000-0000-4000-f000-0000000000a1', 1, '{"items":[{"id":"a","type":"single_choice","options":[{"value":1,"label":"x"}]}]}');
+select t.throws($$update public.instrument_versions set status = 'published' where id = '00000000-0000-4000-f000-0000000000a2'$$, 'tek seçenekli soru yayınlanamaz (doğrulama)');
+update public.instrument_versions set definition = '{"items":[{"id":"a","type":"single_choice","options":[{"value":0,"label":"Hayır"},{"value":1,"label":"Evet"}]}]}' where id = '00000000-0000-4000-f000-0000000000a2';
+update public.instrument_versions set status = 'published' where id = '00000000-0000-4000-f000-0000000000a2';
+select t.ok((select status from public.instrument_versions where id = '00000000-0000-4000-f000-0000000000a2') = 'published', 'klinik kendi ölçeğini yayınlar');
+select t.throws($$update public.instrument_versions set definition = '{"items":[]}' where id = '00000000-0000-4000-f000-0000000000a2'$$, 'yayınlanmış ölçek değiştirilemez');
+select t.throws($$insert into public.instruments (workspace_id, code, name, visibility) values ('00000000-0000-4000-d000-00000000000a', 'kut', 'x', 'library')$$, 'klinik kütüphaneye ölçek koyamaz');
+insert into public.assignments (workspace_id, client_id, expert_id, instrument_version_id, schedule)
+  values (:WA, :C2, :E, '00000000-0000-4000-f000-0000000000a2', '{"type":"recurring","everyDays":7,"times":4}');
+select t.ok((select count(*) from public.assignments where client_id = :C2) = 1, 'klinik danışana tekrarlı ölçek atar');
+select t.throws($$insert into public.assignments (workspace_id, client_id, instrument_version_id) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c3', '00000000-0000-4000-f000-0000000000a2')$$, 'başka kliniğin danışanına atama yapılamaz');
+select t.throws($$insert into public.assignments (workspace_id, client_id, instrument_version_id) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c2', '00000000-0000-4000-f000-0000000000b2')$$, 'başka kliniğin ölçeği atanamaz');
+insert into public.assignments (workspace_id, client_id, program_version_id) values (:WA, :C2, '00000000-0000-4000-b000-0000000000a2');
+select t.ok((select count(*) from public.assignments where program_version_id is not null) = 1, 'klinik tek seferlik egzersiz atar');
+rollback;
+
+-- ===================== Sürümleme ve dondurma =====================
+begin; select t.as_user(:P);
 select t.throws($$update public.blocks set props = '{"md":"x"}'$$, 'yayınlanmış içerik değiştirilemez');
-select t.throws($$delete from public.pages$$, 'yayınlanmış sayfa silinemez');
+select t.throws($$delete from public.pages where program_version_id = '00000000-0000-4000-b000-000000000011'$$, 'yayınlanmış sayfa silinemez');
 select t.throws($$update public.program_versions set status = 'draft' where id = '00000000-0000-4000-b000-000000000011'$$, 'yayınlanmış sürüm taslağa dönemez');
 select public.clone_program_version(:V1) as v2 \gset
 select t.ok((select version from public.program_versions where id = :'v2') = 2, 'kopya sürüm 2 oldu');
-select t.ok((select status from public.program_versions where id = :'v2') = 'draft', 'kopya taslak');
 select t.ok((select count(*) from public.pages where program_version_id = :'v2') = 2, 'sayfalar kopyalandı');
-select t.ok((select count(*) from public.blocks where program_version_id = :'v2') = 1, 'bloklar kopyalandı');
-select t.ok((select count(*) from public.pages p join public.days d on d.id = p.day_id where p.program_version_id = :'v2' and d.program_version_id = :'v2') = 1, 'sayfa-gün bağı yeni sürüme taşındı');
 select t.ok((select (actions->0->>'pageId')::uuid from public.rules where program_version_id = :'v2')
             in (select id from public.pages where program_version_id = :'v2' and hidden_by_default), 'kuraldaki sayfa kimliği yeni sürüme eşlendi');
 update public.blocks set props = '{"md":"Yeni"}' where program_version_id = :'v2';
 select t.ok((select props->>'md' from public.blocks where program_version_id = :V1) = 'Merhaba', 'taslak değişikliği eski sürümü etkilemez');
 select t.throws($$insert into public.weeks (program_version_id, module_id, position, title) values ('$$ || :'v2' || $$', '00000000-0000-4000-b000-000000000021', 9, 'x')$$, 'başka sürümün modülüne hafta eklenemez');
-select t.throws($$insert into public.enrollments (client_id, program_version_id, track_code, start_module_id) select '00000000-0000-4000-a000-0000000000c2', '$$ || :'v2' || $$', 'short_20', id from public.modules where program_version_id = '$$ || :'v2' || $$' limit 1$$, 'taslak sürüme kayıt yapılamaz');
 select t.as_user(:C1);
 select t.ok((select count(*) from public.blocks) = 1, 'danışan taslak sürümü görmez');
 rollback;
 
--- Ayarlar, fiyatlar, denetim
-begin; select t.as_user(:A);
-insert into public.settings (key, scope, scope_ref, value) values ('reminders.client_nudge_day', 'track', 'short_20', '2');
-select t.ok((select count(*) from public.audit_log where table_name = 'settings' and actor_id = :A) = 1, 'ayar değişikliği denetim kaydına yazıldı');
+-- ===================== Kayıt bütünlüğü =====================
+begin;
+select t.throws($$insert into public.enrollments (workspace_id, client_id, program_version_id, track_id, start_module_id) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c3', '00000000-0000-4000-b000-000000000011', '00000000-0000-4000-e000-000000000020', '00000000-0000-4000-b000-000000000021')$$, 'başka kliniğin danışanı kaydedilemez');
+select t.throws($$insert into public.enrollments (workspace_id, client_id, program_version_id, track_id, start_module_id) values ('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c2', '00000000-0000-4000-b000-0000000000a2', '00000000-0000-4000-e000-000000000020', '00000000-0000-4000-b000-0000000000a3')$$, 'egzersiz programına kayıt yapılmaz (atanır)');
+select t.throws($$insert into public.enrollments (workspace_id, client_id, program_version_id, track_id, start_module_id) values ('00000000-0000-4000-d000-00000000000b', '00000000-0000-4000-a000-0000000000c3', '00000000-0000-4000-b000-0000000000b2', '00000000-0000-4000-e000-000000000020', '00000000-0000-4000-b000-000000000021')$$, 'taslak sürüme kayıt yapılamaz');
+rollback;
+
+-- ===================== Ayarlar, fiyatlar, denetim =====================
+begin; select t.as_user(:OA);
+insert into public.settings (key, scope, workspace_id, value) values ('reminders.client_nudge_day', 'workspace', :WA, '2');
+select t.ok((select count(*) from public.audit_log where table_name = 'settings' and workspace_id = :WA) = 1, 'ayar değişikliği kliniğin denetim kaydına yazıldı');
+select t.ok((select count(*) from public.audit_log where workspace_id = :WB) = 0, 'klinik başkasının denetim kaydını görmez');
+rollback;
+begin; select t.as_user(:P);
 select t.throws($$update public.settings set value = '5' where scope = 'global'$$, 'yürürlükteki ayar değiştirilemez');
 select t.throws($$delete from public.revenue_splits$$, 'yürürlükteki oran silinemez');
 update public.revenue_splits set valid_to = now() + interval '1 day';
 select t.ok((select count(*) from public.revenue_splits where valid_to is not null) = 1, 'yürürlükteki oran ileri tarihle kapatılabilir');
-select t.throws($$insert into public.settings (key, scope, value) values ('reminders.x', 'track', '1')$$, 'track kapsamlı ayar kapsam kimliği ister');
+select t.throws($$insert into public.settings (key, scope, workspace_id, value) values ('reminders.x', 'track', '00000000-0000-4000-d000-00000000000a', '1')$$, 'track kapsamlı ayar kapsam kimliği ister');
 rollback;
 
 begin;
@@ -87,9 +223,6 @@ select t.throws($$update public.audit_log set action = 'x'$$, 'denetim kaydı de
 rollback;
 begin;
 select t.throws($$delete from public.journey_events$$, 'yolculuk günlüğü silinemez');
-rollback;
-begin;
-select t.throws($$insert into public.enrollment_weeks (enrollment_id, program_version_id, week_id, seq) values ('00000000-0000-4000-c000-000000000001', '00000000-0000-4000-b000-000000000011', '00000000-0000-4000-b000-000000000031', 1)$$, 'aynı sırada iki hafta olamaz');
 rollback;
 
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

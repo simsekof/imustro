@@ -54,7 +54,7 @@ async function main(): Promise<void> {
 
   const s = buildSeed();
 
-  // Kullanıcılar: profil ve "client" rolü veritabanı tetikleyicisiyle oluşur.
+  // Kullanıcılar: profil veritabanı tetikleyicisiyle oluşur; roller çalışma alanında.
   for (const u of s.users) {
     const { error } = await db.auth.admin.createUser({
       id: u.id,
@@ -71,13 +71,26 @@ async function main(): Promise<void> {
   );
   await upsert(
     db,
-    'user_roles',
-    s.users.flatMap((u) => u.roles.map((role) => ({ user_id: u.id, role }))),
-    'user_id,role',
+    'platform_admins',
+    s.users.filter((u) => u.platformAdmin).map((u) => ({ user_id: u.id })),
+    'user_id',
   );
+  await upsert(
+    db,
+    'workspaces',
+    s.workspaces.map((w) => ({ id: w.id, kind: w.kind, slug: w.slug, name: w.name })),
+  );
+  await upsert(
+    db,
+    'workspace_branding',
+    s.workspaces.map((w) => ({ workspace_id: w.id, ...w.branding })),
+    'workspace_id',
+  );
+  await upsert(db, 'workspace_members', s.memberships, 'workspace_id,user_id,role');
+  await upsert(db, 'workspace_invites', s.invites);
 
   await upsert(db, 'expert_titles', s.expertTitles, 'code');
-  await upsert(db, 'tracks', s.tracks, 'code');
+  await upsert(db, 'tracks', s.tracks);
   await upsert(db, 'price_items', s.priceItems, 'code');
   await upsert(
     db,
@@ -88,8 +101,8 @@ async function main(): Promise<void> {
         user_id: u.id,
         title_code: u.expert?.titleCode,
         bio: u.expert?.bio,
-        status: 'approved',
-        approved_at: new Date().toISOString(),
+        status: 'verified',
+        verified_at: new Date().toISOString(),
       })),
     'user_id',
   );
@@ -117,10 +130,33 @@ async function main(): Promise<void> {
     if (error) throw error;
   }
 
-  // Fiyat ve oranlar: yürürlüğe girmiş kayıt değişmez; yalnız eksikse eklenir.
+  // Yürürlüğe girmiş / yayınlanmış / yalnız eklenen kayıtlar değişmez: yalnız eksikse eklenir.
   for (const [table, rows] of [
     ['price_lists', s.priceLists],
     ['revenue_splits', s.revenueSplits],
+    ['instruments', s.instruments],
+    ['instrument_versions', s.instrumentVersions],
+  ] as const) {
+    const { error } = await db
+      .from(table)
+      .upsert(rows as object[], { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw new Error(`${table}: ${error.message}`);
+  }
+  const { error: ivErr } = await db
+    .from('instrument_versions')
+    .update({ status: 'published' })
+    .in(
+      'id',
+      s.instrumentVersions.map((v) => v.id),
+    )
+    .eq('status', 'draft');
+  if (ivErr) throw ivErr;
+
+  await upsert(db, 'enrollments', s.enrollments);
+  for (const [table, rows] of [
+    ['enrollment_weeks', s.enrollmentWeeks],
+    ['assignments', s.assignments],
+    ['assessment_responses', s.responses],
   ] as const) {
     const { error } = await db
       .from(table)
@@ -128,14 +164,8 @@ async function main(): Promise<void> {
     if (error) throw new Error(`${table}: ${error.message}`);
   }
 
-  await upsert(db, 'enrollments', s.enrollments);
-  const { error: ewErr } = await db
-    .from('enrollment_weeks')
-    .upsert(s.enrollmentWeeks, { onConflict: 'id', ignoreDuplicates: true });
-  if (ewErr) throw ewErr;
-
   console.log(
-    `Test verisi hazır: ${s.users.length} kullanıcı, ${s.weeks.length} hafta, ${s.pages.length} sayfa, ${s.enrollments.length} aktif kayıt.`,
+    `Test verisi hazır: ${s.workspaces.length} çalışma alanı, ${s.users.length} kullanıcı, ${s.weeks.length} hafta, ${s.pages.length} sayfa, ${s.instruments.length} ölçek, ${s.responses.length} ölçüm, ${s.enrollments.length} aktif kayıt.`,
   );
 }
 

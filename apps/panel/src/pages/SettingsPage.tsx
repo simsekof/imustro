@@ -7,14 +7,17 @@ import {
   type SettingDef,
   type SettingKey,
   type SettingRecord,
+  type SettingScope,
 } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth/AuthProvider';
 import { CATEGORY_LABEL, parseInput, toInput, unitLabel } from '../lib/settingsForm';
 import { supabase } from '../lib/supabase';
 
 interface Row {
   key: string;
   scope: SettingRecord['scope'];
+  workspace_id: string | null;
   scope_ref: string | null;
   value: unknown;
   valid_from: string;
@@ -24,6 +27,7 @@ interface Row {
 const toRecord = (r: Row): SettingRecord => ({
   key: r.key,
   scope: r.scope,
+  workspaceId: r.workspace_id,
   scopeId: r.scope_ref,
   value: r.value,
   validFrom: r.valid_from,
@@ -31,23 +35,33 @@ const toRecord = (r: Row): SettingRecord => ({
 });
 
 /**
- * Genel (global) ayarlar. Ekran ortak kayıt defterinden üretilir.
+ * Ayarlar. Ekran ortak kayıt defterinden üretilir.
+ * Klinik yöneticisi kendi kliniğinin ayarlarını (workspace kapsamı) değiştirir;
+ * platform yöneticisi, platform alanındayken tüm klinikler için varsayılanları (genel).
  * Kaydetmek eski değeri silmez: yeni, şu andan geçerli bir satır ekler
- * (geçmiş ve denetim kaydı korunur). Proje/program bazlı ezmeler Aşama 7'de.
+ * (geçmiş ve denetim kaydı korunur).
  */
 export function SettingsPage() {
+  const { current, isPlatformAdmin } = useAuth();
+  const target: SettingScope =
+    current?.kind === 'platform' && isPlatformAdmin ? 'global' : 'workspace';
+  const workspaceId = target === 'workspace' ? (current?.id ?? null) : null;
   const [records, setRecords] = useState<SettingRecord[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    // Yalnız genel kapsam; sütunlar seçilerek gereksiz veri taşınmaz.
-    const { data, error } = await supabase
+    // Genel + bu kliniğin klinik düzeyi kayıtları; sütunlar seçilerek gereksiz veri taşınmaz.
+    let q = supabase
       .from('settings')
-      .select('key, scope, scope_ref, value, valid_from, valid_to')
-      .eq('scope', 'global');
+      .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
+      .in('scope', ['global', 'workspace']);
+    q = workspaceId
+      ? q.or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+      : q.is('workspace_id', null);
+    const { data, error } = await q;
     if (error) setLoadError(error.message);
     else setRecords((data as Row[]).map(toRecord));
-  }, []);
+  }, [workspaceId]);
 
   useEffect(() => {
     void load();
@@ -56,15 +70,21 @@ export function SettingsPage() {
   const groups = useMemo(() => {
     const m = new Map<SettingDef['category'], SettingKey[]>();
     for (const k of SETTING_KEYS) {
+      if (!(SETTINGS[k].scopes as readonly SettingScope[]).includes(target)) continue;
       const c = SETTINGS[k].category;
       m.set(c, [...(m.get(c) ?? []), k]);
     }
     return [...m.entries()];
-  }, []);
+  }, [target]);
 
   return (
     <section className="stack">
       <h1>Ayarlar</h1>
+      <p>
+        {target === 'global'
+          ? 'Platform varsayılanları: klinik kendi değerini girmedikçe tüm kliniklerde geçerli.'
+          : `${current?.brand.displayName ?? 'Bu klinik'} için geçerli değerler. Boş bıraktığınız ayarlar platform varsayılanını kullanır.`}
+      </p>
       <p className="muted">
         Değişiklik kaydedildiği andan itibaren geçerli olur; önceki değerler geçmişte saklanır.
         Fiyatlar ve gelir paylaşımı ayrı ekranda.
@@ -74,7 +94,14 @@ export function SettingsPage() {
         <fieldset key={cat} className="card stack">
           <legend>{CATEGORY_LABEL[cat]}</legend>
           {keys.map((k) => (
-            <SettingRow key={k} settingKey={k} records={records} onSaved={load} />
+            <SettingRow
+              key={k}
+              settingKey={k}
+              records={records}
+              target={target}
+              workspaceId={workspaceId}
+              onSaved={load}
+            />
           ))}
         </fieldset>
       ))}
@@ -85,14 +112,19 @@ export function SettingsPage() {
 function SettingRow({
   settingKey,
   records,
+  target,
+  workspaceId,
   onSaved,
 }: {
   settingKey: SettingKey;
   records: SettingRecord[];
+  target: SettingScope;
+  workspaceId: string | null;
   onSaved: () => Promise<void>;
 }) {
   const def = SETTINGS[settingKey] as SettingDef;
-  const resolved = resolveSetting(settingKey, records, { at: new Date() });
+  const ctx = { at: new Date(), workspaceId };
+  const resolved = resolveSetting(settingKey, records, ctx);
   const [raw, setRaw] = useState(toInput(def, resolved.value));
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -102,7 +134,7 @@ function SettingRow({
   async function save() {
     const parsed = parseInput(def, raw);
     if (!parsed.ok) return setMsg({ kind: 'error', text: parsed.error });
-    const current = resolveAll(records, { at: new Date() }) as Record<string, unknown>;
+    const current = resolveAll(records, ctx) as Record<string, unknown>;
     const next = { ...current, [settingKey]: parsed.value };
     const problems = checkSettingInvariants((k) => next[k] as never);
     if (problems.length) return setMsg({ kind: 'error', text: problems.join(' ') });
@@ -110,7 +142,7 @@ function SettingRow({
     setBusy(true);
     const { error } = await supabase
       .from('settings')
-      .insert({ key: settingKey, scope: 'global', value: parsed.value });
+      .insert({ key: settingKey, scope: target, workspace_id: workspaceId, value: parsed.value });
     setBusy(false);
     if (error) return setMsg({ kind: 'error', text: `Kaydedilemedi: ${error.message}` });
     setMsg({ kind: 'ok', text: 'Kaydedildi' });
@@ -151,7 +183,13 @@ function SettingRow({
           Kaydet
         </button>
         <small className="muted">
-          {resolved.source === 'default' ? 'varsayılan' : 'özel değer'}
+          {resolved.source === 'default'
+            ? 'varsayılan'
+            : resolved.source === 'global'
+              ? target === 'global'
+                ? 'özel değer'
+                : 'platform değeri'
+              : 'bu kliniğe özel'}
         </small>
       </div>
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}

@@ -32,12 +32,24 @@ for (const u of s.users)
   );
 out.push(
   insert(
-    'public.user_roles',
-    s.users.flatMap((u) =>
-      u.roles.filter((r) => r !== 'client').map((role) => ({ user_id: u.id, role })),
-    ),
+    'public.platform_admins',
+    s.users.filter((u) => u.platformAdmin).map((u) => ({ user_id: u.id })),
   ),
 );
+out.push(
+  insert(
+    'public.workspaces',
+    s.workspaces.map((w) => ({ id: w.id, kind: w.kind, slug: w.slug, name: w.name })),
+  ),
+);
+out.push(
+  insert(
+    'public.workspace_branding',
+    s.workspaces.map((w) => ({ workspace_id: w.id, ...w.branding })),
+  ),
+);
+out.push(insert('public.workspace_members', s.memberships));
+out.push(insert('public.workspace_invites', s.invites));
 out.push(insert('public.expert_titles', s.expertTitles));
 out.push(insert('public.tracks', s.tracks));
 out.push(insert('public.price_items', s.priceItems));
@@ -50,7 +62,7 @@ out.push(
         user_id: u.id,
         title_code: u.expert?.titleCode,
         bio: u.expert?.bio,
-        status: 'approved',
+        status: 'verified',
       })),
   ),
 );
@@ -71,7 +83,14 @@ out.push(
 );
 out.push(insert('public.price_lists', s.priceLists));
 out.push(insert('public.revenue_splits', s.revenueSplits));
+out.push(insert('public.instruments', s.instruments));
+out.push(insert('public.instrument_versions', s.instrumentVersions));
+out.push(
+  `update public.instrument_versions set status = 'published' where id in (${s.instrumentVersions.map((v) => lit(v.id)).join(', ')});`,
+);
 out.push(insert('public.enrollments', s.enrollments));
 out.push(insert('public.enrollment_weeks', s.enrollmentWeeks));
+out.push(insert('public.assignments', s.assignments));
+out.push(insert('public.assessment_responses', s.responses));
 out.push('commit;');
 process.stdout.write(out.filter(Boolean).join('\n'));

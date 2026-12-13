@@ -4,6 +4,10 @@ name: Test veritabanını güncelle
 on:
   workflow_dispatch:
     inputs:
+      reset:
+        description: Önce test şemasını sıfırla (tüm test verisi silinir, giriş hesapları kalır)
+        type: boolean
+        default: false
       seed:
         description: Test verisini de yükle
         type: boolean
@@ -19,6 +23,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - if: inputs.reset
+        name: Test şemasını sıfırla
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          IMUSTRO_ENV: test
+        run: bash scripts/db-reset-test.sh
       - name: Migration'ları uygula
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}

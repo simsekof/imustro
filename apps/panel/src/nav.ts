@@ -1,4 +1,4 @@
-import type { Role } from '@imustro/shared';
+import { type Role, STAFF_ROLES } from '@imustro/shared';
 
 export interface NavItem {
   path: string;
@@ -8,24 +8,20 @@ export interface NavItem {
   comingIn?: string;
 }
 
-/** Menü tek yerde: her rol yalnız kendi maddelerini görür. */
+/** Menü tek yerde: her rol, seçili klinikte yalnız kendi maddelerini görür. */
 export const NAV: readonly NavItem[] = [
-  { path: '/', label: 'Genel bakış', roles: ['admin', 'expert', 'org_admin'] },
-  { path: '/bugun', label: 'Bugünün görüşmeleri', roles: ['expert'], comingIn: 'Aşama 3' },
-  { path: '/danisanlar', label: 'Danışanlar', roles: ['expert', 'admin'], comingIn: 'Aşama 3' },
-  { path: '/programlar', label: 'Programlar ve içerik', roles: ['admin'], comingIn: 'Aşama 2' },
-  { path: '/uzmanlar', label: 'Uzmanlar ve doğrulama', roles: ['admin'], comingIn: 'Aşama 3' },
-  {
-    path: '/projeler',
-    label: 'Kurumlar ve projeler',
-    roles: ['admin', 'org_admin'],
-    comingIn: 'Aşama 7',
-  },
-  { path: '/fiyatlar', label: 'Fiyatlar ve paylaşım', roles: ['admin'], comingIn: 'Aşama 5' },
-  { path: '/ayarlar', label: 'Ayarlar', roles: ['admin'] },
+  { path: '/', label: 'Genel bakış', roles: STAFF_ROLES },
+  { path: '/takvim', label: 'Takvim ve randevular', roles: STAFF_ROLES, comingIn: 'Aşama 3' },
+  { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES, comingIn: 'Aşama 3' },
+  { path: '/kutuphane', label: 'İçerik kütüphanesi', roles: STAFF_ROLES, comingIn: 'Aşama 2' },
+  { path: '/olcekler', label: 'Ölçme araçları', roles: STAFF_ROLES, comingIn: 'Aşama 2' },
+  { path: '/ekip', label: 'Ekip ve davetler', roles: ['owner', 'admin'], comingIn: 'Aşama 2' },
+  { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], comingIn: 'Aşama 2' },
+  { path: '/projeler', label: 'Projeler', roles: ['owner', 'admin'], comingIn: 'Aşama 7' },
+  { path: '/ayarlar', label: 'Ayarlar', roles: ['owner', 'admin'] },
 ];
 
 export const navFor = (roles: readonly Role[]): NavItem[] =>
   NAV.filter((n) => n.roles.some((r) => roles.includes(r)));
 
-export const PANEL_ROLES: readonly Role[] = ['admin', 'expert', 'org_admin'];
+export const PANEL_ROLES: readonly Role[] = STAFF_ROLES;

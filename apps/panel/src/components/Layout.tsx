@@ -3,12 +3,25 @@ import { useAuth } from '../auth/AuthProvider';
 import { navFor } from '../nav';
 
 export function Layout() {
-  const { roles, session, signOut } = useAuth();
+  const { roles, session, signOut, workspaces, current, selectWorkspace } = useAuth();
   const items = navFor(roles);
+  const staffSpaces = workspaces.filter((w) => w.roles.some((r) => r !== 'client'));
   return (
     <div className="shell">
       <header className="topbar">
-        <strong>Imustro</strong>
+        <strong>{current?.brand.displayName ?? 'Imustro'}</strong>
+        {staffSpaces.length > 1 && (
+          <label className="row">
+            <span className="muted">Çalışma alanı</span>
+            <select value={current?.id ?? ''} onChange={(e) => selectWorkspace(e.target.value)}>
+              {staffSpaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.brand.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <span className="muted">{session?.user.email}</span>
         <button type="button" className="link" onClick={() => void signOut()}>
           Çıkış

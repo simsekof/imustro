@@ -7,9 +7,21 @@
  */
 import { z } from 'zod';
 
-export const ROLES = ['client', 'expert', 'admin', 'org_admin'] as const;
+/**
+ * Roller çalışma alanı (klinik) başınadır: bir kişi A kliniğinde danışan,
+ * B'de uzman olabilir. Platform (Imustro) yöneticiliği ayrı bir bayraktır.
+ */
+export const ROLES = ['owner', 'admin', 'expert', 'client'] as const;
 export const Role = z.enum(ROLES);
 export type Role = z.infer<typeof Role>;
+
+/** Paneli kullanan roller (danışan mobil uygulamayı kullanır). */
+export const STAFF_ROLES = ['owner', 'admin', 'expert'] as const satisfies readonly Role[];
+/** Klinik ayarlarını, üyeleri ve markayı yöneten roller. */
+export const MANAGER_ROLES = ['owner', 'admin'] as const satisfies readonly Role[];
+
+export const WORKSPACE_KINDS = ['platform', 'clinic', 'solo'] as const;
+export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number];
 
 /** Bir kaydın yaşam döngüsü; içerik, program ve ayarlar için ortak. */
 export const PUBLISH_STATES = ['draft', 'published', 'archived'] as const;

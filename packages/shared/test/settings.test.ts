@@ -10,6 +10,14 @@ import {
 } from '../src/index.js';
 
 const at = new Date('2027-02-01T10:00:00Z');
+const W = 'w1';
+/** Çalışma alanına ait kayıt. */
+const s = (
+  key: string,
+  value: unknown,
+  scope: SettingRecord['scope'],
+  scopeId: string | null = null,
+): SettingRecord => ({ ...g(key, value), scope, workspaceId: W, scopeId });
 const g = (
   key: string,
   value: unknown,
@@ -18,6 +26,7 @@ const g = (
 ): SettingRecord => ({
   key,
   scope: 'global',
+  workspaceId: null,
   scopeId: null,
   value,
   validFrom,
@@ -50,14 +59,15 @@ describe('ayar çözümleyici', () => {
     });
   });
 
-  it('dar kapsam genişi ezer: proje > program > track > genel', () => {
+  it('dar kapsam genişi ezer: uzman > proje > program > track > klinik > genel', () => {
     const recs: SettingRecord[] = [
       g('reminders.client_nudge_day', 5),
-      { ...g('reminders.client_nudge_day', 4), scope: 'track', scopeId: 't1' },
-      { ...g('reminders.client_nudge_day', 6), scope: 'program', scopeId: 'p1' },
-      { ...g('reminders.client_nudge_day', 2), scope: 'project', scopeId: 'pr1' },
+      s('reminders.client_nudge_day', 7, 'workspace'),
+      s('reminders.client_nudge_day', 4, 'track', 't1'),
+      s('reminders.client_nudge_day', 6, 'program', 'p1'),
+      s('reminders.client_nudge_day', 2, 'project', 'pr1'),
     ];
-    const ctx = { at, trackId: 't1', programId: 'p1', projectId: 'pr1' };
+    const ctx = { at, workspaceId: W, trackId: 't1', programId: 'p1', projectId: 'pr1' };
     expect(resolveSetting('reminders.client_nudge_day', recs, ctx)).toEqual({
       value: 2,
       source: 'project',
@@ -65,29 +75,57 @@ describe('ayar çözümleyici', () => {
     expect(
       resolveSetting('reminders.client_nudge_day', recs, { ...ctx, projectId: null }).source,
     ).toBe('program');
-    expect(resolveSetting('reminders.client_nudge_day', recs, { at, trackId: 't1' }).source).toBe(
-      'track',
+    expect(
+      resolveSetting('reminders.client_nudge_day', recs, { at, workspaceId: W, trackId: 't1' })
+        .source,
+    ).toBe('track');
+    expect(
+      resolveSetting('reminders.client_nudge_day', recs, { at, workspaceId: W, trackId: 'baska' })
+        .value,
+    ).toBe(7);
+    expect(resolveSetting('reminders.client_nudge_day', recs, { at }).value).toBe(5);
+  });
+
+  it('uzman tercihi kliniğin varsayılanını ezer', () => {
+    const recs: SettingRecord[] = [
+      s('sessions.offers_intake', false, 'workspace'),
+      s('sessions.offers_intake', true, 'expert', 'e1'),
+    ];
+    const ctx = { at, workspaceId: W };
+    expect(resolveSetting('sessions.offers_intake', recs, { ...ctx, expertId: 'e1' }).value).toBe(
+      true,
     );
-    expect(resolveSetting('reminders.client_nudge_day', recs, { at, trackId: 'baska' }).value).toBe(
-      5,
+    expect(resolveSetting('sessions.offers_intake', recs, { ...ctx, expertId: 'e2' }).value).toBe(
+      false,
     );
   });
 
-  it('başka bir projenin kaydı uygulanmaz', () => {
+  it('başka bir çalışma alanının ya da projenin kaydı uygulanmaz', () => {
     const recs = [
-      { ...g('reminders.client_nudge_day', 2), scope: 'project' as const, scopeId: 'pr1' },
+      s('reminders.client_nudge_day', 2, 'project', 'pr1'),
+      s('reminders.client_nudge_day', 9, 'workspace'),
     ];
     expect(
-      resolveSetting('reminders.client_nudge_day', recs, { at, projectId: 'pr2' }).source,
+      resolveSetting('reminders.client_nudge_day', recs, { at, workspaceId: W, projectId: 'pr2' })
+        .value,
+    ).toBe(9);
+    expect(
+      resolveSetting('reminders.client_nudge_day', recs, {
+        at,
+        workspaceId: 'w2',
+        projectId: 'pr1',
+      }).source,
     ).toBe('default');
   });
 
   it('izin verilmeyen kapsamdaki kayıt yok sayılır', () => {
-    const recs = [
-      { ...g('sessions.expert_buffer_minutes', 30), scope: 'project' as const, scopeId: 'pr1' },
-    ];
+    const recs = [s('sessions.expert_buffer_minutes', 30, 'project', 'pr1')];
     expect(
-      resolveSetting('sessions.expert_buffer_minutes', recs, { at, projectId: 'pr1' }).value,
+      resolveSetting('sessions.expert_buffer_minutes', recs, {
+        at,
+        workspaceId: W,
+        projectId: 'pr1',
+      }).value,
     ).toBe(10);
   });
 
@@ -108,9 +146,11 @@ describe('ayar çözümleyici', () => {
   it('şemaya uymayan değer atlanır ve bir üst kapsama düşülür', () => {
     const recs = [
       g('reminders.client_nudge_day', 5),
-      { ...g('reminders.client_nudge_day', 999), scope: 'project' as const, scopeId: 'pr1' },
+      s('reminders.client_nudge_day', 999, 'project', 'pr1'),
     ];
-    expect(resolveSetting('reminders.client_nudge_day', recs, { at, projectId: 'pr1' })).toEqual({
+    expect(
+      resolveSetting('reminders.client_nudge_day', recs, { at, workspaceId: W, projectId: 'pr1' }),
+    ).toEqual({
       value: 5,
       source: 'global',
     });

@@ -5,7 +5,7 @@
 
 ## Karar
 
-- **Ayarlar** (`settings`): tipli kayıt defteri `packages/shared/src/settings/registry.ts` içinde; değerler veritabanında, kapsamlı (proje > program > track > genel) ve geçerlilik tarihli. Panel ayar ekranını kayıt defterinden üretir.
+- **Ayarlar** (`settings`): tipli kayıt defteri `packages/shared/src/settings/registry.ts` içinde; değerler veritabanında, kapsamlı (proje > program > track > genel; ADR 0004 ile uzman ve çalışma alanı kapsamları eklendi) ve geçerlilik tarihli. Panel ayar ekranını kayıt defterinden üretir.
 - **Fiyatlar ve gelir paylaşımı** (`price_lists`, `revenue_splits`): geçerlilik tarihli; alınmış sipariş eski fiyatı saklar. Tutarlar kuruş (tam sayı), oranlar baz puan.
 - **Dallanma kuralları** (`rules`): JSON "koşul + eylem", tek kural motoru (`packages/shared/src/rules`). Tek geçiş, öncelik sıralı, döngü yok, derinlik sınırlı.
 

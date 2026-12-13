@@ -1,3 +1,4 @@
+export * from './assessments/index.js';
 export * from './content/index.js';
 export * from './domain/index.js';
 export * from './money/index.js';

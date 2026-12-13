@@ -13,15 +13,25 @@
  */
 import { z } from 'zod';
 
-/** Bir ayarın geçerli olabileceği kapsamlar, darından genişine. */
-export const SETTING_SCOPES = ['project', 'program', 'track', 'global'] as const;
+/**
+ * Bir ayarın geçerli olabileceği kapsamlar, darından genişine.
+ * Uzman kendi tercihini, klinik (çalışma alanı) kendi varsayılanını ezer.
+ */
+export const SETTING_SCOPES = [
+  'expert',
+  'project',
+  'program',
+  'track',
+  'workspace',
+  'global',
+] as const;
 export type SettingScope = (typeof SETTING_SCOPES)[number];
 
 export type SettingUnit = 'day' | 'minute' | 'week' | 'count' | 'none';
 
 interface BaseDef<T> {
   /** Panelde gruplama için. */
-  category: 'reminders' | 'sessions' | 'enrollment' | 'payments' | 'notifications';
+  category: 'reminders' | 'sessions' | 'enrollment' | 'payments' | 'notifications' | 'assessments';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -41,7 +51,8 @@ export type SettingDef =
       maxItems: number;
     });
 
-const ALL_SCOPES = SETTING_SCOPES;
+/** Uzmanın kişisel tercihi olmayan, danışan sürecine ait ayarlar. */
+const PROCESS_SCOPES = ['project', 'program', 'track', 'workspace', 'global'] as const;
 
 export const SETTINGS = {
   'reminders.client_nudge_day': {
@@ -53,7 +64,7 @@ export const SETTINGS = {
     default: 3,
     min: 1,
     max: 14,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
   },
   'reminders.expert_alert_day': {
     type: 'int',
@@ -65,7 +76,7 @@ export const SETTINGS = {
     default: 4,
     min: 2,
     max: 14,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
   },
   'reminders.inactivity_days': {
     type: 'int',
@@ -77,7 +88,7 @@ export const SETTINGS = {
     default: 3,
     min: 1,
     max: 30,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
   },
   'notifications.max_per_day': {
     type: 'int',
@@ -89,7 +100,7 @@ export const SETTINGS = {
     default: 1,
     min: 0,
     max: 5,
-    scopes: ['project', 'global'],
+    scopes: ['project', 'workspace', 'global'],
   },
   'sessions.reminder_offsets_minutes': {
     type: 'int_list',
@@ -101,7 +112,7 @@ export const SETTINGS = {
     min: 5,
     max: 10080,
     maxItems: 4,
-    scopes: ['project', 'global'],
+    scopes: ['project', 'workspace', 'global'],
   },
   'sessions.expert_buffer_minutes': {
     type: 'int',
@@ -112,7 +123,7 @@ export const SETTINGS = {
     default: 10,
     min: 0,
     max: 60,
-    scopes: ['global'],
+    scopes: ['expert', 'workspace', 'global'],
   },
   'sessions.free_reschedules_per_week': {
     type: 'int',
@@ -123,7 +134,49 @@ export const SETTINGS = {
     default: 1,
     min: 0,
     max: 3,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
+  },
+  'sessions.offers_intake': {
+    type: 'boolean',
+    category: 'sessions',
+    label: 'Ön görüşme sunuluyor',
+    description:
+      'Açıksa danışan önce ön görüşme alır. Kapalıysa doğrudan randevu alır. Uzman kendisi için ayrıca seçebilir.',
+    unit: 'none',
+    default: true,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'sessions.intake_minutes': {
+    type: 'int',
+    category: 'sessions',
+    label: 'Ön görüşme süresi',
+    description: 'Ön görüşmenin dakika cinsinden süresi.',
+    unit: 'minute',
+    default: 20,
+    min: 10,
+    max: 90,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'sessions.intake_is_free': {
+    type: 'boolean',
+    category: 'sessions',
+    label: 'Ön görüşme ücretsiz',
+    description: 'Kapalıysa ön görüşme fiyat listesindeki "Ön görüşme" ücretine tabidir.',
+    unit: 'none',
+    default: true,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'assessments.alert_level': {
+    type: 'int',
+    category: 'assessments',
+    label: 'Ölçek uyarı eşiği',
+    description:
+      'Bir ölçek sonucunun aralık düzeyi bu değere eşit ya da yüksekse uzmana uyarı gider (0 = olağan).',
+    unit: 'none',
+    default: 2,
+    min: 1,
+    max: 5,
+    scopes: ['program', 'workspace', 'global'],
   },
   'enrollment.max_freeze_weeks': {
     type: 'int',
@@ -134,7 +187,7 @@ export const SETTINGS = {
     default: 2,
     min: 0,
     max: 8,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
   },
   'enrollment.free_week_repeats': {
     type: 'int',
@@ -146,7 +199,7 @@ export const SETTINGS = {
     default: 1,
     min: 0,
     max: 12,
-    scopes: ALL_SCOPES,
+    scopes: PROCESS_SCOPES,
   },
   'payments.payout_cycle': {
     type: 'enum',

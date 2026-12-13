@@ -66,10 +66,14 @@ export const AudioBlock = z.object({
   }),
 });
 
-/** Ölçek / çoktan seçmeli test: soru ve puanlama `assessments` tablosunda (Aşama 2). */
+/**
+ * Ölçek: sorular ve puanlama `instrument_versions` tablosunda (bkz. assessments/).
+ * Belirli bir SÜRÜME bağlanır: program yayınlandıktan sonra ölçek değişse bile
+ * bu sayfadaki ölçüm aynı kalır.
+ */
 export const AssessmentBlock = z.object({
   type: z.literal('assessment'),
-  props: z.object({ assessmentCode: z.string().regex(/^[a-z][a-z0-9_]{1,63}$/) }),
+  props: z.object({ instrumentVersionId: z.uuid() }),
 });
 
 /** Danışanın yapacağı egzersiz (ör. duygu günlüğü); kayıtları ilerleme tablosunda. */
