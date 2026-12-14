@@ -313,7 +313,9 @@ export function PageEditorPage() {
               instruments={instruments}
               baseUrl={media.baseUrl}
               op={op}
-              onSaved={load}
+              onSaved={(id, props) =>
+                setBlocks((bs) => bs.map((x) => (x.id === id ? { ...x, props } : x)))
+              }
             />
           ))}
           {uploads.map((u) => (
@@ -412,11 +414,16 @@ function BlockEditor({
   instruments: InstrumentOption[];
   baseUrl: string | null;
   op: Op;
-  onSaved: () => Promise<void>;
+  onSaved: (id: string, props: Record<string, unknown>) => void;
 }) {
   const [props, setProps] = useState<Record<string, unknown>>(block.props);
   const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
   const saved = useRef(JSON.stringify(block.props));
+  // Her yerel değişiklik sayacı artırır; kayıt bitince yalnız o sırada yeni
+  // bir değişiklik yoksa "kaydedildi" denir (yazarken kaybolan harf olmaz).
+  const rev = useRef(0);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
   useEffect(() => {
     // Sunucudan yeni hali gelince (taşıma vb.) yerel düzenleme yoksa güncelle.
     if (JSON.stringify(block.props) !== saved.current && state === 'saved') {
@@ -426,23 +433,26 @@ function BlockEditor({
   }, [block.props, state]);
   const problem = useMemo(() => blockProblem(block.type, props), [block.type, props]);
   const set = (k: string, v: unknown) => {
+    rev.current += 1;
     setProps((p) => ({ ...p, [k]: v }));
     setState('dirty');
   };
 
-  // Kendiliğinden kaydet: yazmayı bıraktıktan 0,8 sn sonra.
+  // Kendiliğinden kaydet: yazmayı bıraktıktan 0,8 sn sonra. Sayfa yeniden
+  // yüklenmez; yalnız bu bloğun yeni hali önizlemeye verilir.
   useEffect(() => {
     if (state !== 'dirty') return;
     const t = setTimeout(async () => {
+      const at = rev.current;
       setState('saving');
       const { error } = await supabase.from('blocks').update({ props }).eq('id', block.id);
       if (error) return setState('error');
       saved.current = JSON.stringify(props);
-      setState('saved');
-      await onSaved();
+      onSavedRef.current(block.id, props);
+      setState(rev.current === at ? 'saved' : 'dirty');
     }, 800);
     return () => clearTimeout(t);
-  }, [state, props, block.id, onSaved]);
+  }, [state, props, block.id]);
 
   const style = (props.style ?? {}) as TextStyle;
   const setStyle = (k: keyof TextStyle, v: string) => set('style', { ...style, [k]: v });

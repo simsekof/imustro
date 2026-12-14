@@ -50,13 +50,17 @@ export function ProgramWizard({
   const [weeks, setWeeks] = useState(12);
   const [custom, setCustom] = useState(false);
   const [parts, setParts] = useState(2);
-  const [partNames, setPartNames] = useState(['Başlangıç', 'İleri düzey', 'Bölüm 3', 'Bölüm 4']);
+  const [partsCustom, setPartsCustom] = useState(false);
+  const [partNames, setPartNames] = useState<string[]>(['Başlangıç', 'İleri düzey']);
+  // Bölüm sayısı haftadan fazla olamaz; veritabanı sınırı 20 bölüm.
+  const maxParts = Math.min(20, weeks);
+  const partName = (i: number) => partNames[i] ?? `Bölüm ${i + 1}`;
   const [byDay, setByDay] = useState(true);
   const [days, setDays] = useState<number[]>([...DEFAULT_DAY_OFFSETS]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const split = splitWeeks(weeks, parts);
+  const split = splitWeeks(weeks, Math.min(parts, maxParts));
   const toggleDay = (d: number) =>
     setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort((a, b) => a - b)));
 
@@ -71,7 +75,10 @@ export function ProgramWizard({
       const { programId, versionId } = await createProgram(workspaceId, n, 'course');
       const { error: e } = await supabase.rpc('build_program_skeleton', {
         p_version_id: versionId,
-        p_modules: split.map((w, i) => ({ title: parts > 1 ? partNames[i] : 'Program', weeks: w })),
+        p_modules: split.map((w, i) => ({
+          title: split.length > 1 ? partName(i).trim() || `Bölüm ${i + 1}` : 'Program',
+          weeks: w,
+        })),
         p_day_offsets: byDay ? days : [],
       });
       if (e) throw new Error(e.message);
@@ -149,25 +156,60 @@ export function ProgramWizard({
             <button
               key={p}
               type="button"
-              className={parts === p ? 'chip on' : 'chip'}
-              aria-pressed={parts === p}
+              className={!partsCustom && parts === p ? 'chip on' : 'chip'}
+              aria-pressed={!partsCustom && parts === p}
               disabled={p > weeks}
-              onClick={() => setParts(p)}
+              onClick={() => {
+                setPartsCustom(false);
+                setParts(p);
+              }}
             >
               {p === 1 ? 'Ayırma' : `${p} bölüm`}
             </button>
           ))}
+          <button
+            type="button"
+            className={partsCustom ? 'chip on' : 'chip'}
+            aria-pressed={partsCustom}
+            disabled={weeks < 5}
+            onClick={() => {
+              setPartsCustom(true);
+              setParts((p) => Math.max(5, Math.min(p, maxParts)));
+            }}
+          >
+            Başka
+          </button>
+          {partsCustom && (
+            <label className="row tight">
+              <input
+                type="number"
+                min={1}
+                max={maxParts}
+                value={Math.min(parts, maxParts)}
+                className="num"
+                onChange={(e) =>
+                  setParts(Math.max(1, Math.min(maxParts, Number(e.target.value) || 1)))
+                }
+              />
+              bölüm
+            </label>
+          )}
         </div>
-        {parts > 1 && (
+        {split.length > 1 && (
           <div className="row wrap tight">
             {split.map((w, i) => (
-              <label key={partNames[i]} className="row tight part-name">
+              // biome-ignore lint/suspicious/noArrayIndexKey: bölümler sıra numarasıyla tanınır
+              <label key={i} className="row tight part-name">
                 <input
-                  value={partNames[i]}
+                  value={partName(i)}
                   maxLength={80}
                   aria-label={`${i + 1}. bölümün adı`}
                   onChange={(e) =>
-                    setPartNames((x) => x.map((v, j) => (j === i ? e.target.value : v)))
+                    setPartNames((x) => {
+                      const next = split.map((_, j) => x[j] ?? `Bölüm ${j + 1}`);
+                      next[i] = e.target.value;
+                      return next;
+                    })
                   }
                 />
                 <small className="muted">{w} hafta</small>
@@ -226,7 +268,7 @@ export function ProgramWizard({
       <p className="note">
         Oluşturulacak:{' '}
         <strong>
-          {parts > 1 ? `${parts} bölüm · ` : ''}
+          {split.length > 1 ? `${split.length} bölüm · ` : ''}
           {weeks} hafta
           {byDay ? ` · her haftada ${days.length} gün` : ' · günlere bölünmeden'}
         </strong>
