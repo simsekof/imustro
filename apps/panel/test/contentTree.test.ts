@@ -73,11 +73,23 @@ describe('içerik ağacı', () => {
       blockProblem('assessment', { instrumentVersionId: '00000000-0000-4000-8000-000000000001' }),
     ).toBeNull();
     expect(blockProblem('exercise', { instrumentVersionId: '', prompt: 'Yaz' })).toBe(
-      'Egzersiz formu seçin.',
+      'Form seçin.',
     );
     expect(blockProblem('exercise', { instrumentVersionId: 'x' })).toMatch(/^instrumentVersionId/);
     expect(
       blockProblem('exercise', { instrumentVersionId: '00000000-0000-4000-8000-000000000001' }),
+    ).toBeNull();
+  });
+});
+
+describe('egzersiz bloğu', () => {
+  it('egzersiz seçilmeden eksik sayılır', () => {
+    expect(blockProblem('practice', { programVersionId: '' })).toBe('Egzersiz seçin.');
+    expect(
+      blockProblem('practice', {
+        programVersionId: '00000000-0000-4000-8000-000000000001',
+        reminder: { mode: 'none' },
+      }),
     ).toBeNull();
   });
 });

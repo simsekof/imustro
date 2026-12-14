@@ -1,10 +1,13 @@
 import {
+  type Reminder,
+  type ReminderKind,
   resolveSetting,
   type SettingKey,
   type SettingRecord,
   type SettingValue,
+  typeDefaultReminder,
 } from '@imustro/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 
 interface Row {
@@ -57,4 +60,48 @@ export function useSetting<K extends SettingKey>(
     };
   }, [key, workspaceId, expertId]);
   return value;
+}
+
+/**
+ * Üç içerik türünün genel hatırlatma varsayılanları (Ayarlar › Hatırlatmalar):
+ * reminders.* anahtarları tek sorguda okunur.
+ */
+export function useReminderDefaults(workspaceId: string | null): Record<ReminderKind, Reminder> {
+  const [records, setRecords] = useState<SettingRecord[]>([]);
+  useEffect(() => {
+    let alive = true;
+    let q = supabase
+      .from('settings')
+      .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
+      .like('key', 'reminders.%');
+    q = workspaceId
+      ? q.or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+      : q.is('workspace_id', null);
+    void q.then(({ data }) => {
+      if (!alive) return;
+      setRecords(
+        ((data ?? []) as Row[]).map((r) => ({
+          key: r.key,
+          scope: r.scope,
+          workspaceId: r.workspace_id,
+          scopeId: r.scope_ref,
+          value: r.value,
+          validFrom: r.valid_from,
+          validTo: r.valid_to,
+        })),
+      );
+    });
+    return () => {
+      alive = false;
+    };
+  }, [workspaceId]);
+  return useMemo(() => {
+    const ctx = { at: new Date(), workspaceId };
+    const get = <K extends SettingKey>(k: K) => resolveSetting(k, records, ctx).value;
+    return {
+      exercise: typeDefaultReminder('exercise', get),
+      form: typeDefaultReminder('form', get),
+      assessment: typeDefaultReminder('assessment', get),
+    };
+  }, [records, workspaceId]);
 }

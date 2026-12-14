@@ -1,12 +1,22 @@
-import type { BlockType } from '@imustro/shared';
+import { type BlockType, type Reminder, reminderText } from '@imustro/shared';
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { ContentPicker, type PickedRef } from '../components/ContentPicker';
 import { type MediaChoice, MediaDialog } from '../components/MediaDialog';
+import { ReminderOverride } from '../components/ReminderOverride';
+import {
+  loadRefs,
+  REMINDER_KIND,
+  type RefItem,
+  type RefKind,
+  refVersionId,
+} from '../lib/contentRefs';
 import { BLOCK_LABEL, blockProblem, emptyProps, nextPosition } from '../lib/contentTree';
 import { embedSrc, kindOf, type MediaKind, mediaConfig, mediaUrl, uploadMedia } from '../lib/media';
 import { supabase } from '../lib/supabase';
+import { useReminderDefaults } from '../lib/useSetting';
 
 interface PageInfo {
   id: string;
@@ -22,11 +32,6 @@ interface BlockRow {
   position: number;
   type: string;
   props: Record<string, unknown>;
-}
-interface InstrumentOption {
-  versionId: string;
-  label: string;
-  purpose: 'assessment' | 'exercise';
 }
 interface TextStyle {
   align?: 'start' | 'center' | 'end';
@@ -49,10 +54,16 @@ const TOOLS: { type: BlockType; label: string; icon: string }[] = [
     icon: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
   },
   { type: 'assessment', label: 'Ölçek', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
-  { type: 'exercise', label: 'Egzersiz', icon: 'M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4' },
+  {
+    type: 'practice',
+    label: 'Egzersiz',
+    icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12h8M12 8v8',
+  },
+  { type: 'exercise', label: 'Form / ödev', icon: 'M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4' },
 ];
 
 const MEDIA: readonly string[] = ['image', 'video', 'audio'];
+const REFS: readonly string[] = ['assessment', 'exercise', 'practice'];
 
 /**
  * Ekran düzenleyicisi: büyük "ne eklemek istersiniz?" düğmeleri, içerik
@@ -65,7 +76,8 @@ export function PageEditorPage() {
   const { current, roles } = useAuth();
   const [page, setPage] = useState<PageInfo | null>(null);
   const [blocks, setBlocks] = useState<BlockRow[]>([]);
-  const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
+  const [refs, setRefs] = useState<RefItem[]>([]);
+  const [pickingRef, setPickingRef] = useState<RefKind | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [media, setMedia] = useState<{ enabled: boolean; baseUrl: string | null }>({
     enabled: false,
@@ -113,32 +125,10 @@ export function PageEditorPage() {
   const wsId = current?.id;
   useEffect(() => {
     if (!wsId) return;
-    // Seçilebilir ölçekler: kliniğin ve kütüphanenin YAYINDAKİ sürümleri.
-    void supabase
-      .from('instruments')
-      .select(
-        'name, purpose, instrument_versions!instrument_versions_instrument_id_fkey(id, version, status)',
-      )
-      .is('archived_at', null)
-      .or(`workspace_id.eq.${wsId},visibility.eq.library`)
-      .order('name')
-      .then(({ data }) => {
-        const out: InstrumentOption[] = [];
-        for (const i of (data ?? []) as {
-          name: string;
-          purpose: 'assessment' | 'exercise';
-          instrument_versions: { id: string; version: number; status: string }[];
-        }[])
-          for (const v of i.instrument_versions)
-            if (v.status === 'published')
-              out.push({
-                versionId: v.id,
-                label: `${i.name} (sürüm ${v.version})`,
-                purpose: i.purpose,
-              });
-        setInstruments(out);
-      });
+    // Ekrana eklenebilen ölçek, form ve egzersizler (adları ve kendi hatırlatmaları).
+    void loadRefs(wsId).then(setRefs);
   }, [wsId]);
+  const reminderDefaults = useReminderDefaults(wsId ?? null);
 
   const editable =
     !!page &&
@@ -169,7 +159,14 @@ export function PageEditorPage() {
 
   function onTool(type: BlockType) {
     if (MEDIA.includes(type)) setPicking(type as MediaKind);
+    else if (REFS.includes(type)) setPickingRef(type as RefKind);
     else void addBlock(type);
+  }
+
+  async function onPickedRef(p: PickedRef) {
+    setPickingRef(null);
+    await addBlock(p.kind, p.props);
+    if (wsId) setRefs(await loadRefs(wsId));
   }
 
   async function onPicked(c: MediaChoice) {
@@ -310,7 +307,9 @@ export function PageEditorPage() {
               editable={editable}
               first={i === 0}
               last={i === blocks.length - 1}
-              instruments={instruments}
+              refs={refs}
+              reminderDefaults={reminderDefaults}
+              programName={page.program_versions.programs.name}
               baseUrl={media.baseUrl}
               op={op}
               onSaved={(id, props) =>
@@ -329,14 +328,18 @@ export function PageEditorPage() {
           ))}
         </div>
 
-        <Preview
-          blocks={blocks}
-          title={page.title}
-          instruments={instruments}
-          baseUrl={media.baseUrl}
-        />
+        <Preview blocks={blocks} title={page.title} refs={refs} baseUrl={media.baseUrl} />
       </div>
 
+      {pickingRef && wsId && (
+        <ContentPicker
+          kind={pickingRef}
+          workspaceId={wsId}
+          programName={page.program_versions.programs.name}
+          onClose={() => setPickingRef(null)}
+          onPick={(p) => void onPickedRef(p)}
+        />
+      )}
       {picking && wsId && (
         <MediaDialog
           workspaceId={wsId}
@@ -402,7 +405,9 @@ function BlockEditor({
   editable,
   first,
   last,
-  instruments,
+  refs,
+  reminderDefaults,
+  programName,
   baseUrl,
   op,
   onSaved,
@@ -411,7 +416,9 @@ function BlockEditor({
   editable: boolean;
   first: boolean;
   last: boolean;
-  instruments: InstrumentOption[];
+  refs: RefItem[];
+  reminderDefaults: Record<'exercise' | 'form' | 'assessment', Reminder>;
+  programName: string;
   baseUrl: string | null;
   op: Op;
   onSaved: (id: string, props: Record<string, unknown>) => void;
@@ -639,56 +646,16 @@ function BlockEditor({
         </div>
       )}
 
-      {block.type === 'assessment' && (
-        <label>
-          Hangi ölçek? (program yayınlandıktan sonra ölçek değişse de bu ekran aynı kalır)
-          <select
-            value={String(props.instrumentVersionId ?? '')}
-            disabled={!editable}
-            onChange={(e) => set('instrumentVersionId', e.target.value)}
-          >
-            <option value="">Seçin…</option>
-            {instruments
-              .filter((o) => o.purpose === 'assessment')
-              .map((o) => (
-                <option key={o.versionId} value={o.versionId}>
-                  {o.label}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
-
-      {block.type === 'exercise' && (
-        <>
-          <label>
-            Hangi egzersiz formu? (alanlar ve hatırlatma formun kendisinde)
-            <select
-              value={String(props.instrumentVersionId ?? '')}
-              disabled={!editable}
-              onChange={(e) => set('instrumentVersionId', e.target.value)}
-            >
-              <option value="">Seçin…</option>
-              {instruments
-                .filter((o) => o.purpose === 'exercise')
-                .map((o) => (
-                  <option key={o.versionId} value={o.versionId}>
-                    {o.label}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Formun üstündeki kısa giriş (isteğe bağlı)
-            <textarea
-              rows={3}
-              value={String(props.prompt ?? '')}
-              disabled={!editable}
-              maxLength={2000}
-              onChange={(e) => set('prompt', e.target.value)}
-            />
-          </label>
-        </>
+      {REFS.includes(block.type) && (
+        <RefEditor
+          kind={block.type as RefKind}
+          props={props}
+          set={set}
+          refs={refs}
+          typeDefault={reminderDefaults[REMINDER_KIND[block.type as RefKind]]}
+          programName={programName}
+          editable={editable}
+        />
       )}
 
       {editable && (
@@ -793,12 +760,12 @@ function Inline({ text }: { text: string }) {
 function Preview({
   blocks,
   title,
-  instruments,
+  refs,
   baseUrl,
 }: {
   blocks: BlockRow[];
   title: string;
-  instruments: InstrumentOption[];
+  refs: RefItem[];
   baseUrl: string | null;
 }) {
   return (
@@ -841,23 +808,18 @@ function Preview({
                 <AudioView props={b.props} baseUrl={baseUrl} />
               </div>
             );
-          if (b.type === 'assessment') {
-            const o = instruments.find((x) => x.versionId === b.props.instrumentVersionId);
+          if (REFS.includes(b.type)) {
+            const o = refs.find((x) => x.versionId === refVersionId(b.type, b.props));
+            const r = b.props.reminder as Reminder | undefined;
             return (
               <div key={b.id} className="phone-card">
-                <strong>Ölçek</strong>
-                <p>{o?.label ?? 'Ölçek seçilmedi'}</p>
-                <span className="phone-pill">Başla</span>
-              </div>
-            );
-          }
-          if (b.type === 'exercise') {
-            const o = instruments.find((x) => x.versionId === b.props.instrumentVersionId);
-            return (
-              <div key={b.id} className="phone-card">
-                <strong>{o?.label.replace(/ \(sürüm \d+\)$/, '') ?? 'Egzersiz'}</strong>
+                <small className="muted">{BLOCK_LABEL[b.type as BlockType]}</small>
+                <strong>{o?.name ?? 'Seçilmedi'}</strong>
                 {!!b.props.prompt && <p className="pre-line">{String(b.props.prompt)}</p>}
-                <span className="phone-pill">Doldur</span>
+                <span className="phone-pill">
+                  {b.type === 'assessment' ? 'Başla' : b.type === 'practice' ? 'Aç' : 'Doldur'}
+                </span>
+                {r && <small className="muted">🔔 {reminderText(r)}</small>}
               </div>
             );
           }
@@ -868,5 +830,71 @@ function Preview({
       </div>
       <figcaption>Önizleme (kaydedilmiş hali)</figcaption>
     </figure>
+  );
+}
+
+/** Ölçek / form / egzersiz bloğu: seçilen içerik, kısa giriş ve programa özel hatırlatma. */
+function RefEditor({
+  kind,
+  props,
+  set,
+  refs,
+  typeDefault,
+  programName,
+  editable,
+}: {
+  kind: RefKind;
+  props: Record<string, unknown>;
+  set: (k: string, v: unknown) => void;
+  refs: RefItem[];
+  typeDefault: Reminder;
+  programName: string;
+  editable: boolean;
+}) {
+  const ref = refs.find((x) => x.versionId === refVersionId(kind, props));
+  return (
+    <div className="stack tight">
+      <div className="row wrap between">
+        <strong>{ref?.name ?? 'İçerik bulunamadı'}</strong>
+        {ref && !ref.library && (
+          <a href={ref.editHref} target="_blank" rel="noopener">
+            Düzenle ↗
+          </a>
+        )}
+      </div>
+      {ref?.status === 'draft' && (
+        <small className="error">
+          Taslak: danışan görebilmesi için önce bu içeriği yayınlayın.
+        </small>
+      )}
+      {kind !== 'assessment' && (
+        <label>
+          Üstündeki kısa giriş (isteğe bağlı)
+          <textarea
+            rows={2}
+            value={String(props.prompt ?? '')}
+            disabled={!editable}
+            maxLength={2000}
+            onChange={(e) => set('prompt', e.target.value)}
+          />
+        </label>
+      )}
+      <details>
+        <summary>
+          Hatırlatma:{' '}
+          {props.reminder
+            ? `bu programa özel · ${reminderText(props.reminder as Reminder)}`
+            : reminderText(ref?.own ?? typeDefault)}
+        </summary>
+        <ReminderOverride
+          own={ref?.own}
+          typeDefault={typeDefault}
+          value={props.reminder as Reminder | undefined}
+          onChange={(r) => set('reminder', r)}
+          programName={programName}
+          disabled={!editable}
+        />
+      </details>
+    </div>
   );
 }

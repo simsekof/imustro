@@ -3,7 +3,15 @@ import { BLOCK_TYPES, Block } from '../src/index.js';
 
 describe('bloklar', () => {
   it('türler listelenir', () => {
-    expect(BLOCK_TYPES).toEqual(['text', 'image', 'video', 'audio', 'assessment', 'exercise']);
+    expect(BLOCK_TYPES).toEqual([
+      'text',
+      'image',
+      'video',
+      'audio',
+      'assessment',
+      'exercise',
+      'practice',
+    ]);
   });
   it('varsayılanlar doldurulur', () => {
     const b = Block.parse({ type: 'image', props: { assetKey: 'img/a.webp', alt: 'x' } });

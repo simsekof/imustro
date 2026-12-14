@@ -3,20 +3,38 @@
  * Ekranda kullanılan sözcükler: Bölüm (= modül, isteğe bağlı), Hafta,
  * Gün (isteğe bağlı), Ekran (= sayfa).
  */
+
+import type { Reminder } from '@imustro/shared';
 import { byPos, type DayRow, type ModuleRow, type PageRow, type WeekRow } from './contentTree';
 
 /** Sihirbazın önerdiği günler: seans günü, 1., 3. ve 5. gün. */
 export const DEFAULT_DAY_OFFSETS = [0, 1, 3, 5] as const;
 
-export function dayLabel(day: Pick<DayRow, 'offset_days' | 'position' | 'title'>): string {
+/** Haftaların açılışı (program_versions.unlock). */
+export type Unlock = { mode: 'session' } | { mode: 'calendar'; everyDays: number };
+/** Programa özel hatırlatmalar (program_versions.reminders); olmayan = genel ayar. */
+export interface ProgramReminders {
+  newWeek?: boolean;
+  inactivityDays?: number;
+  expertAlertDay?: number;
+  time?: string;
+  reminder?: Reminder;
+}
+export const isCalendar = (u: Unlock | undefined): boolean => u?.mode === 'calendar';
+
+export function dayLabel(
+  day: Pick<DayRow, 'offset_days' | 'position' | 'title'>,
+  calendar = false,
+): string {
   if (day.title) return day.title;
-  if (day.offset_days === 0) return 'Seans günü';
+  if (day.offset_days === 0) return calendar ? 'Açılış günü' : 'Seans günü';
   if (day.offset_days !== null) return `${day.offset_days}. gün`;
   return `Gün ${day.position}`;
 }
 
-export function dayWhen(offset: number | null): string {
+export function dayWhen(offset: number | null, calendar = false): string {
   if (offset === null) return 'Sırayla açılır';
+  if (calendar) return offset === 0 ? 'Hafta açılınca' : `Hafta açıldıktan ${offset} gün sonra`;
   if (offset === 0) return 'Seans biter bitmez açılır';
   return `Seanstan ${offset} gün sonra açılır`;
 }

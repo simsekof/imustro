@@ -90,21 +90,45 @@ export function SettingsPage() {
         Fiyatlar ve gelir paylaşımı ayrı ekranda.
       </p>
       {loadError && <p className="error">Ayarlar okunamadı: {loadError}</p>}
-      {groups.map(([cat, keys]) => (
-        <fieldset key={cat} className="card stack">
-          <legend>{CATEGORY_LABEL[cat]}</legend>
-          {keys.map((k) => (
-            <SettingRow
-              key={k}
-              settingKey={k}
-              records={records}
-              target={target}
-              workspaceId={workspaceId}
-              onSaved={load}
-            />
-          ))}
-        </fieldset>
-      ))}
+      {groups.map(([cat, keys]) => {
+        const row = (k: SettingKey) => (
+          <SettingRow
+            key={k}
+            settingKey={k}
+            records={records}
+            target={target}
+            workspaceId={workspaceId}
+            onSaved={load}
+          />
+        );
+        const plain = keys.filter((k) => !(SETTINGS[k] as SettingDef).group);
+        const sub = [
+          ...new Set(keys.map((k) => (SETTINGS[k] as SettingDef).group).filter(Boolean)),
+        ];
+        return (
+          <fieldset key={cat} className="card stack">
+            <legend>{CATEGORY_LABEL[cat]}</legend>
+            {cat === 'reminders' && (
+              <p className="muted">
+                Hangisi geçerli? <strong>Programa özel ayar</strong> → içeriğin kendi ayarı →
+                buradaki varsayılan. Danışana izin verildiyse saati kendisi de seçebilir. Günlük
+                bildirim sınırı ve sessiz saatler her zaman uygulanır.
+              </p>
+            )}
+            {sub.length > 0 && (
+              <div className="setting-groups">
+                {sub.map((g) => (
+                  <div key={g} className="setting-group stack tight">
+                    <strong>{g}</strong>
+                    {keys.filter((k) => (SETTINGS[k] as SettingDef).group === g).map(row)}
+                  </div>
+                ))}
+              </div>
+            )}
+            {plain.map(row)}
+          </fieldset>
+        );
+      })}
     </section>
   );
 }
@@ -162,10 +186,12 @@ function SettingRow({
           <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
             {def.options.map((o) => (
               <option key={o} value={o}>
-                {o}
+                {def.optionLabels?.[o] ?? o}
               </option>
             ))}
           </select>
+        ) : def.type === 'time' ? (
+          <input id={id} type="time" value={raw} onChange={(e) => setRaw(e.target.value)} />
         ) : def.type === 'boolean' ? (
           <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
             <option value="true">Açık</option>

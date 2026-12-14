@@ -12,7 +12,7 @@
  * Kilit ekranında görünebileceği için metin tarafsızdır: form adı yazılmaz.
  * "Seanstan sonra" hatırlatmaları seans verisi gelince sunucudan gönderilecek.
  */
-import type { Reminder } from '@imustro/shared';
+import { inQuietHours, type Reminder } from '@imustro/shared';
 
 export interface PlanInput {
   assignmentId: string;
@@ -37,7 +37,13 @@ const isoWeekday = (d: Date) => ((d.getDay() + 6) % 7) + 1;
 
 export function planReminders(
   inputs: readonly PlanInput[],
-  opts: { now: Date; days?: number; maxPerDay: number },
+  opts: {
+    now: Date;
+    days?: number;
+    maxPerDay: number;
+    /** Sessiz saatler ('SS:DD'); denk gelen hatırlatma bu aralığın dışına alınır. */
+    quiet?: { start: string; end: string };
+  },
 ): PlannedNotification[] {
   if (opts.maxPerDay <= 0) return [];
   const horizon = opts.days ?? 14;
@@ -55,7 +61,7 @@ export function planReminders(
       if (r.mode === 'weekdays' && !r.days.includes(isoWeekday(d))) continue;
       // Bugün zaten doldurduysa bugün hatırlatılmaz.
       if (key === today && i.lastEntry && dayKey(new Date(i.lastEntry)) === today) continue;
-      const [h, m] = r.time.split(':').map(Number);
+      const [h, m] = quietShift(r.time, opts.quiet).split(':').map(Number);
       const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h ?? 20, m ?? 0);
       if (at <= opts.now) continue;
       count++;
@@ -73,4 +79,17 @@ export function planReminders(
       });
   }
   return out;
+}
+
+/**
+ * Sessiz saate düşen saat: sabah tarafındaysa sessizliğin bittiği saate,
+ * akşam tarafındaysa başlamadan 30 dakika önceye alınır (aynı gün kalır).
+ */
+export function quietShift(time: string, quiet?: { start: string; end: string }): string {
+  if (!quiet || !inQuietHours(time, quiet.start, quiet.end)) return time;
+  if (quiet.start > quiet.end && time < quiet.end) return quiet.end;
+  if (quiet.start < quiet.end) return quiet.end;
+  const [h, m] = quiet.start.split(':').map(Number);
+  const t = Math.max(0, (h ?? 22) * 60 + (m ?? 0) - 30);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }

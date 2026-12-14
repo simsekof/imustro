@@ -47,12 +47,21 @@ interface BaseDef<T> {
   default: T;
   /** Bu ayarın hangi kapsamlarda ezilebileceği. `global` her zaman vardır. */
   scopes: readonly SettingScope[];
+  /** Kategori içinde alt kart (ör. hatırlatmalarda içerik türü). */
+  group?: string;
 }
 
 export type SettingDef =
   | (BaseDef<number> & { type: 'int'; min: number; max: number })
   | (BaseDef<boolean> & { type: 'boolean' })
-  | (BaseDef<string> & { type: 'enum'; options: readonly string[] })
+  | (BaseDef<string> & {
+      type: 'enum';
+      options: readonly string[];
+      /** Panelde gösterilecek Türkçe adlar (yoksa değerin kendisi). */
+      optionLabels?: Readonly<Record<string, string>>;
+    })
+  /** Günün saati 'SS:DD' (danışanın yerel saati). */
+  | (BaseDef<string> & { type: 'time' })
   | (BaseDef<readonly number[]> & {
       type: 'int_list';
       min: number;
@@ -65,6 +74,67 @@ export const AI_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-
 
 /** Uzmanın kişisel tercihi olmayan, danışan sürecine ait ayarlar. */
 const PROCESS_SCOPES = ['project', 'program', 'track', 'workspace', 'global'] as const;
+
+/** İçerik türü başına hatırlatma varsayılanı (ne zaman, kaç gün sonra, saat). */
+export const REMINDER_MODE_LABELS = {
+  none: 'Hatırlatma yok',
+  daily: 'Her gün (o gün yapılmadıysa)',
+  after_session: 'Seanstan / atamadan birkaç gün sonra',
+} as const;
+
+function reminderDefaults<T extends 'exercise' | 'form' | 'assessment'>(
+  kind: T,
+  group: string,
+  mode: keyof typeof REMINDER_MODE_LABELS,
+  afterDays: number,
+  time: string,
+) {
+  return {
+    [`reminders.${kind}_mode`]: {
+      type: 'enum',
+      category: 'reminders',
+      group,
+      label: 'Ne zaman hatırlatılsın',
+      description:
+        'İçeriğin kendi hatırlatması yoksa kullanılan varsayılan. Programa eklerken o programa özel değiştirilebilir.',
+      unit: 'none',
+      default: mode,
+      options: ['none', 'daily', 'after_session'],
+      optionLabels: REMINDER_MODE_LABELS,
+      scopes: PROCESS_SCOPES,
+    },
+    [`reminders.${kind}_after_days`]: {
+      type: 'int',
+      category: 'reminders',
+      group,
+      label: 'Kaç gün sonra',
+      description: '"Seanstan / atamadan sonra" seçiliyse: seans ya da atamadan kaç gün sonra.',
+      unit: 'day',
+      default: afterDays,
+      min: 0,
+      max: 14,
+      scopes: PROCESS_SCOPES,
+    },
+    [`reminders.${kind}_time`]: {
+      type: 'time',
+      category: 'reminders',
+      group,
+      label: 'Saat',
+      description: 'Danışanın yerel saatiyle.',
+      unit: 'none',
+      default: time,
+      scopes: PROCESS_SCOPES,
+    },
+  } as {
+    [K in `reminders.${T}_mode`]: BaseDef<string> & {
+      type: 'enum';
+      options: readonly ['none', 'daily', 'after_session'];
+      optionLabels: typeof REMINDER_MODE_LABELS;
+    };
+  } & { [K in `reminders.${T}_after_days`]: BaseDef<number> & { type: 'int'; min: 0; max: 14 } } & {
+    [K in `reminders.${T}_time`]: BaseDef<string> & { type: 'time' };
+  };
+}
 
 export const SETTINGS = {
   'reminders.client_nudge_day': {
@@ -101,6 +171,48 @@ export const SETTINGS = {
     min: 1,
     max: 30,
     scopes: PROCESS_SCOPES,
+  },
+  'reminders.program_new_week': {
+    type: 'boolean',
+    category: 'reminders',
+    group: 'Programlar',
+    label: 'Yeni hafta açılınca haber ver',
+    description: 'Programda yeni hafta açıldığında danışana kısa bir bildirim gider.',
+    unit: 'none',
+    default: true,
+    scopes: PROCESS_SCOPES,
+  },
+  'reminders.program_time': {
+    type: 'time',
+    category: 'reminders',
+    group: 'Programlar',
+    label: 'Program hatırlatma saati',
+    description: 'Yeni hafta ve hareketsizlik hatırlatmalarının gönderildiği saat.',
+    unit: 'none',
+    default: '19:00',
+    scopes: PROCESS_SCOPES,
+  },
+  ...reminderDefaults('exercise', 'Egzersizler', 'daily', 1, '20:00'),
+  ...reminderDefaults('form', 'Formlar / ödevler', 'after_session', 2, '18:00'),
+  ...reminderDefaults('assessment', 'Ölçekler', 'after_session', 1, '18:00'),
+  'notifications.quiet_start': {
+    type: 'time',
+    category: 'notifications',
+    label: 'Sessiz saatler başlangıcı',
+    description: 'Bu saatten sonra danışana bildirim gönderilmez (seans hatırlatmaları hariç).',
+    unit: 'none',
+    default: '22:00',
+    scopes: ['project', 'workspace', 'global'],
+  },
+  'notifications.quiet_end': {
+    type: 'time',
+    category: 'notifications',
+    label: 'Sessiz saatler bitişi',
+    description:
+      'Bu saatten önce bildirim gönderilmez; bekleyenler bu saatte tek bildirimde birleşir.',
+    unit: 'none',
+    default: '08:00',
+    scopes: ['project', 'workspace', 'global'],
   },
   'notifications.max_per_day': {
     type: 'int',
@@ -298,6 +410,18 @@ export const SETTINGS = {
     max: 1000000,
     scopes: ['global'],
   },
+  'enrollment.calendar_every_days': {
+    type: 'int',
+    category: 'enrollment',
+    label: 'Takvime göre açılan programlarda hafta aralığı',
+    description:
+      'Seanstan bağımsız programlarda yeni haftanın kaç günde bir açılacağı (yeni programda önerilen değer; programda değiştirilebilir).',
+    unit: 'day',
+    default: 7,
+    min: 1,
+    max: 30,
+    scopes: ['workspace', 'global'],
+  },
   'enrollment.max_freeze_weeks': {
     type: 'int',
     category: 'enrollment',
@@ -341,9 +465,11 @@ type ValueOf<D> = D extends { type: 'int' }
     ? boolean
     : D extends { type: 'enum'; options: readonly (infer O)[] }
       ? O
-      : D extends { type: 'int_list' }
-        ? readonly number[]
-        : never;
+      : D extends { type: 'time' }
+        ? string
+        : D extends { type: 'int_list' }
+          ? readonly number[]
+          : never;
 
 export type SettingValue<K extends SettingKey> = ValueOf<(typeof SETTINGS)[K]>;
 
@@ -362,6 +488,8 @@ export function settingSchema(def: SettingDef): z.ZodType {
       return z.boolean();
     case 'enum':
       return z.enum(def.options as [string, ...string[]]);
+    case 'time':
+      return z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
     case 'int_list':
       return z.array(z.number().int().min(def.min).max(def.max)).max(def.maxItems);
   }

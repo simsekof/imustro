@@ -77,12 +77,18 @@ async function loadTasks(): Promise<{
   return { tasks: toTasks(rows), last, workspaceId: rows[0]?.workspace_id ?? null };
 }
 
-/** Günlük bildirim sınırı (yönetici ayarı; genel > klinik katmanları). */
-async function maxPerDay(workspaceId: string | null): Promise<number> {
+/** Bildirim sınırları (yönetici ayarı; genel > klinik): günlük üst sınır ve sessiz saatler. */
+async function notifyLimits(
+  workspaceId: string | null,
+): Promise<{ maxPerDay: number; quiet: { start: string; end: string } }> {
   const { data } = await supabase
     .from('settings')
     .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
-    .eq('key', 'notifications.max_per_day');
+    .in('key', [
+      'notifications.max_per_day',
+      'notifications.quiet_start',
+      'notifications.quiet_end',
+    ]);
   const records: SettingRecord[] = (
     (data ?? []) as {
       key: string;
@@ -102,11 +108,14 @@ async function maxPerDay(workspaceId: string | null): Promise<number> {
     validFrom: r.valid_from,
     validTo: r.valid_to,
   }));
-  return resolveSetting('notifications.max_per_day', records, {
-    at: new Date(),
-    workspaceId,
-    expertId: null,
-  }).value;
+  const ctx = { at: new Date(), workspaceId, expertId: null };
+  return {
+    maxPerDay: resolveSetting('notifications.max_per_day', records, ctx).value,
+    quiet: {
+      start: resolveSetting('notifications.quiet_start', records, ctx).value,
+      end: resolveSetting('notifications.quiet_end', records, ctx).value,
+    },
+  };
 }
 
 /** Telefondaki yerel hatırlatmaları güncel atamalara göre yeniden kurar. */
@@ -118,10 +127,12 @@ async function refreshReminders(t: Awaited<ReturnType<typeof loadTasks>>) {
       reminder: k.reminder,
       lastEntry: t.last[k.assignmentId] ?? null,
     }));
-  const limit = inputs.some((i) => i.reminder && i.reminder.mode !== 'none')
-    ? await maxPerDay(t.workspaceId)
-    : 0;
-  await syncReminders(planReminders(inputs, { now: new Date(), maxPerDay: limit }));
+  const limits = inputs.some((i) => i.reminder && i.reminder.mode !== 'none')
+    ? await notifyLimits(t.workspaceId)
+    : { maxPerDay: 0, quiet: undefined };
+  await syncReminders(
+    planReminders(inputs, { now: new Date(), maxPerDay: limits.maxPerDay, quiet: limits.quiet }),
+  );
 }
 
 export function ThisWeekScreen() {

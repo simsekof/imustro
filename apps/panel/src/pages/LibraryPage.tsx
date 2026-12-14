@@ -21,6 +21,7 @@ import {
   type LibraryTab,
   summaryLine,
 } from '../lib/library';
+import type { ProgramReminders, Unlock } from '../lib/programView';
 import { supabase } from '../lib/supabase';
 import { ImportInstrument } from './InstrumentImport';
 
@@ -33,12 +34,19 @@ export interface ProgramRow {
   kind: 'course' | 'exercise';
   visibility: 'private' | 'library';
   source_version_id: string | null;
-  program_versions: { id: string; version: number; status: string; published_at: string | null }[];
+  program_versions: {
+    id: string;
+    version: number;
+    status: string;
+    published_at: string | null;
+    unlock?: Unlock;
+    reminders?: ProgramReminders;
+  }[];
 }
 
-export const KIND_LABEL = { course: 'Haftalık program', exercise: 'Tek egzersiz' } as const;
+export const KIND_LABEL = { course: 'Haftalık program', exercise: 'Egzersiz' } as const;
 export const PROGRAM_COLUMNS =
-  'id, workspace_id, code, name, description, kind, visibility, source_version_id, program_versions!program_versions_program_id_fkey(id, version, status, published_at)';
+  'id, workspace_id, code, name, description, kind, visibility, source_version_id, program_versions!program_versions_program_id_fkey(id, version, status, published_at, unlock, reminders)';
 
 export const publishedOf = (p: ProgramRow) =>
   p.program_versions.find((v) => v.status === 'published');
@@ -48,8 +56,8 @@ export const latestOf = (p: ProgramRow) =>
 type CreateKind = 'course' | 'exercise' | 'form' | 'import';
 
 const CREATE_MENU: { kind: CreateKind; label: string; hint: string }[] = [
-  { kind: 'course', label: 'Haftalık program', hint: 'haftalar seansla açılır' },
-  { kind: 'exercise', label: 'Tek egzersiz', hint: 'sayfalardan oluşur, danışana doğrudan atanır' },
+  { kind: 'course', label: 'Haftalık program', hint: 'haftalar seansla ya da takvimle açılır' },
+  { kind: 'exercise', label: 'Egzersiz', hint: 'sayfalardan oluşur, danışana doğrudan atanır' },
   { kind: 'form', label: 'Form / ödev', hint: 'not, günlük, değerlendirme; hatırlatmalı' },
   { kind: 'import', label: 'Dosyadan çevir', hint: 'Word ya da PDF → yapay zekâ taslağı' },
 ];

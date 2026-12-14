@@ -8,6 +8,7 @@
  * istemci tarafında üretilir: depolama sağlayıcısı değişirse veri değişmez.
  */
 import { z } from 'zod';
+import { Reminder } from '../assessments/schema.js';
 
 const AssetKey = z
   .string()
@@ -92,7 +93,11 @@ export const AudioBlock = z.object({
  */
 export const AssessmentBlock = z.object({
   type: z.literal('assessment'),
-  props: z.object({ instrumentVersionId: z.uuid() }),
+  props: z.object({
+    instrumentVersionId: z.uuid(),
+    /** Yalnız bu programdaki hatırlatma; yoksa ölçeğin kendi ayarı / genel varsayılan. */
+    reminder: Reminder.optional(),
+  }),
 });
 
 /**
@@ -105,6 +110,22 @@ export const ExerciseBlock = z.object({
   props: z.object({
     instrumentVersionId: z.uuid(),
     prompt: z.string().max(2000).optional(),
+    /** Yalnız bu programdaki hatırlatma; yoksa formun kendi ayarı / genel varsayılan. */
+    reminder: Reminder.optional(),
+  }),
+});
+
+/**
+ * Egzersiz: kütüphanedeki bir egzersiz programına (programs.kind = 'exercise')
+ * bağlantı. Sürüme bağlanır; egzersizin ekranları danışana bu ekrandan açılır.
+ */
+export const PracticeBlock = z.object({
+  type: z.literal('practice'),
+  props: z.object({
+    programVersionId: z.uuid(),
+    prompt: z.string().max(2000).optional(),
+    /** Yalnız bu programdaki hatırlatma; yoksa egzersizin kendi ayarı / genel varsayılan. */
+    reminder: Reminder.optional(),
   }),
 });
 
@@ -115,6 +136,7 @@ export const Block = z.discriminatedUnion('type', [
   AudioBlock,
   AssessmentBlock,
   ExerciseBlock,
+  PracticeBlock,
 ]);
 export type Block = z.infer<typeof Block>;
 export type BlockType = Block['type'];

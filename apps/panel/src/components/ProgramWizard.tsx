@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { DEFAULT_DAY_OFFSETS, dayLabel, splitWeeks } from '../lib/programView';
 import { supabase } from '../lib/supabase';
+import { useSetting } from '../lib/useSetting';
 
 const WEEK_CHOICES = [4, 6, 8, 12];
 const DAY_CHOICES = [0, 1, 2, 3, 4, 5, 6];
@@ -56,6 +57,10 @@ export function ProgramWizard({
   const maxParts = Math.min(20, weeks);
   const partName = (i: number) => partNames[i] ?? `Bölüm ${i + 1}`;
   const [byDay, setByDay] = useState(true);
+  const [calendar, setCalendar] = useState(false);
+  const suggestedEvery = useSetting('enrollment.calendar_every_days', { workspaceId }) ?? 7;
+  const [everyDays, setEveryDays] = useState<number | null>(null);
+  const every = everyDays ?? suggestedEvery;
   const [days, setDays] = useState<number[]>([...DEFAULT_DAY_OFFSETS]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,6 +87,13 @@ export function ProgramWizard({
         p_day_offsets: byDay ? days : [],
       });
       if (e) throw new Error(e.message);
+      if (calendar) {
+        const { error: e2 } = await supabase.rpc('set_version_settings', {
+          p_version_id: versionId,
+          p_unlock: { mode: 'calendar', everyDays: every },
+        });
+        if (e2) throw new Error(e2.message);
+      }
       navigate(`/kutuphane/${programId}`);
     } catch (e) {
       setBusy(false);
@@ -92,7 +104,7 @@ export function ProgramWizard({
   return (
     <div className="card stack wizard">
       <div className="stack tight">
-        <small className="muted strong">YENİ HAFTALIK PROGRAM · 3 KISA SORU</small>
+        <small className="muted strong">YENİ HAFTALIK PROGRAM · 4 KISA SORU</small>
         <h2>Programınızın iskeletini birlikte kuralım</h2>
         <p className="muted">
           Sonra her şeyi değiştirebilirsiniz. Boş haftalar oluşturulur, içini siz doldurursunuz.
@@ -225,7 +237,47 @@ export function ProgramWizard({
 
       <fieldset className="plain stack tight">
         <legend>
-          <strong>3. Haftalar günlere ayrılsın mı?</strong>
+          <strong>3. Haftalar nasıl açılsın?</strong>
+        </legend>
+        <div className="two-col">
+          <button
+            type="button"
+            className={!calendar ? 'choice-card on' : 'choice-card'}
+            aria-pressed={!calendar}
+            onClick={() => setCalendar(false)}
+          >
+            <strong>Uzmanla seansa bağlı</strong>
+            <small>Uzman haftanın seansını tamamlayınca sonraki hafta açılır.</small>
+          </button>
+          <button
+            type="button"
+            className={calendar ? 'choice-card on' : 'choice-card'}
+            aria-pressed={calendar}
+            onClick={() => setCalendar(true)}
+          >
+            <strong>Takvime göre, seanstan bağımsız</strong>
+            <small>Danışan başladıktan sonra yeni hafta kendiliğinden açılır.</small>
+          </button>
+        </div>
+        {calendar && (
+          <label className="row tight">
+            Yeni hafta her
+            <input
+              type="number"
+              className="num"
+              min={1}
+              max={30}
+              value={every}
+              onChange={(e) => setEveryDays(Math.max(1, Math.min(30, Number(e.target.value) || 1)))}
+            />
+            günde bir açılsın
+          </label>
+        )}
+      </fieldset>
+
+      <fieldset className="plain stack tight">
+        <legend>
+          <strong>4. Haftalar günlere ayrılsın mı?</strong>
         </legend>
         <div className="two-col">
           <button
@@ -235,7 +287,11 @@ export function ProgramWizard({
             onClick={() => setByDay(true)}
           >
             <strong>Evet, günlere göre</strong>
-            <small>İçerik seans gününden itibaren gün gün açılır.</small>
+            <small>
+              {calendar
+                ? 'İçerik hafta açıldığı günden itibaren gün gün açılır.'
+                : 'İçerik seans gününden itibaren gün gün açılır.'}
+            </small>
           </button>
           <button
             type="button"
@@ -244,7 +300,7 @@ export function ProgramWizard({
             onClick={() => setByDay(false)}
           >
             <strong>Hayır, tek liste</strong>
-            <small>Haftanın tüm ekranları seanstan sonra birlikte açılır.</small>
+            <small>Haftanın tüm ekranları birlikte açılır.</small>
           </button>
         </div>
         {byDay && (
@@ -258,7 +314,7 @@ export function ProgramWizard({
                 aria-pressed={days.includes(d)}
                 onClick={() => toggleDay(d)}
               >
-                {dayLabel({ offset_days: d, position: 0, title: '' })}
+                {dayLabel({ offset_days: d, position: 0, title: '' }, calendar)}
               </button>
             ))}
           </div>
@@ -271,6 +327,7 @@ export function ProgramWizard({
           {split.length > 1 ? `${split.length} bölüm · ` : ''}
           {weeks} hafta
           {byDay ? ` · her haftada ${days.length} gün` : ' · günlere bölünmeden'}
+          {calendar ? ` · her ${every} günde yeni hafta` : ' · seansla açılır'}
         </strong>
       </p>
       {error && <p className="error">{error}</p>}

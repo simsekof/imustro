@@ -2,8 +2,16 @@ import type { BlockType } from '@imustro/shared';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { ProgramSettings } from '../components/ProgramSettings';
 import { BLOCK_LABEL, byPos, type DayRow, type PageRow } from '../lib/contentTree';
-import { columns, DEFAULT_DAY_OFFSETS, dayLabel, dayWhen, flattenWeeks } from '../lib/programView';
+import {
+  columns,
+  DEFAULT_DAY_OFFSETS,
+  dayLabel,
+  dayWhen,
+  flattenWeeks,
+  isCalendar,
+} from '../lib/programView';
 import { supabase } from '../lib/supabase';
 import { useProgramTree } from './ProgramRoadmapPage';
 
@@ -29,6 +37,8 @@ export function WeekPage() {
   const idx = flat.findIndex((f) => f.week.id === weekId);
   const cur = flat[idx];
   const isExercise = program?.kind === 'exercise';
+  const unlock = t.shown?.unlock;
+  const cal = isCalendar(unlock);
 
   if (!program || !cur) return <p className="muted">{msg?.text ?? 'Yükleniyor…'}</p>;
   const week = cur.week;
@@ -81,9 +91,13 @@ export function WeekPage() {
             <p className="muted">
               {isExercise
                 ? 'Danışan bu ekranları sırayla görür.'
-                : `Bu hafta, danışan ${cur.number}. seansı yapınca açılır. ${
-                    hasDays ? 'Her sütun bir gün; kartlar o gün görülecek ekranlar.' : ''
-                  }`}
+                : `${
+                    unlock?.mode === 'calendar'
+                      ? cur.number === 1
+                        ? 'Bu hafta, danışan programa başlayınca açılır.'
+                        : `Bu hafta, programın ${(cur.number - 1) * unlock.everyDays + 1}. gününde kendiliğinden açılır.`
+                      : `Bu hafta, danışan ${cur.number}. seansı yapınca açılır.`
+                  } ${hasDays ? 'Her sütun bir gün; kartlar o gün görülecek ekranlar.' : ''}`}
             </p>
           </div>
           {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
@@ -92,6 +106,17 @@ export function WeekPage() {
               Bu sürüm yayında ve değişmez. Düzenlemek için <Link to={base}>yol haritasında</Link>{' '}
               yeni sürüm açın.
             </p>
+          )}
+
+          {isExercise && t.shown && (
+            <ProgramSettings
+              key={t.shown.id}
+              version={t.shown}
+              kind="exercise"
+              editing={editing}
+              workspaceId={program.workspace_id}
+              onSaved={t.load}
+            />
           )}
 
           {editing && !isExercise && (
@@ -120,7 +145,7 @@ export function WeekPage() {
                           void setDays(on ? offsets.filter((x) => x !== d) : [...offsets, d])
                         }
                       >
-                        {dayLabel({ offset_days: d, position: 0, title: '' })}
+                        {dayLabel({ offset_days: d, position: 0, title: '' }, cal)}
                       </button>
                     );
                   })}
@@ -147,6 +172,7 @@ export function WeekPage() {
                 weekId={week.id}
                 editing={editing}
                 run={run}
+                cal={cal}
               />
             ))}
           </div>
@@ -211,8 +237,8 @@ export function WeekPage() {
                   <small>
                     {c.day
                       ? ci === 0 || (cols[0]?.day === null && ci === 1)
-                        ? `BUGÜN · ${dayLabel(c.day).toLocaleUpperCase('tr')}`
-                        : dayLabel(c.day).toLocaleUpperCase('tr')
+                        ? `BUGÜN · ${dayLabel(c.day, cal).toLocaleUpperCase('tr')}`
+                        : dayLabel(c.day, cal).toLocaleUpperCase('tr')
                       : 'BU HAFTA'}
                   </small>
                   <strong>{p.title}</strong>
@@ -239,7 +265,9 @@ function DayColumn({
   weekId,
   editing,
   run,
+  cal,
 }: {
+  cal: boolean;
   day: DayRow | null;
   pages: PageRow[];
   days: DayRow[];
@@ -256,9 +284,11 @@ function DayColumn({
     <div className="day-col">
       <div className="stack tight">
         <strong>
-          {day ? dayLabel(day) : hasDays ? 'Güne bağlı olmayan' : 'Haftanın ekranları'}
+          {day ? dayLabel(day, cal) : hasDays ? 'Güne bağlı olmayan' : 'Haftanın ekranları'}
         </strong>
-        <small className="muted">{day ? dayWhen(day.offset_days) : 'Seanstan sonra açılır'}</small>
+        <small className="muted">
+          {day ? dayWhen(day.offset_days, cal) : cal ? 'Hafta açılınca' : 'Seanstan sonra açılır'}
+        </small>
       </div>
       {pages.map((p, i) => (
         <div key={p.id} className="screen-card">
@@ -286,7 +316,7 @@ function DayColumn({
                   >
                     {days.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {dayLabel(d)}
+                        {dayLabel(d, cal)}
                       </option>
                     ))}
                   </select>

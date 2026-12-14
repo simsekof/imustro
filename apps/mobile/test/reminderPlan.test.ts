@@ -72,3 +72,14 @@ describe('hatırlatma planı', () => {
     ).toEqual([]);
   });
 });
+
+describe('sessiz saatler', () => {
+  it('sabah sessizliğe düşen hatırlatma bitişe, akşam düşen başlangıçtan önceye alınır', async () => {
+    const { quietShift } = await import('../src/lib/reminderPlan');
+    const q = { start: '22:00', end: '08:00' };
+    expect(quietShift('07:00', q)).toBe('08:00');
+    expect(quietShift('23:15', q)).toBe('21:30');
+    expect(quietShift('20:00', q)).toBe('20:00');
+    expect(quietShift('07:00')).toBe('07:00');
+  });
+});

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { ProgramSettings } from '../components/ProgramSettings';
 import {
   blockProblem,
   byPos,
@@ -213,6 +214,17 @@ export function ProgramDetailPage() {
         </div>
       )}
 
+      {t.shown && (
+        <ProgramSettings
+          key={t.shown.id}
+          version={t.shown}
+          kind="course"
+          editing={editing}
+          workspaceId={program.workspace_id}
+          onSaved={t.load}
+        />
+      )}
+
       <div className="card stack">
         <div className="row wrap between">
           <h2>Danışanın yolu</h2>
@@ -318,6 +330,38 @@ export function ProgramDetailPage() {
       const e = blockProblem(r.type, r.props);
       if (e) list.push(`${where.get(r.page_id) ?? '?'}: ${e}`);
     }
+    // Bağlanan form/ölçek/egzersiz taslaktaysa danışan göremez: önce yayınlanmalı.
+    const insIds = rows
+      .filter((r) => r.type === 'assessment' || r.type === 'exercise')
+      .map((r) => String((r.props as { instrumentVersionId?: string }).instrumentVersionId ?? ''))
+      .filter(Boolean);
+    const prgIds = rows
+      .filter((r) => r.type === 'practice')
+      .map((r) => String((r.props as { programVersionId?: string }).programVersionId ?? ''))
+      .filter(Boolean);
+    const [iv, pv] = await Promise.all([
+      insIds.length
+        ? supabase
+            .from('instrument_versions')
+            .select('id, status, instruments!instrument_versions_instrument_id_fkey(name)')
+            .in('id', insIds)
+        : Promise.resolve({ data: [] }),
+      prgIds.length
+        ? supabase
+            .from('program_versions')
+            .select('id, status, programs!program_versions_program_id_fkey(name)')
+            .in('id', prgIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+    for (const v of [...(iv.data ?? []), ...(pv.data ?? [])] as unknown as {
+      status: string;
+      instruments?: { name: string };
+      programs?: { name: string };
+    }[])
+      if (v.status === 'draft')
+        list.push(
+          `“${v.instruments?.name ?? v.programs?.name}” henüz taslak: önce onu yayınlayın.`,
+        );
     setProblems(list);
     if (list.length) {
       setBusy(false);

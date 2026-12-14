@@ -98,7 +98,8 @@ export const BLOCK_LABEL: Record<BlockType, string> = {
   video: 'Video',
   audio: 'Ses',
   assessment: 'Ölçek',
-  exercise: 'Egzersiz',
+  exercise: 'Form / ödev',
+  practice: 'Egzersiz',
 };
 
 /** Medya depolama bağlanana kadar eklenemeyen türler. */
@@ -123,7 +124,9 @@ export function blockProblem(type: string, props: unknown): string | null {
   if (type === 'assessment' && !(props as { instrumentVersionId?: string })?.instrumentVersionId)
     return 'Ölçek seçin.';
   if (type === 'exercise' && !(props as { instrumentVersionId?: string })?.instrumentVersionId)
-    return 'Egzersiz formu seçin.';
+    return 'Form seçin.';
+  if (type === 'practice' && !(props as { programVersionId?: string })?.programVersionId)
+    return 'Egzersiz seçin.';
   const r = Block.safeParse({ type, props });
   if (r.success) return null;
   const i = r.error.issues[0];

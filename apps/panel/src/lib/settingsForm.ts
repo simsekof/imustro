@@ -23,6 +23,7 @@ export function parseInput(def: SettingDef, raw: string): ParseResult {
       value = text === 'true';
       break;
     case 'enum':
+    case 'time':
       value = text;
       break;
     case 'int_list': {
@@ -38,6 +39,7 @@ export function parseInput(def: SettingDef, raw: string): ParseResult {
     if (def.type === 'int' || def.type === 'int_list') {
       return { ok: false, error: `${def.min} ile ${def.max} arasında olmalı` };
     }
+    if (def.type === 'time') return { ok: false, error: 'Saat SS:DD biçiminde olmalı' };
     return { ok: false, error: 'Geçersiz değer' };
   }
   return { ok: true, value: r.data };

@@ -578,4 +578,37 @@ delete from public.blocks where page_id = '00000000-0000-4000-b000-0000000000f5'
 select t.ok(public.delete_media((:'up'::jsonb ->> 'id')::uuid) = :'up'::jsonb ->> 'key', 'kullanılmayan dosya silinir, anahtarı döner');
 rollback;
 
+-- ===================== Açılış şekli ve programa özel hatırlatma =====================
+begin; select t.as_anon(); reset role;
+insert into public.programs (id, workspace_id, code, name) values ('00000000-0000-4000-b000-000000c0c0a1', :WA, 'acilis_t', 'Açılış');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-000000c0c0a2', '00000000-0000-4000-b000-000000c0c0a1', 1);
+insert into public.programs (id, workspace_id, code, name, kind) values ('00000000-0000-4000-b000-000000c0c0a5', :WA, 'nefes_t', 'Nefes', 'exercise');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-000000c0c0a6', '00000000-0000-4000-b000-000000c0c0a5', 1);
+insert into public.modules (id, program_version_id, position, code, title) values ('00000000-0000-4000-b000-000000c0c0a3', '00000000-0000-4000-b000-000000c0c0a2', 1, 'mm', 'M');
+insert into public.weeks (id, program_version_id, module_id, position, title) values ('00000000-0000-4000-b000-000000c0c0a4', '00000000-0000-4000-b000-000000c0c0a2', '00000000-0000-4000-b000-000000c0c0a3', 1, 'H');
+insert into public.pages (id, program_version_id, week_id, position, title) values ('00000000-0000-4000-b000-000000c0c0a7', '00000000-0000-4000-b000-000000c0c0a2', '00000000-0000-4000-b000-000000c0c0a4', 1, 'S');
+select t.as_user(:OA);
+select t.ok((select unlock ->> 'mode' from public.program_versions where id = '00000000-0000-4000-b000-000000c0c0a2') = 'session', 'varsayılan: seansa bağlı');
+select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a2', '{"mode":"calendar","everyDays":7}', '{"newWeek":false,"time":"20:30"}');
+select t.ok((select unlock ->> 'everyDays' from public.program_versions where id = '00000000-0000-4000-b000-000000c0c0a2') = '7', 'takvime göre açılış kaydedildi');
+select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a2', '{"mode":"calendar","everyDays":0}')$$, 'geçersiz gün sayısı reddedilir');
+select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a2', null, '{"time":"25:00"}')$$, 'geçersiz saat reddedilir');
+select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a2', null, '{"bilinmeyen":1}')$$, 'bilinmeyen anahtar reddedilir');
+select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a6', null, '{"reminder":{"mode":"daily","time":"21:00"}}');
+select t.ok((select reminders -> 'reminder' ->> 'time' from public.program_versions where id = '00000000-0000-4000-b000-000000c0c0a6') = '21:00', 'egzersizin kendi hatırlatması');
+-- Yeni taslak sürüm ayarları taşır; yayındaki sürüm değişmez.
+select t.as_anon(); reset role;
+insert into public.blocks (program_version_id, page_id, position, type, props) values ('00000000-0000-4000-b000-000000c0c0a2', '00000000-0000-4000-b000-000000c0c0a7', 1, 'practice', '{"programVersionId":"00000000-0000-4000-b000-000000c0c0a6"}');
+update public.program_versions set status = 'published' where id = '00000000-0000-4000-b000-000000c0c0a2';
+select t.as_user(:OA);
+select public.new_program_draft('00000000-0000-4000-b000-000000c0c0a1') as nd \gset
+select t.ok((select unlock ->> 'mode' = 'calendar' and reminders ->> 'time' = '20:30' from public.program_versions where id = :'nd'), 'yeni taslak açılış ve hatırlatmaları taşır');
+select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a2', '{"mode":"session"}')$$, 'yayındaki sürümün ayarı değişmez');
+-- Ekranda kullanılan egzersiz silinmez, arşivlenir.
+select t.as_user(:OA);
+select t.ok(public.delete_library_item('program', '00000000-0000-4000-b000-000000c0c0a5') = 'archived', 'ekranda kullanılan egzersiz arşivlenir');
+select t.as_user(:OB);
+select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a6', '{"mode":"session"}')$$, 'başka klinik ayarı değiştiremez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'
