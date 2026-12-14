@@ -10,6 +10,7 @@ import {
   type SettingScope,
 } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { CATEGORY_LABEL, parseInput, toInput, unitLabel } from '../lib/settingsForm';
 import { supabase } from '../lib/supabase';
@@ -74,64 +75,118 @@ export function SettingsPage() {
       const c = SETTINGS[k].category;
       m.set(c, [...(m.get(c) ?? []), k]);
     }
-    return [...m.entries()];
+    return [...m.entries()].sort(
+      ([a], [b]) => CATEGORY_ORDER.indexOf(a) - CATEGORY_ORDER.indexOf(b),
+    );
   }, [target]);
+
+  const [params, setParams] = useSearchParams();
+  const tab = (groups.find(([c]) => c === params.get('sekme'))?.[0] ?? groups[0]?.[0]) as
+    | SettingDef['category']
+    | undefined;
+  const keys = groups.find(([c]) => c === tab)?.[1] ?? [];
+  const subs = [...new Set(keys.map((k) => (SETTINGS[k] as SettingDef).group ?? 'Genel'))];
+  const sub = subs.includes(params.get('alt') ?? '') ? (params.get('alt') as string) : subs[0];
+  const shown = keys.filter((k) => ((SETTINGS[k] as SettingDef).group ?? 'Genel') === sub);
+  const go = (sekme: string, alt?: string) =>
+    setParams(alt ? { sekme, alt } : { sekme }, { replace: true });
 
   return (
     <section className="stack">
       <h1>Ayarlar</h1>
-      <p>
+      <p className="muted">
         {target === 'global'
           ? 'Platform varsayılanları: klinik kendi değerini girmedikçe tüm kliniklerde geçerli.'
-          : `${current?.brand.displayName ?? 'Bu klinik'} için geçerli değerler. Boş bıraktığınız ayarlar platform varsayılanını kullanır.`}
-      </p>
-      <p className="muted">
-        Değişiklik kaydedildiği andan itibaren geçerli olur; önceki değerler geçmişte saklanır.
-        Fiyatlar ve gelir paylaşımı ayrı ekranda.
+          : `${current?.brand.displayName ?? 'Bu klinik'} için geçerli değerler. Değiştirmediğiniz ayarlar platform varsayılanını kullanır.`}{' '}
+        Değişiklik kaydedildiği andan itibaren geçerli olur; önceki değerler saklanır.
       </p>
       {loadError && <p className="error">Ayarlar okunamadı: {loadError}</p>}
-      {groups.map(([cat, keys]) => {
-        const row = (k: SettingKey) => (
-          <SettingRow
-            key={k}
-            settingKey={k}
-            records={records}
-            target={target}
-            workspaceId={workspaceId}
-            onSaved={load}
-          />
-        );
-        const plain = keys.filter((k) => !(SETTINGS[k] as SettingDef).group);
-        const sub = [
-          ...new Set(keys.map((k) => (SETTINGS[k] as SettingDef).group).filter(Boolean)),
-        ];
-        return (
-          <fieldset key={cat} className="card stack">
-            <legend>{CATEGORY_LABEL[cat]}</legend>
-            {cat === 'reminders' && (
-              <p className="muted">
-                Hangisi geçerli? <strong>Programa özel ayar</strong> → içeriğin kendi ayarı →
-                buradaki varsayılan. Danışana izin verildiyse saati kendisi de seçebilir. Günlük
-                bildirim sınırı ve sessiz saatler her zaman uygulanır.
-              </p>
-            )}
-            {sub.length > 0 && (
-              <div className="setting-groups">
-                {sub.map((g) => (
-                  <div key={g} className="setting-group stack tight">
-                    <strong>{g}</strong>
-                    {keys.filter((k) => (SETTINGS[k] as SettingDef).group === g).map(row)}
-                  </div>
+
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Ayar konuları">
+          {groups.map(([c, ks]) => (
+            <button
+              key={c}
+              type="button"
+              className={c === tab ? 'on' : ''}
+              aria-current={c === tab ? 'page' : undefined}
+              onClick={() => go(c)}
+            >
+              <strong>{CATEGORY_LABEL[c]}</strong>
+              <small>{CATEGORY_HINT[c] ?? `${ks.length} ayar`}</small>
+            </button>
+          ))}
+        </nav>
+
+        {tab && (
+          <div className="stack settings-pane">
+            <h2>{CATEGORY_LABEL[tab]}</h2>
+            {CATEGORY_HELP[tab] && <p className="muted">{CATEGORY_HELP[tab]}</p>}
+            {subs.length > 1 && (
+              <div className="tabs" role="tablist">
+                {subs.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    role="tab"
+                    aria-selected={g === sub}
+                    className={g === sub ? 'tab on' : 'tab'}
+                    onClick={() => go(tab, g)}
+                  >
+                    {g}
+                  </button>
                 ))}
               </div>
             )}
-            {plain.map(row)}
-          </fieldset>
-        );
-      })}
+            <div className="card stack settings-list">
+              {shown.map((k) => (
+                <SettingRow
+                  key={k}
+                  settingKey={k}
+                  records={records}
+                  target={target}
+                  workspaceId={workspaceId}
+                  onSaved={load}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
+
+const CATEGORY_ORDER: SettingDef['category'][] = [
+  'reminders',
+  'notifications',
+  'sessions',
+  'enrollment',
+  'assessments',
+  'team',
+  'media',
+  'ai',
+  'payments',
+];
+
+const CATEGORY_HINT: Partial<Record<SettingDef['category'], string>> = {
+  reminders: 'Program, egzersiz, form, ölçek',
+  notifications: 'Günlük sınır, sessiz saatler',
+  sessions: 'Süreler, hatırlatmalar, ön görüşme',
+  enrollment: 'Hafta tekrarı, dondurma, takvim',
+  assessments: 'Uyarı düzeyi, puan gösterimi',
+  team: 'Davetler',
+  media: 'Dosya boyutları, kota',
+  ai: 'Word/PDF içe aktarma',
+  payments: 'Ödeme dönemi',
+};
+
+const CATEGORY_HELP: Partial<Record<SettingDef['category'], string>> = {
+  reminders:
+    'Burada varsayılanları belirlersiniz. Hangisi geçerli: programa özel ayar → içeriğin kendi ayarı → buradaki varsayılan. Günlük sınır ve sessiz saatler (Bildirimler) her zaman uygulanır.',
+  notifications:
+    'Danışanı bildirimlere boğmamak için üst sınırlar. Seans hatırlatmaları bunlardan muaftır.',
+};
 
 function SettingRow({
   settingKey,

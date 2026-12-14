@@ -140,6 +140,7 @@ export const SETTINGS = {
   'reminders.client_nudge_day': {
     type: 'int',
     category: 'reminders',
+    group: 'Programlar',
     label: 'Danışana egzersiz hatırlatması',
     description: 'Seanstan sonraki kaçıncı gün, egzersiz yapılmadıysa danışana hatırlatma gider.',
     unit: 'day',
@@ -151,6 +152,7 @@ export const SETTINGS = {
   'reminders.expert_alert_day': {
     type: 'int',
     category: 'reminders',
+    group: 'Programlar',
     label: 'Uzmana uyarı',
     description:
       'Seanstan sonraki kaçıncı gün, egzersiz hâlâ yapılmadıysa uzmana uyarı ve şablon mesaj gider. Danışan hatırlatmasından sonra olmalı.',
@@ -163,6 +165,7 @@ export const SETTINGS = {
   'reminders.inactivity_days': {
     type: 'int',
     category: 'reminders',
+    group: 'Programlar',
     label: 'Hareketsizlik hatırlatması',
     description:
       'Danışan bu kadar gün uygulamayı açmazsa widget ve bildirimle nazikçe hatırlatılır.',

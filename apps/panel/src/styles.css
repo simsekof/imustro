@@ -1225,19 +1225,73 @@ audio.audio {
   flex: 1 1 320px;
   flex-wrap: nowrap;
 }
-/* Ayarlar: içerik türüne göre hatırlatma kartları */
-.setting-groups {
+/* Ayarlar: solda konular, sağda o konunun ayarları */
+.content:has(.settings-layout) {
+  max-width: 1120px;
+}
+.settings-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
+  grid-template-columns: 240px 1fr;
+  gap: 20px;
+  align-items: start;
 }
-.setting-group {
-  border: 1px solid var(--line);
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 8px;
+}
+.settings-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 1px solid transparent;
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 10px 12px;
+  font: inherit;
 }
-.setting-group .setting label .muted {
-  font-size: 0.85rem;
+.settings-nav button small {
+  color: var(--muted);
+  font-weight: 500;
+}
+.settings-nav button:hover {
+  background: var(--surface);
+}
+.settings-nav button.on {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+.settings-pane h2 {
+  margin: 0;
+}
+.settings-list .setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 20px;
+  align-items: center;
+  padding: 14px 0;
+}
+.settings-list .setting > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .settings-layout {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .settings-list .setting {
+    grid-template-columns: 1fr;
+  }
 }
 /* İçerik seçici */
 .pick-list {
