@@ -61,4 +61,5 @@ export const CATEGORY_LABEL: Record<SettingDef['category'], string> = {
   assessments: 'Ölçme araçları',
   team: 'Ekip ve davetler',
   ai: 'Yapay zekâ',
+  media: 'Medya dosyaları',
 };

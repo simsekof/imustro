@@ -195,3 +195,23 @@ describe('yapay zekâ ayarları veritabanıyla uyumlu', () => {
     }
   });
 });
+
+describe('medya ayarları veritabanıyla uyumlu', () => {
+  const sql = readFileSync(
+    fileURLToPath(
+      new URL(
+        '../../../supabase/migrations/20261214000100_program_builder_media.sql',
+        import.meta.url,
+      ),
+    ),
+    'utf8',
+  );
+  it('varsayılanlar aynı', () => {
+    const m = /when 'image' then '(\d+)' when 'video' then '(\d+)' else '(\d+)'/.exec(sql);
+    expect(Number(m?.[1])).toBe(SETTINGS['media.max_image_mb'].default);
+    expect(Number(m?.[2])).toBe(SETTINGS['media.max_video_mb'].default);
+    expect(Number(m?.[3])).toBe(SETTINGS['media.max_audio_mb'].default);
+    const q = /global_setting\('media\.workspace_quota_mb', '(\d+)'\)/.exec(sql);
+    expect(Number(q?.[1])).toBe(SETTINGS['media.workspace_quota_mb'].default);
+  });
+});

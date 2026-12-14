@@ -15,4 +15,13 @@ describe('bloklar', () => {
     ).toBe(false);
     expect(Block.safeParse({ type: 'iframe', props: {} }).success).toBe(false);
   });
+  it('video: dosya ya da YouTube/Vimeo bağlantısı, ikisinden biri', () => {
+    const ok = (props: object) => Block.safeParse({ type: 'video', props }).success;
+    expect(ok({ assetKey: 'ws/x/2026/a.mp4' })).toBe(true);
+    expect(ok({ embedUrl: 'https://www.youtube.com/watch?v=abc_12' })).toBe(true);
+    expect(ok({ embedUrl: 'https://vimeo.com/123456' })).toBe(true);
+    expect(ok({ embedUrl: 'https://evil.example/watch?v=1' })).toBe(false);
+    expect(ok({})).toBe(false);
+    expect(ok({ assetKey: 'ws/x/2026/a.mp4', embedUrl: 'https://vimeo.com/1' })).toBe(false);
+  });
 });

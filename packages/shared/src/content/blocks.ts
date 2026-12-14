@@ -39,19 +39,36 @@ export const ImageBlock = z.object({
   }),
 });
 
+/** Yalnız YouTube ve Vimeo bağlantıları (gömülü oynatıcı; depolama maliyeti yok). */
+export const VIDEO_EMBED_PATTERN =
+  /^https:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|embed\/|shorts\/)|youtu\.be\/|vimeo\.com\/|player\.vimeo\.com\/video\/)[A-Za-z0-9_\-/?=&.]+$/;
+
 export const VideoBlock = z.object({
   type: z.literal('video'),
-  props: z.object({
-    /** HLS çalma listesinin anahtarı (bir kez yerelde dönüştürülür, R2'de durur). */
-    assetKey: AssetKey,
-    posterKey: AssetKey.optional(),
-    durationSec: z
-      .number()
-      .int()
-      .positive()
-      .max(4 * 3600),
-    captionsKey: AssetKey.optional(),
-  }),
+  props: z
+    .object({
+      /** Yüklenen MP4 dosyasının anahtarı (R2). */
+      assetKey: AssetKey.optional(),
+      /** Ya da YouTube / Vimeo bağlantısı. */
+      embedUrl: z
+        .string()
+        .max(500)
+        .regex(VIDEO_EMBED_PATTERN, 'Yalnız YouTube ya da Vimeo bağlantısı')
+        .optional(),
+      posterKey: AssetKey.optional(),
+      durationSec: z
+        .number()
+        .int()
+        .positive()
+        .max(4 * 3600)
+        .optional(),
+      captionsKey: AssetKey.optional(),
+      /** Görme/işitme engelliler için kısa açıklama. */
+      alt: z.string().max(300).optional(),
+    })
+    .refine((p) => !!p.assetKey !== !!p.embedUrl, {
+      message: 'Bir video dosyası yükleyin ya da bağlantı yapıştırın',
+    }),
 });
 
 export const AudioBlock = z.object({
@@ -62,7 +79,9 @@ export const AudioBlock = z.object({
       .number()
       .int()
       .positive()
-      .max(4 * 3600),
+      .max(4 * 3600)
+      .optional(),
+    title: z.string().max(200).optional(),
   }),
 });
 

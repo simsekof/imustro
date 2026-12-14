@@ -507,4 +507,75 @@ select t.throws(format($$select public.copy_program_to_workspace(%L, %L)$$, :V1,
 select t.throws(format($$select public.restore_library_item('program', %L)$$, (select program_id from public.program_versions where id = :V1)), 'klinik platform içeriğini geri alamaz');
 rollback;
 
+-- ===================== Program sihirbazı ve hafta araçları =====================
+begin; select t.as_anon(); reset role;
+insert into public.programs (id, workspace_id, code, name) values ('00000000-0000-4000-b000-0000000000e1', :WA, 'sihirbaz', 'Sihirbaz');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-0000000000e2', '00000000-0000-4000-b000-0000000000e1', 1);
+select t.as_user(:OA);
+select public.build_program_skeleton('00000000-0000-4000-b000-0000000000e2', '[{"title":"Başlangıç","weeks":2},{"title":"","weeks":1}]', '{0,3,1}');
+select t.ok((select count(*) from public.modules where program_version_id = '00000000-0000-4000-b000-0000000000e2') = 2, 'sihirbaz 2 bölüm kurar');
+select t.ok((select count(*) from public.weeks where program_version_id = '00000000-0000-4000-b000-0000000000e2') = 3, 'sihirbaz 3 hafta kurar');
+select t.ok((select count(*) from public.days where program_version_id = '00000000-0000-4000-b000-0000000000e2') = 9, 'her haftada 3 gün');
+select t.ok((select string_agg(d.offset_days::text, ',' order by d.position) from public.days d join public.weeks w on w.id = d.week_id where w.program_version_id = '00000000-0000-4000-b000-0000000000e2' and w.position = 1 and w.module_id = (select id from public.modules where program_version_id = '00000000-0000-4000-b000-0000000000e2' and position = 1)) = '0,1,3', 'günler seans gününe göre sıralı');
+select t.ok((select title from public.modules where program_version_id = '00000000-0000-4000-b000-0000000000e2' and position = 2) = 'Bölüm 2', 'adsız bölüme ad verilir');
+select t.throws($$select public.build_program_skeleton('00000000-0000-4000-b000-0000000000e2', '[{"weeks":0}]')$$, 'sıfır haftalık bölüm reddedilir');
+select t.throws($$select public.build_program_skeleton(:V1, '[{"weeks":1}]')$$, 'yayınlanmış sürüme iskelet eklenmez');
+-- Bir haftaya ekran ekle, günleri değiştir.
+select id as w1 from public.weeks where program_version_id = '00000000-0000-4000-b000-0000000000e2' order by module_id, position limit 1 \gset
+select public.add_content('page', :'w1', 'Ekran A', (select id from public.days where week_id = :'w1' and offset_days = 3)) as pg \gset
+select public.set_week_days(:'w1', '{0,1}');
+select t.ok((select string_agg(offset_days::text, ',' order by position) from public.days where week_id = :'w1') = '0,1', '3. gün kaldırıldı');
+select t.ok((select d.offset_days from public.pages p join public.days d on d.id = p.day_id where p.id = :'pg') = 0, 'kalkan günün ekranı ilk güne taşındı');
+select public.set_week_days(:'w1', '{}');
+select t.ok((select count(*) from public.days where week_id = :'w1') = 0 and (select day_id is null from public.pages where id = :'pg'), 'tek listeye çevrilince ekran haftada kalır');
+select public.set_week_days(:'w1', '{0,2}');
+select t.ok((select d.offset_days from public.pages p join public.days d on d.id = p.day_id where p.id = :'pg') = 0, 'yeniden günlere bölünce ekran ilk güne gider');
+select public.move_page_to(:'pg', (select id from public.days where week_id = :'w1' and offset_days = 2));
+select t.ok((select d.offset_days from public.pages p join public.days d on d.id = p.day_id where p.id = :'pg') = 2, 'ekran başka güne taşınır');
+insert into public.blocks (program_version_id, page_id, position, type, props) values ('00000000-0000-4000-b000-0000000000e2', :'pg', 1, 'text', '{"md":"Merhaba"}');
+select public.copy_week(:'w1') as w2 \gset
+select t.ok((select count(*) from public.days where week_id = :'w2') = 2, 'hafta kopyası günleriyle gelir');
+select t.ok((select count(*) from public.blocks b join public.pages p on p.id = b.page_id where p.week_id = :'w2') = 1, 'hafta kopyası blokları da kopyalar');
+select t.ok((select d.offset_days from public.pages p join public.days d on d.id = p.day_id where p.week_id = :'w2') = 2, 'kopyada ekran aynı günde');
+select t.as_user(:OB);
+select t.throws(format($$select public.copy_week(%L)$$, :'w1'), 'başka klinik haftayı kopyalayamaz');
+rollback;
+
+-- ===================== Medya =====================
+begin; select t.as_user(:OA);
+select public.begin_media_upload(:WA, 'image', 'image/webp', 200000, 'kapak.webp', 1600, 900) as up \gset
+select t.ok((:'up'::jsonb ->> 'key') like 'ws/' || :WA || '/%.webp', 'anahtarı sunucu üretir');
+select t.ok((select status from public.media_assets where id = (:'up'::jsonb ->> 'id')::uuid) = 'pending', 'yükleme bekliyor');
+select public.finish_media_upload((:'up'::jsonb ->> 'id')::uuid);
+select t.ok((select status from public.media_assets where id = (:'up'::jsonb ->> 'id')::uuid) = 'ready', 'yükleme tamamlandı');
+select t.throws(format($$select public.begin_media_upload(%L, 'video', 'video/quicktime', 1000)$$, :WA), 'desteklenmeyen tür reddedilir');
+select t.throws(format($$select public.begin_media_upload(%L, 'image', 'image/png', 50000000)$$, :WA), 'çok büyük resim reddedilir');
+select t.ok(((public.media_usage(:WA)) ->> 'used_bytes')::bigint = 200000, 'kullanım hesaplanır');
+update public.media_assets set alt = 'Deniz kenarı' where id = (:'up'::jsonb ->> 'id')::uuid;
+select t.ok((select alt from public.media_assets where id = (:'up'::jsonb ->> 'id')::uuid) = 'Deniz kenarı', 'açıklama düzenlenir');
+select t.as_user(:C1);
+select t.throws(format($$select public.begin_media_upload(%L, 'image', 'image/webp', 1000)$$, :WA), 'danışan dosya yükleyemez');
+select t.ok((select count(*) from public.media_assets) = 0, 'danışan medya listesini görmez');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.media_assets) = 0, 'başka klinik medyayı görmez');
+select t.throws(format($$select public.delete_media(%L)$$, :'up'::jsonb ->> 'id'), 'başka klinik silemez');
+select t.as_user(:P);
+insert into public.settings (key, scope, value, valid_from) values ('media.workspace_quota_mb', 'global', '0', now());
+select t.as_user(:OA);
+select t.throws(format($$select public.begin_media_upload(%L, 'image', 'image/webp', 1000)$$, :WA), 'kota dolunca yükleme reddedilir');
+select t.throws(format($$insert into public.settings (key, scope, workspace_id, value, valid_from) values ('media.workspace_quota_mb', 'workspace', %L, '99999', now())$$, :WA), 'klinik kendi kotasını yükseltemez');
+-- Kullanımdaki dosya silinmez; kullanılmayan silinir.
+select t.as_anon(); reset role;
+insert into public.programs (id, workspace_id, code, name) values ('00000000-0000-4000-b000-0000000000f1', :WA, 'medyali', 'Medyalı');
+insert into public.program_versions (id, program_id, version) values ('00000000-0000-4000-b000-0000000000f2', '00000000-0000-4000-b000-0000000000f1', 1);
+insert into public.modules (id, program_version_id, position, code, title) values ('00000000-0000-4000-b000-0000000000f3', '00000000-0000-4000-b000-0000000000f2', 1, 'mm', 'M');
+insert into public.weeks (id, program_version_id, module_id, position, title) values ('00000000-0000-4000-b000-0000000000f4', '00000000-0000-4000-b000-0000000000f2', '00000000-0000-4000-b000-0000000000f3', 1, 'H');
+insert into public.pages (id, program_version_id, week_id, position, title) values ('00000000-0000-4000-b000-0000000000f5', '00000000-0000-4000-b000-0000000000f2', '00000000-0000-4000-b000-0000000000f4', 1, 'S');
+insert into public.blocks (program_version_id, page_id, position, type, props) values ('00000000-0000-4000-b000-0000000000f2', '00000000-0000-4000-b000-0000000000f5', 1, 'image', jsonb_build_object('assetKey', :'up'::jsonb ->> 'key', 'alt', 'x'));
+select t.as_user(:OA);
+select t.throws(format($$select public.delete_media(%L)$$, :'up'::jsonb ->> 'id'), 'ekranda kullanılan dosya silinmez');
+delete from public.blocks where page_id = '00000000-0000-4000-b000-0000000000f5';
+select t.ok(public.delete_media((:'up'::jsonb ->> 'id')::uuid) = :'up'::jsonb ->> 'key', 'kullanılmayan dosya silinir, anahtarı döner');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

@@ -39,7 +39,8 @@ interface BaseDef<T> {
     | 'notifications'
     | 'assessments'
     | 'team'
-    | 'ai';
+    | 'ai'
+    | 'media';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -246,6 +247,55 @@ export const SETTINGS = {
     default: 60000,
     min: 2000,
     max: 200000,
+    scopes: ['global'],
+  },
+  // Medya sınırlarının bedelini (depolama) platform öder: yalnız genel kapsam
+  // (veritabanı da `media.*` anahtarlarını klinik kapsamında reddeder).
+  'media.max_image_mb': {
+    type: 'int',
+    category: 'media',
+    label: 'Resim başına en fazla boyut (MB)',
+    description:
+      'Resimler yüklenmeden önce tarayıcıda küçültülür; bu sınır küçültmeden sonraki boyut içindir.',
+    unit: 'count',
+    default: 10,
+    min: 1,
+    max: 50,
+    scopes: ['global'],
+  },
+  'media.max_video_mb': {
+    type: 'int',
+    category: 'media',
+    label: 'Video başına en fazla boyut (MB)',
+    description:
+      'MP4 dosyası. 720p, 10 dakikalık bir video genelde 60–150 MB olur. YouTube/Vimeo bağlantısı sınırsızdır.',
+    unit: 'count',
+    default: 300,
+    min: 10,
+    max: 2000,
+    scopes: ['global'],
+  },
+  'media.max_audio_mb': {
+    type: 'int',
+    category: 'media',
+    label: 'Ses dosyası başına en fazla boyut (MB)',
+    description: 'MP3 ya da M4A.',
+    unit: 'count',
+    default: 50,
+    min: 1,
+    max: 500,
+    scopes: ['global'],
+  },
+  'media.workspace_quota_mb': {
+    type: 'int',
+    category: 'media',
+    label: 'Çalışma alanı başına toplam medya alanı (MB)',
+    description:
+      'Bir kliniğin yükleyebileceği toplam dosya boyutu. Depolama maliyetini sınırlar (Cloudflare R2: GB başına ayda yaklaşık 0,02 $).',
+    unit: 'count',
+    default: 2000,
+    min: 0,
+    max: 1000000,
     scopes: ['global'],
   },
   'enrollment.max_freeze_weeks': {
