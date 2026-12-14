@@ -1,10 +1,10 @@
-import { slugCode } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ArchivedList } from '../components/ArchivedList';
 import { AssignDialog } from '../components/AssignDialog';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { createProgram, ProgramWizard } from '../components/ProgramWizard';
 import { deleteLibraryItem, deleteMessage } from '../lib/deleteItem';
 import { DEFAULT_REMINDER, emptyForm } from '../lib/exerciseForm';
 import { createInstrument } from '../lib/instrumentApi';
@@ -213,9 +213,13 @@ export function LibraryPage() {
 
       {msg && <p className="error">{msg}</p>}
       {notice && <p className="ok">{notice}</p>}
-      {wsId && (creating === 'course' || creating === 'exercise') && (
-        <NewProgram workspaceId={wsId} kind={creating} onCancel={() => setCreating(null)} />
-      )}
+      {wsId &&
+        (creating === 'course' || creating === 'exercise') &&
+        (creating === 'course' ? (
+          <ProgramWizard workspaceId={wsId} onCancel={() => setCreating(null)} />
+        ) : (
+          <NewProgram workspaceId={wsId} kind={creating} onCancel={() => setCreating(null)} />
+        ))}
       {wsId && creating === 'form' && (
         <NewForm workspaceId={wsId} onCancel={() => setCreating(null)} />
       )}
@@ -565,28 +569,25 @@ function NewProgram({
     const n = name.trim();
     if (!n) return setError('Programa bir ad verin.');
     setBusy(true);
-    let code = slugCode(n);
-    for (let k = 2; k < 20; k++) {
-      const { data, error: e } = await supabase
-        .from('programs')
-        .insert({ workspace_id: workspaceId, code, name: n, description: description.trim(), kind })
-        .select('id')
-        .single();
-      if (data) {
-        // İlk sürüm (taslak) açılır; düzenleyici doğrudan onu gösterir.
-        const { error: e2 } = await supabase.rpc('new_program_draft', { p_program_id: data.id });
-        setBusy(false);
-        if (e2) return setError(e2.message);
-        return navigate(`/kutuphane/${data.id}`);
-      }
-      if (e?.code !== '23505') {
-        setBusy(false);
-        return setError(e?.message ?? 'Oluşturulamadı');
-      }
-      code = `${slugCode(n).slice(0, 58)}_${k}`;
+    try {
+      const { programId, versionId } = await createProgram(
+        workspaceId,
+        n,
+        kind,
+        description.trim(),
+      );
+      // Tek egzersiz: tek bölüm, tek hafta; kullanıcı yalnız ekranları görür.
+      const { error: e } = await supabase.rpc('build_program_skeleton', {
+        p_version_id: versionId,
+        p_modules: [{ title: 'Ekranlar', weeks: 1 }],
+        p_day_offsets: [],
+      });
+      if (e) throw new Error(e.message);
+      navigate(`/kutuphane/${programId}`);
+    } catch (e) {
+      setBusy(false);
+      setError((e as Error).message);
     }
-    setBusy(false);
-    setError('Oluşturulamadı');
   }
 
   return (

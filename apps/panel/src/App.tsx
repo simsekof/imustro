@@ -15,9 +15,10 @@ import { InstrumentsPage } from './pages/InstrumentsPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
 import { PageEditorPage } from './pages/PageEditorPage';
-import { ProgramDetailPage } from './pages/ProgramEditorPage';
+import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
+import { WeekPage } from './pages/WeekPage';
 
 const PAGES: Record<string, ReactNode> = {
   '/': <HomePage />,
@@ -60,6 +61,7 @@ function Gate() {
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
             <Route path="/kutuphane/form/:id" element={<ExerciseFormEditorPage />} />
             <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />
+            <Route path="/kutuphane/:id/hafta/:weekId" element={<WeekPage />} />
             <Route path="/kutuphane/:id/sayfa/:pageId" element={<PageEditorPage />} />
           </>
         )}

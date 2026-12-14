@@ -1,15 +1,11 @@
 import type { BlockType } from '@imustro/shared';
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmButton } from '../components/ConfirmButton';
-import {
-  BLOCK_LABEL,
-  blockProblem,
-  emptyProps,
-  MEDIA_TYPES,
-  nextPosition,
-} from '../lib/contentTree';
+import { type MediaChoice, MediaDialog } from '../components/MediaDialog';
+import { BLOCK_LABEL, blockProblem, emptyProps, nextPosition } from '../lib/contentTree';
+import { embedSrc, kindOf, type MediaKind, mediaConfig, mediaUrl, uploadMedia } from '../lib/media';
 import { supabase } from '../lib/supabase';
 
 interface PageInfo {
@@ -17,6 +13,7 @@ interface PageInfo {
   title: string;
   required: boolean;
   hidden_by_default: boolean;
+  week_id: string;
   program_version_id: string;
   program_versions: { status: string; programs: { workspace_id: string; name: string } };
 }
@@ -36,13 +33,32 @@ interface TextStyle {
   font?: 'body' | 'serif' | 'display';
   size?: 's' | 'm' | 'l' | 'xl';
 }
+type Op = (
+  fn: () => PromiseLike<{ error: { message: string } | null }>,
+  ok?: string,
+) => Promise<void>;
 
-const ADDABLE: BlockType[] = ['text', 'assessment', 'exercise'];
+/** Ekleme düğmeleri: büyük, simgeli, herkesin anlayacağı adlarla. */
+const TOOLS: { type: BlockType; label: string; icon: string }[] = [
+  { type: 'text', label: 'Yazı', icon: 'M4 6h16M4 12h16M4 18h10' },
+  { type: 'image', label: 'Resim', icon: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4' },
+  { type: 'video', label: 'Video', icon: 'M3 6h13v12H3zM16 10l5-3v10l-5-3' },
+  {
+    type: 'audio',
+    label: 'Ses',
+    icon: 'M9 18V6l10-2v12M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM19 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  },
+  { type: 'assessment', label: 'Ölçek', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
+  { type: 'exercise', label: 'Egzersiz', icon: 'M9 4h6v3H9zM6 6h12v15H6zM9 12h6M9 16h4' },
+];
+
+const MEDIA: readonly string[] = ['image', 'video', 'audio'];
 
 /**
- * Sayfa düzenleyicisi: sayfanın blokları (metin, ölçek, egzersiz) ve telefon
- * önizlemesi. Her blok ayrı kaydedilir; sayfa yalnız TASLAK sürümde düzenlenir.
- * Görsel, video ve ses blokları medya depolaması bağlanınca açılacak.
+ * Ekran düzenleyicisi: büyük "ne eklemek istersiniz?" düğmeleri, içerik
+ * kutuları (değişiklikler kendiliğinden kaydedilir) ve danışanın telefonunda
+ * nasıl görüneceği. Dosya ekranın herhangi bir yerine sürüklenebilir.
+ * Yalnız TASLAK sürümde düzenlenir.
  */
 export function PageEditorPage() {
   const { id: programId, pageId } = useParams();
@@ -51,6 +67,17 @@ export function PageEditorPage() {
   const [blocks, setBlocks] = useState<BlockRow[]>([]);
   const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [media, setMedia] = useState<{ enabled: boolean; baseUrl: string | null }>({
+    enabled: false,
+    baseUrl: null,
+  });
+  const [picking, setPicking] = useState<MediaKind | null>(null);
+  const [uploads, setUploads] = useState<{ name: string; pct: number }[]>([]);
+  const [over, setOver] = useState(false);
+
+  useEffect(() => {
+    void mediaConfig().then(setMedia);
+  }, []);
 
   const load = useCallback(async () => {
     if (!pageId) return;
@@ -59,7 +86,7 @@ export function PageEditorPage() {
     const [p, b] = await Promise.all([
       supabase
         .from('pages')
-        .select('id, title, required, hidden_by_default, program_version_id')
+        .select('id, title, required, hidden_by_default, week_id, program_version_id')
         .eq('id', pageId)
         .single(),
       supabase
@@ -119,15 +146,15 @@ export function PageEditorPage() {
     page.program_versions.programs.workspace_id === current?.id &&
     roles.some((r) => r !== 'client');
 
-  async function op(fn: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) {
+  const op: Op = async (fn, ok) => {
     setMsg(null);
     const { error } = await fn();
     if (error) setMsg({ kind: 'error', text: error.message });
     else if (ok) setMsg({ kind: 'ok', text: ok });
     await load();
-  }
+  };
 
-  async function addBlock(type: BlockType) {
+  async function addBlock(type: BlockType, props: Record<string, unknown> = emptyProps(type)) {
     if (!page) return;
     await op(() =>
       supabase.from('blocks').insert({
@@ -135,30 +162,147 @@ export function PageEditorPage() {
         page_id: page.id,
         position: nextPosition(blocks),
         type,
-        props: emptyProps(type),
+        props,
       }),
     );
+  }
+
+  function onTool(type: BlockType) {
+    if (MEDIA.includes(type)) setPicking(type as MediaKind);
+    else void addBlock(type);
+  }
+
+  async function onPicked(c: MediaChoice) {
+    setPicking(null);
+    if ('embedUrl' in c) return addBlock('video', { embedUrl: c.embedUrl });
+    if (c.kind === 'image')
+      return addBlock('image', { assetKey: c.asset.key, alt: c.asset.alt, opacity: 100 });
+    const dur = c.asset.duration_sec ? { durationSec: c.asset.duration_sec } : {};
+    if (c.kind === 'video') return addBlock('video', { assetKey: c.asset.key, ...dur });
+    return addBlock('audio', {
+      assetKey: c.asset.key,
+      title: c.asset.name.replace(/\.[a-z0-9]+$/i, ''),
+      ...dur,
+    });
+  }
+
+  /** Ekrana sürüklenen dosya: yüklenir ve türüne göre içerik olarak eklenir. */
+  async function dropFiles(files: FileList) {
+    if (!wsId || !media.enabled) {
+      setMsg({ kind: 'error', text: 'Medya depolama henüz bağlanmadı.' });
+      return;
+    }
+    for (const file of Array.from(files)) {
+      const kind = kindOf(file);
+      if (!kind) {
+        setMsg({
+          kind: 'error',
+          text: `${file.name}: yalnız resim, MP4 video ya da ses eklenebilir.`,
+        });
+        continue;
+      }
+      setUploads((u) => [...u, { name: file.name, pct: 0 }]);
+      try {
+        const { key } = await uploadMedia(wsId, file, (pct) =>
+          setUploads((u) => u.map((x) => (x.name === file.name ? { ...x, pct } : x))),
+        );
+        await onPicked({ kind, asset: { key, alt: '', duration_sec: null, name: file.name } });
+      } catch (e) {
+        setMsg({ kind: 'error', text: `${file.name}: ${(e as Error).message}` });
+      } finally {
+        setUploads((u) => u.filter((x) => x.name !== file.name));
+      }
+    }
   }
 
   if (!page) return <p className="muted">{msg?.text ?? 'Yükleniyor…'}</p>;
 
   return (
-    <section className="stack">
-      <p>
-        <Link to={`/kutuphane/${programId}`}>← {page.program_versions.programs.name}</Link>
-      </p>
-      <h1>{page.title}</h1>
+    // biome-ignore lint/a11y/noStaticElementInteractions: sürükle-bırak kolaylıktır; aynı iş "Ne eklemek istersiniz?" düğmeleriyle de yapılır
+    <section
+      className={over && editable ? 'stack drop-target over' : 'stack drop-target'}
+      onDragOver={(e) => {
+        if (!editable || !e.dataTransfer.types.includes('Files')) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setOver(false);
+      }}
+      onDrop={(e) => {
+        if (!editable || !e.dataTransfer.files.length) return;
+        e.preventDefault();
+        setOver(false);
+        void dropFiles(e.dataTransfer.files);
+      }}
+    >
+      <div className="stack tight">
+        <Link to={`/kutuphane/${programId}/hafta/${page.week_id}`}>← Haftaya dön</Link>
+        {editable ? (
+          <input
+            key={page.id}
+            className="title-input big"
+            defaultValue={page.title}
+            maxLength={200}
+            aria-label="Ekranın başlığı"
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v && v !== page.title)
+                void op(() => supabase.from('pages').update({ title: v }).eq('id', page.id));
+            }}
+          />
+        ) : (
+          <h1>{page.title}</h1>
+        )}
+      </div>
       {!editable && (
-        <p className="muted">
-          Bu sayfa yayındaki sürümde; değiştirmek için program ekranında yeni sürüm açın.
+        <p className="note">
+          Bu ekran yayındaki sürümde ve değişmez. Düzenlemek için yeni sürüm açın.
         </p>
       )}
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
 
-      <div className="editor-grid">
-        <div className="stack">
-          {editable && <PageSettings page={page} onSave={op} />}
-          {blocks.length === 0 && <p className="muted">Sayfada henüz blok yok.</p>}
+      <div className="screen-layout">
+        {editable && (
+          <div className="card stack tool-panel">
+            <strong>Ne eklemek istersiniz?</strong>
+            <div className="tool-grid">
+              {TOOLS.map((t) => (
+                <button key={t.type} type="button" className="tool" onClick={() => onTool(t.type)}>
+                  <svg
+                    width="26"
+                    height="26"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d={t.icon} />
+                  </svg>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <small className="muted">
+              {media.enabled
+                ? 'Ya da bir dosyayı bu sayfanın herhangi bir yerine sürükleyip bırakın.'
+                : 'Resim ve ses yükleme, medya depolama bağlanınca açılır. Video için YouTube/Vimeo bağlantısı şimdi de eklenebilir.'}
+            </small>
+            <PageSettings page={page} onSave={op} />
+          </div>
+        )}
+
+        <div className="stack grow-main">
+          {blocks.length === 0 && uploads.length === 0 && (
+            <div className="card empty">
+              <p className="muted">
+                Bu ekran boş. Soldaki düğmelerden birine basarak içerik ekleyin.
+              </p>
+            </div>
+          )}
           {blocks.map((b, i) => (
             <BlockEditor
               key={b.id}
@@ -167,88 +311,89 @@ export function PageEditorPage() {
               first={i === 0}
               last={i === blocks.length - 1}
               instruments={instruments}
+              baseUrl={media.baseUrl}
               op={op}
+              onSaved={load}
             />
           ))}
-          {editable && (
-            <fieldset className="card stack">
-              <legend>Blok ekle</legend>
-              <div className="row">
-                {ADDABLE.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className="secondary"
-                    onClick={() => void addBlock(t)}
-                  >
-                    + {BLOCK_LABEL[t]}
-                  </button>
-                ))}
+          {uploads.map((u) => (
+            <div key={u.name} className="card stack tight">
+              <strong>{u.name}</strong>
+              <div className="bar">
+                <div style={{ width: `${u.pct}%` }} />
               </div>
-              <small className="muted">
-                {MEDIA_TYPES.map((t) => BLOCK_LABEL[t]).join(', ')} blokları medya depolaması
-                bağlanınca eklenecek.
-              </small>
-            </fieldset>
-          )}
+              <small className="muted">Yükleniyor %{u.pct} · bitince kendiliğinden eklenir</small>
+            </div>
+          ))}
         </div>
-        <Preview blocks={blocks} title={page.title} instruments={instruments} />
+
+        <Preview
+          blocks={blocks}
+          title={page.title}
+          instruments={instruments}
+          baseUrl={media.baseUrl}
+        />
       </div>
+
+      {picking && wsId && (
+        <MediaDialog
+          workspaceId={wsId}
+          kind={picking}
+          enabled={media.enabled}
+          baseUrl={media.baseUrl}
+          onPick={(c) => void onPicked(c)}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </section>
   );
 }
 
-function PageSettings({
-  page,
-  onSave,
-}: {
-  page: PageInfo;
-  onSave: (
-    fn: () => PromiseLike<{ error: { message: string } | null }>,
-    ok?: string,
-  ) => Promise<void>;
-}) {
-  const [title, setTitle] = useState(page.title);
-  const [required, setRequired] = useState(page.required);
-  const [hidden, setHidden] = useState(page.hidden_by_default);
-  const dirty =
-    title.trim() !== page.title || required !== page.required || hidden !== page.hidden_by_default;
+function PageSettings({ page, onSave }: { page: PageInfo; onSave: Op }) {
   return (
-    <fieldset className="card stack">
-      <legend>Sayfa</legend>
-      <label>
-        Başlık
-        <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} />
-        Zorunlu (hafta tamamlanırken sayılır)
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-        Varsayılanda gizli (yalnız bir kural açarsa görünür, ör. ölçek sonucuna göre)
-      </label>
-      <div>
-        <button
-          type="button"
-          disabled={!dirty || !title.trim()}
-          onClick={() =>
-            void onSave(
-              () =>
+    <details className="advanced">
+      <summary>Gelişmiş</summary>
+      <div className="stack tight">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={page.required}
+            onChange={(e) =>
+              void onSave(() =>
+                supabase.from('pages').update({ required: e.target.checked }).eq('id', page.id),
+              )
+            }
+          />
+          Zorunlu (haftanın tamamlanmasında sayılır)
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={page.hidden_by_default}
+            onChange={(e) =>
+              void onSave(() =>
                 supabase
                   .from('pages')
-                  .update({ title: title.trim(), required, hidden_by_default: hidden })
+                  .update({ hidden_by_default: e.target.checked })
                   .eq('id', page.id),
-              'Sayfa kaydedildi',
-            )
-          }
-        >
-          Sayfayı kaydet
-        </button>
+              )
+            }
+          />
+          Varsayılanda gizli (yalnız bir kural açarsa görünür, ör. ölçek sonucuna göre)
+        </label>
       </div>
-    </fieldset>
+    </details>
   );
 }
+
+const TYPE_TITLE: Record<string, string> = {
+  text: 'Yazı',
+  image: 'Resim',
+  video: 'Video',
+  audio: 'Ses',
+  assessment: 'Ölçek',
+  exercise: 'Egzersiz formu',
+};
 
 function BlockEditor({
   block,
@@ -256,33 +401,65 @@ function BlockEditor({
   first,
   last,
   instruments,
+  baseUrl,
   op,
+  onSaved,
 }: {
   block: BlockRow;
   editable: boolean;
   first: boolean;
   last: boolean;
   instruments: InstrumentOption[];
-  op: (fn: () => PromiseLike<{ error: { message: string } | null }>, ok?: string) => Promise<void>;
+  baseUrl: string | null;
+  op: Op;
+  onSaved: () => Promise<void>;
 }) {
   const [props, setProps] = useState<Record<string, unknown>>(block.props);
-  useEffect(() => setProps(block.props), [block.props]);
-  const dirty = JSON.stringify(props) !== JSON.stringify(block.props);
+  const [state, setState] = useState<'saved' | 'dirty' | 'saving' | 'error'>('saved');
+  const saved = useRef(JSON.stringify(block.props));
+  useEffect(() => {
+    // Sunucudan yeni hali gelince (taşıma vb.) yerel düzenleme yoksa güncelle.
+    if (JSON.stringify(block.props) !== saved.current && state === 'saved') {
+      saved.current = JSON.stringify(block.props);
+      setProps(block.props);
+    }
+  }, [block.props, state]);
   const problem = useMemo(() => blockProblem(block.type, props), [block.type, props]);
-  const set = (k: string, v: unknown) => setProps((p) => ({ ...p, [k]: v }));
+  const set = (k: string, v: unknown) => {
+    setProps((p) => ({ ...p, [k]: v }));
+    setState('dirty');
+  };
+
+  // Kendiliğinden kaydet: yazmayı bıraktıktan 0,8 sn sonra.
+  useEffect(() => {
+    if (state !== 'dirty') return;
+    const t = setTimeout(async () => {
+      setState('saving');
+      const { error } = await supabase.from('blocks').update({ props }).eq('id', block.id);
+      if (error) return setState('error');
+      saved.current = JSON.stringify(props);
+      setState('saved');
+      await onSaved();
+    }, 800);
+    return () => clearTimeout(t);
+  }, [state, props, block.id, onSaved]);
+
   const style = (props.style ?? {}) as TextStyle;
   const setStyle = (k: keyof TextStyle, v: string) => set('style', { ...style, [k]: v });
-  const label = BLOCK_LABEL[block.type as BlockType] ?? block.type;
+  const overlay = (props.overlay ?? null) as { md: string; style?: TextStyle } | null;
 
   return (
-    <fieldset className="card stack">
+    <fieldset className="card stack block-card">
       <legend className="row">
-        {block.position}. {label}
+        <span className="block-kind">
+          {block.position} · {TYPE_TITLE[block.type] ?? BLOCK_LABEL[block.type as BlockType]}
+        </span>
         {editable && (
           <span className="row tools">
             <button
               type="button"
               className="link"
+              aria-label="Yukarı taşı"
               disabled={first}
               onClick={() =>
                 void op(() =>
@@ -295,6 +472,7 @@ function BlockEditor({
             <button
               type="button"
               className="link"
+              aria-label="Aşağı taşı"
               disabled={last}
               onClick={() =>
                 void op(() =>
@@ -314,61 +492,146 @@ function BlockEditor({
 
       {block.type === 'text' && (
         <>
-          <label>
-            Metin (boş satır yeni paragraf; **kalın** yazılabilir)
-            <textarea
-              rows={6}
-              value={String(props.md ?? '')}
+          <div className="row wrap tight">
+            <button
+              type="button"
+              className="chip"
               disabled={!editable}
-              maxLength={20000}
-              onChange={(e) => set('md', e.target.value)}
+              onClick={() => set('md', `${String(props.md ?? '')}**kalın yazı**`)}
+            >
+              <strong>K</strong> Kalın
+            </button>
+            {(['start', 'center', 'end'] as const).map((a) => (
+              <button
+                key={a}
+                type="button"
+                className={(style.align ?? 'start') === a ? 'chip on' : 'chip'}
+                aria-pressed={(style.align ?? 'start') === a}
+                disabled={!editable}
+                onClick={() => setStyle('align', a)}
+              >
+                {a === 'start' ? 'Sola' : a === 'center' ? 'Ortala' : 'Sağa'}
+              </button>
+            ))}
+            {(['s', 'm', 'l', 'xl'] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                className={(style.size ?? 'm') === z ? 'chip on' : 'chip'}
+                aria-pressed={(style.size ?? 'm') === z}
+                disabled={!editable}
+                onClick={() => setStyle('size', z)}
+              >
+                {{ s: 'Küçük', m: 'Normal', l: 'Büyük', xl: 'Başlık' }[z]}
+              </button>
+            ))}
+            <button
+              type="button"
+              className={style.font === 'serif' ? 'chip on' : 'chip'}
+              aria-pressed={style.font === 'serif'}
+              disabled={!editable}
+              onClick={() => setStyle('font', style.font === 'serif' ? 'body' : 'serif')}
+            >
+              Tırnaklı yazı
+            </button>
+          </div>
+          <textarea
+            rows={6}
+            aria-label="Yazı"
+            placeholder="Yazınızı buraya yazın. Boş satır yeni paragraf başlatır."
+            value={String(props.md ?? '')}
+            disabled={!editable}
+            maxLength={20000}
+            onChange={(e) => set('md', e.target.value)}
+          />
+        </>
+      )}
+
+      {block.type === 'image' && (
+        <div className="stack tight">
+          <ImageView props={props} baseUrl={baseUrl} />
+          <label>
+            Resmin kısa açıklaması (görme engelliler için sesli okunur)
+            <input
+              value={String(props.alt ?? '')}
+              maxLength={300}
+              disabled={!editable}
+              placeholder="ör. Deniz kenarında yürüyen bir kişi"
+              onChange={(e) => set('alt', e.target.value)}
             />
           </label>
-          <div className="row">
-            <label>
-              Hizalama
-              <select
-                value={style.align ?? 'start'}
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={!!overlay}
+              disabled={!editable}
+              onChange={(e) =>
+                set('overlay', e.target.checked ? { md: '', style: { align: 'start' } } : undefined)
+              }
+            />
+            Resmin üstüne yazı yaz
+          </label>
+          {overlay && (
+            <>
+              <input
+                value={overlay.md}
+                maxLength={2000}
                 disabled={!editable}
-                onChange={(e) => setStyle('align', e.target.value)}
-              >
-                <option value="start">Sola</option>
-                <option value="center">Ortaya</option>
-                <option value="end">Sağa</option>
-              </select>
-            </label>
-            <label>
-              Yazı tipi
-              <select
-                value={style.font ?? 'body'}
-                disabled={!editable}
-                onChange={(e) => setStyle('font', e.target.value)}
-              >
-                <option value="body">Gövde</option>
-                <option value="serif">Tırnaklı</option>
-                <option value="display">Başlık</option>
-              </select>
-            </label>
-            <label>
-              Boyut
-              <select
-                value={style.size ?? 'm'}
-                disabled={!editable}
-                onChange={(e) => setStyle('size', e.target.value)}
-              >
-                <option value="s">Küçük</option>
-                <option value="m">Normal</option>
-                <option value="l">Büyük</option>
-                <option value="xl">Çok büyük</option>
-              </select>
-            </label>
-          </div>
-        </>
+                placeholder="Resmin üstündeki yazı"
+                aria-label="Resmin üstündeki yazı"
+                onChange={(e) => set('overlay', { ...overlay, md: e.target.value })}
+              />
+              <label>
+                Resmi koyulaştır (yazı daha kolay okunsun): %{100 - Number(props.opacity ?? 100)}
+                <input
+                  type="range"
+                  min={0}
+                  max={70}
+                  step={5}
+                  disabled={!editable}
+                  value={100 - Number(props.opacity ?? 100)}
+                  onChange={(e) => set('opacity', 100 - Number(e.target.value))}
+                />
+              </label>
+            </>
+          )}
+        </div>
+      )}
+
+      {block.type === 'video' && (
+        <div className="stack tight">
+          <VideoView props={props} baseUrl={baseUrl} />
+          {!!props.embedUrl && <small className="muted">Bağlantı: {String(props.embedUrl)}</small>}
+          <label>
+            Kısa açıklama (isteğe bağlı; görme/işitme engelliler için)
+            <input
+              value={String(props.alt ?? '')}
+              maxLength={300}
+              disabled={!editable}
+              onChange={(e) => set('alt', e.target.value || undefined)}
+            />
+          </label>
+        </div>
+      )}
+
+      {block.type === 'audio' && (
+        <div className="stack tight">
+          <AudioView props={props} baseUrl={baseUrl} />
+          <label>
+            Başlık (danışan oynatıcının üstünde görür)
+            <input
+              value={String(props.title ?? '')}
+              maxLength={200}
+              disabled={!editable}
+              onChange={(e) => set('title', e.target.value)}
+            />
+          </label>
+        </div>
       )}
 
       {block.type === 'assessment' && (
         <label>
-          Ölçek (yayındaki sürüm; program yayınlandıktan sonra ölçek değişse de bu sayfa aynı kalır)
+          Hangi ölçek? (program yayınlandıktan sonra ölçek değişse de bu ekran aynı kalır)
           <select
             value={String(props.instrumentVersionId ?? '')}
             disabled={!editable}
@@ -389,7 +652,7 @@ function BlockEditor({
       {block.type === 'exercise' && (
         <>
           <label>
-            Egzersiz / ödev formu (yayındaki sürüm; alanlar ve hatırlatma formun kendisinde)
+            Hangi egzersiz formu? (alanlar ve hatırlatma formun kendisinde)
             <select
               value={String(props.instrumentVersionId ?? '')}
               disabled={!editable}
@@ -406,7 +669,7 @@ function BlockEditor({
             </select>
           </label>
           <label>
-            Sayfadaki kısa giriş (isteğe bağlı)
+            Formun üstündeki kısa giriş (isteğe bağlı)
             <textarea
               rows={3}
               value={String(props.prompt ?? '')}
@@ -418,29 +681,72 @@ function BlockEditor({
         </>
       )}
 
-      {MEDIA_TYPES.includes(block.type as BlockType) && (
-        <p className="muted">Bu blok türünün düzenleyicisi medya depolaması bağlanınca gelecek.</p>
-      )}
-
       {editable && (
-        <div className="row">
-          <button
-            type="button"
-            disabled={!dirty}
-            onClick={() =>
-              void op(
-                () => supabase.from('blocks').update({ props }).eq('id', block.id),
-                'Blok kaydedildi',
-              )
-            }
-          >
-            Bloğu kaydet
-          </button>
-          {dirty && <span className="muted">Kaydedilmemiş değişiklik var</span>}
-          {problem && <span className="error">{problem}</span>}
-        </div>
+        <small className={state === 'error' || problem ? 'error' : 'muted'}>
+          {state === 'error'
+            ? 'Kaydedilemedi; bağlantınızı kontrol edin.'
+            : problem
+              ? `Eksik: ${problem}`
+              : state === 'saved'
+                ? 'Kaydedildi'
+                : 'Kaydediliyor…'}
+        </small>
       )}
     </fieldset>
+  );
+}
+
+function ImageView({ props, baseUrl }: { props: Record<string, unknown>; baseUrl: string | null }) {
+  const src = mediaUrl(baseUrl, props.assetKey as string | undefined);
+  const overlay = props.overlay as { md: string; style?: TextStyle } | undefined;
+  const dim = (100 - Number(props.opacity ?? 100)) / 100;
+  return (
+    <div className="img-wrap">
+      {src ? (
+        <img src={src} alt={String(props.alt ?? '')} />
+      ) : (
+        <div className="img-missing">Resim</div>
+      )}
+      {overlay?.md && (
+        <>
+          <div className="img-dim" style={{ opacity: dim }} />
+          <p className="img-text" style={{ textAlign: ALIGN[overlay.style?.align ?? 'start'] }}>
+            {overlay.md}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function VideoView({ props, baseUrl }: { props: Record<string, unknown>; baseUrl: string | null }) {
+  const embed = typeof props.embedUrl === 'string' ? embedSrc(props.embedUrl) : null;
+  if (embed)
+    return (
+      <iframe
+        className="embed"
+        src={embed}
+        title={String(props.alt ?? 'Video')}
+        allow="encrypted-media; picture-in-picture"
+        allowFullScreen
+      />
+    );
+  const src = mediaUrl(baseUrl, props.assetKey as string | undefined);
+  return src ? (
+    // biome-ignore lint/a11y/useMediaCaption: altyazı dosyası desteği sonraki adımda
+    <video className="embed" src={src} controls preload="metadata" />
+  ) : (
+    <div className="img-missing">Video</div>
+  );
+}
+
+function AudioView({ props, baseUrl }: { props: Record<string, unknown>; baseUrl: string | null }) {
+  const src = mediaUrl(baseUrl, props.assetKey as string | undefined);
+  return src ? (
+    // biome-ignore lint/a11y/useMediaCaption: ses dosyası; metin karşılığı ekranda yazıyla verilebilir
+    <audio src={src} controls preload="metadata" className="audio" />
+  ) : (
+    <div className="img-missing">Ses</div>
   );
 }
 
@@ -478,13 +784,15 @@ function Preview({
   blocks,
   title,
   instruments,
+  baseUrl,
 }: {
   blocks: BlockRow[];
   title: string;
   instruments: InstrumentOption[];
+  baseUrl: string | null;
 }) {
   return (
-    <figure className="phone preview" aria-label="Danışan uygulaması önizlemesi">
+    <figure className="phone preview" aria-label="Danışanın telefonunda">
       <div className="phone-top">
         <strong>{title}</strong>
       </div>
@@ -499,7 +807,7 @@ function Preview({
                   textAlign: ALIGN[s.align ?? 'start'],
                   fontFamily: FONT[s.font ?? 'body'],
                   fontSize: SIZE[s.size ?? 'm'],
-                  fontWeight: s.font === 'display' ? 700 : undefined,
+                  fontWeight: s.size === 'xl' || s.font === 'display' ? 700 : undefined,
                 }}
               >
                 {String(b.props.md ?? '')
@@ -514,6 +822,15 @@ function Preview({
               </div>
             );
           }
+          if (b.type === 'image') return <ImageView key={b.id} props={b.props} baseUrl={baseUrl} />;
+          if (b.type === 'video') return <VideoView key={b.id} props={b.props} baseUrl={baseUrl} />;
+          if (b.type === 'audio')
+            return (
+              <div key={b.id} className="phone-card">
+                {!!b.props.title && <strong>{String(b.props.title)}</strong>}
+                <AudioView props={b.props} baseUrl={baseUrl} />
+              </div>
+            );
           if (b.type === 'assessment') {
             const o = instruments.find((x) => x.versionId === b.props.instrumentVersionId);
             return (
@@ -534,13 +851,10 @@ function Preview({
               </div>
             );
           }
-          return (
-            <div key={b.id} className="phone-card muted">
-              {BLOCK_LABEL[b.type as BlockType] ?? b.type}
-            </div>
-          );
+          return null;
         })}
-        {blocks.length === 0 && <p className="muted">Boş sayfa</p>}
+        {blocks.length > 0 && <span className="phone-pill wide">Tamamladım</span>}
+        {blocks.length === 0 && <p className="muted">Boş ekran</p>}
       </div>
       <figcaption>Önizleme (kaydedilmiş hali)</figcaption>
     </figure>

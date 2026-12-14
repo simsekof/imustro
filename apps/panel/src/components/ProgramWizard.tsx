@@ -1,0 +1,245 @@
+import { slugCode } from '@imustro/shared';
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { DEFAULT_DAY_OFFSETS, dayLabel, splitWeeks } from '../lib/programView';
+import { supabase } from '../lib/supabase';
+
+const WEEK_CHOICES = [4, 6, 8, 12];
+const DAY_CHOICES = [0, 1, 2, 3, 4, 5, 6];
+
+/** Programı oluşturur (kod çakışırsa sonuna sayı ekler) ve ilk taslak sürümü açar. */
+export async function createProgram(
+  workspaceId: string,
+  name: string,
+  kind: 'course' | 'exercise',
+  description = '',
+): Promise<{ programId: string; versionId: string }> {
+  let code = slugCode(name);
+  for (let k = 2; k < 20; k++) {
+    const { data, error } = await supabase
+      .from('programs')
+      .insert({ workspace_id: workspaceId, code, name, description, kind })
+      .select('id')
+      .single();
+    if (data) {
+      const { data: v, error: e2 } = await supabase.rpc('new_program_draft', {
+        p_program_id: data.id,
+      });
+      if (e2) throw new Error(e2.message);
+      return { programId: data.id, versionId: v as string };
+    }
+    if (error?.code !== '23505') throw new Error(error?.message ?? 'Oluşturulamadı');
+    code = `${slugCode(name).slice(0, 58)}_${k}`;
+  }
+  throw new Error('Oluşturulamadı');
+}
+
+/**
+ * Yeni haftalık program: üç kısa soru (ad, kaç hafta, günlere bölünsün mü),
+ * sonra bölüm/hafta/gün iskeleti tek seferde kurulur. Her şey sonradan değişir.
+ */
+export function ProgramWizard({
+  workspaceId,
+  onCancel,
+}: {
+  workspaceId: string;
+  onCancel: () => void;
+}) {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [weeks, setWeeks] = useState(12);
+  const [custom, setCustom] = useState(false);
+  const [parts, setParts] = useState(2);
+  const [partNames, setPartNames] = useState(['Başlangıç', 'İleri düzey', 'Bölüm 3', 'Bölüm 4']);
+  const [byDay, setByDay] = useState(true);
+  const [days, setDays] = useState<number[]>([...DEFAULT_DAY_OFFSETS]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const split = splitWeeks(weeks, parts);
+  const toggleDay = (d: number) =>
+    setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort((a, b) => a - b)));
+
+  async function create() {
+    const n = name.trim();
+    if (!n) return setError('Programa bir ad verin.');
+    if (byDay && days.length === 0)
+      return setError('En az bir gün seçin ya da "Hayır, tek liste" deyin.');
+    setBusy(true);
+    setError(null);
+    try {
+      const { programId, versionId } = await createProgram(workspaceId, n, 'course');
+      const { error: e } = await supabase.rpc('build_program_skeleton', {
+        p_version_id: versionId,
+        p_modules: split.map((w, i) => ({ title: parts > 1 ? partNames[i] : 'Program', weeks: w })),
+        p_day_offsets: byDay ? days : [],
+      });
+      if (e) throw new Error(e.message);
+      navigate(`/kutuphane/${programId}`);
+    } catch (e) {
+      setBusy(false);
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="card stack wizard">
+      <div className="stack tight">
+        <small className="muted strong">YENİ HAFTALIK PROGRAM · 3 KISA SORU</small>
+        <h2>Programınızın iskeletini birlikte kuralım</h2>
+        <p className="muted">
+          Sonra her şeyi değiştirebilirsiniz. Boş haftalar oluşturulur, içini siz doldurursunuz.
+        </p>
+      </div>
+
+      <label className="stack tight">
+        <strong>1. Programın adı</strong>
+        <input
+          value={name}
+          maxLength={200}
+          placeholder="ör. Kaygıyla baş etme"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+
+      <fieldset className="plain stack tight">
+        <legend>
+          <strong>2. Kaç hafta sürecek?</strong>
+        </legend>
+        <div className="row wrap">
+          {WEEK_CHOICES.map((w) => (
+            <button
+              key={w}
+              type="button"
+              className={!custom && weeks === w ? 'choice-big on' : 'choice-big'}
+              aria-pressed={!custom && weeks === w}
+              onClick={() => {
+                setCustom(false);
+                setWeeks(w);
+              }}
+            >
+              {w}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={custom ? 'choice-big on' : 'choice-big'}
+            aria-pressed={custom}
+            onClick={() => setCustom(true)}
+          >
+            Başka
+          </button>
+          {custom && (
+            <label className="row tight">
+              <input
+                type="number"
+                min={1}
+                max={52}
+                value={weeks}
+                className="num"
+                onChange={(e) => setWeeks(Math.max(1, Math.min(52, Number(e.target.value) || 1)))}
+              />
+              hafta
+            </label>
+          )}
+        </div>
+        <div className="row wrap tight">
+          <span className="muted">Bölümlere ayır:</span>
+          {[1, 2, 3, 4].map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={parts === p ? 'chip on' : 'chip'}
+              aria-pressed={parts === p}
+              disabled={p > weeks}
+              onClick={() => setParts(p)}
+            >
+              {p === 1 ? 'Ayırma' : `${p} bölüm`}
+            </button>
+          ))}
+        </div>
+        {parts > 1 && (
+          <div className="row wrap tight">
+            {split.map((w, i) => (
+              <label key={partNames[i]} className="row tight part-name">
+                <input
+                  value={partNames[i]}
+                  maxLength={80}
+                  aria-label={`${i + 1}. bölümün adı`}
+                  onChange={(e) =>
+                    setPartNames((x) => x.map((v, j) => (j === i ? e.target.value : v)))
+                  }
+                />
+                <small className="muted">{w} hafta</small>
+              </label>
+            ))}
+          </div>
+        )}
+        <small className="muted">
+          Bölüm, birkaç haftayı toplayan bir başlıktır; danışan için yalnız bir ara başlık olarak
+          görünür.
+        </small>
+      </fieldset>
+
+      <fieldset className="plain stack tight">
+        <legend>
+          <strong>3. Haftalar günlere ayrılsın mı?</strong>
+        </legend>
+        <div className="two-col">
+          <button
+            type="button"
+            className={byDay ? 'choice-card on' : 'choice-card'}
+            aria-pressed={byDay}
+            onClick={() => setByDay(true)}
+          >
+            <strong>Evet, günlere göre</strong>
+            <small>İçerik seans gününden itibaren gün gün açılır.</small>
+          </button>
+          <button
+            type="button"
+            className={!byDay ? 'choice-card on' : 'choice-card'}
+            aria-pressed={!byDay}
+            onClick={() => setByDay(false)}
+          >
+            <strong>Hayır, tek liste</strong>
+            <small>Haftanın tüm ekranları seanstan sonra birlikte açılır.</small>
+          </button>
+        </div>
+        {byDay && (
+          <div className="row wrap tight">
+            <span className="muted">Hangi günler:</span>
+            {DAY_CHOICES.map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={days.includes(d) ? 'chip on' : 'chip'}
+                aria-pressed={days.includes(d)}
+                onClick={() => toggleDay(d)}
+              >
+                {dayLabel({ offset_days: d, position: 0, title: '' })}
+              </button>
+            ))}
+          </div>
+        )}
+      </fieldset>
+
+      <p className="note">
+        Oluşturulacak:{' '}
+        <strong>
+          {parts > 1 ? `${parts} bölüm · ` : ''}
+          {weeks} hafta
+          {byDay ? ` · her haftada ${days.length} gün` : ' · günlere bölünmeden'}
+        </strong>
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="row end">
+        <button type="button" className="secondary" onClick={onCancel}>
+          Vazgeç
+        </button>
+        <button type="button" disabled={busy} onClick={() => void create()}>
+          {busy ? 'Kuruluyor…' : 'İskeleti oluştur →'}
+        </button>
+      </div>
+    </div>
+  );
+}

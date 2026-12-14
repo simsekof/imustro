@@ -3,6 +3,8 @@ name: Sunucu fonksiyonlarını yayınla
 # Gerekli gizli ayarlar (Settings → Secrets and variables → Actions):
 #   SUPABASE_ACCESS_TOKEN  Supabase hesabı → Access Tokens
 #   ANTHROPIC_API_KEY      Claude Console → API Keys (Word içe aktarma için)
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL
+#                          Cloudflare R2 (medya yükleme; yoksa medya kapalı kalır)
 # Anthropic anahtarı GitHub'dan doğrudan Supabase sırlarına aktarılır; kodda ve
 # günlüklerde görünmez.
 on:
@@ -40,3 +42,19 @@ jobs:
       # denetimi yeni imzalama anahtarlarıyla uyumsuz olabildiği için kapalı.
       - name: instrument-import fonksiyonunu yayınla
         run: supabase functions deploy instrument-import --remote="$PROJECT_REF" --no-verify-jwt --yes
+      - name: R2 ayarlarını Supabase sırlarına yaz (varsa)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ] || [ -z "$R2_PUBLIC_URL" ]; then
+            echo "::notice::R2 gizli ayarları eksik; medya yükleme kapalı kalır"; exit 0
+          fi
+          supabase secrets set --remote="$PROJECT_REF" --yes \
+            R2_ACCOUNT_ID="$R2_ACCOUNT_ID" R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" \
+            R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" R2_BUCKET="$R2_BUCKET" R2_PUBLIC_URL="$R2_PUBLIC_URL"
+      - name: media fonksiyonunu yayınla
+        run: supabase functions deploy media --remote="$PROJECT_REF" --no-verify-jwt --yes
