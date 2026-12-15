@@ -88,11 +88,118 @@ export function TeamPage() {
         girer. Kodun hangi rolü vereceğini siz seçersiniz.
       </p>
       {error && <p className="error">{error}</p>}
+      {current?.kind === 'platform' && <OrgInvites />}
       {wsId && <InviteForm workspaceId={wsId} onCreated={load} />}
       <InviteList invites={invites} onChanged={load} />
       <MemberList title={`Ekip (${staff.length})`} people={staff} onChanged={load} />
       <MemberList title={`Danışanlar (${clients.length})`} people={clients} onChanged={load} />
     </section>
+  );
+}
+
+const joinLink = (code: string) => `${window.location.origin}/katil?kod=${code}`;
+
+interface OrgInvite {
+  id: string;
+  code: string;
+  kind: 'clinic' | 'solo';
+  name: string;
+  expires_at: string;
+  used_at: string | null;
+}
+
+/** Platform: yeni kurum (çok uzmanlı) ya da bağımsız uzman davet eder. Kod tek kullanımlık. */
+function OrgInvites() {
+  const days = useSetting('team.invite_valid_days', { workspaceId: null });
+  const [rows, setRows] = useState<OrgInvite[]>([]);
+  const [kind, setKind] = useState<OrgInvite['kind']>('clinic');
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data, error: e } = await supabase
+      .from('org_invites')
+      .select('id, code, kind, name, expires_at, used_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+    setError(e?.message ?? null);
+    setRows((data ?? []) as OrgInvite[]);
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function create() {
+    const d = Number(days ?? 14);
+    const { error: e } = await supabase.from('org_invites').insert({
+      kind,
+      name: name.trim(),
+      expires_at: new Date(Date.now() + d * 86_400_000).toISOString(),
+    });
+    setError(e?.message ?? null);
+    setName('');
+    void load();
+  }
+
+  return (
+    <fieldset className="card stack">
+      <legend>Kurum ya da bağımsız uzman davet et</legend>
+      <p className="muted">
+        Kurum davetinde kişi kurumu açar ve yöneticisi olur; kendi uzmanlarını sonra kendisi davet
+        eder. Kod tek kullanımlıktır.
+      </p>
+      <div className="row">
+        <label>
+          Tür
+          <select value={kind} onChange={(e) => setKind(e.target.value as OrgInvite['kind'])}>
+            <option value="clinic">Kurum / klinik</option>
+            <option value="solo">Bağımsız uzman</option>
+          </select>
+        </label>
+        <label>
+          Önerilen ad (isteğe bağlı)
+          <input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <button type="button" onClick={() => void create()}>
+          Kod oluştur
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {rows.length > 0 && (
+        <table className="table">
+          <tbody>
+            {rows.map((r) => {
+              const usable = !r.used_at && new Date(r.expires_at) > new Date();
+              return (
+                <tr key={r.id} className={usable ? '' : 'muted'}>
+                  <td>
+                    <code>{r.code}</code>
+                  </td>
+                  <td>{r.kind === 'clinic' ? 'Kurum' : 'Bağımsız uzman'}</td>
+                  <td>{r.name}</td>
+                  <td>
+                    {r.used_at
+                      ? `Kullanıldı ${fmtDate(r.used_at)}`
+                      : `Son gün ${fmtDate(r.expires_at)}`}
+                  </td>
+                  <td>
+                    {usable && (
+                      <button
+                        type="button"
+                        className="link"
+                        onClick={() => void navigator.clipboard?.writeText(joinLink(r.code))}
+                      >
+                        Bağlantıyı kopyala
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </fieldset>
   );
 }
 
@@ -229,9 +336,9 @@ function InviteList({ invites, onChanged }: { invites: Invite[]; onChanged: () =
                       <button
                         type="button"
                         className="link"
-                        onClick={() => void navigator.clipboard?.writeText(i.code)}
+                        onClick={() => void navigator.clipboard?.writeText(joinLink(i.code))}
                       >
-                        Kopyala
+                        Bağlantıyı kopyala
                       </button>
                       <ConfirmButton label="İptal et" onConfirm={() => revoke(i.id)} />
                     </>

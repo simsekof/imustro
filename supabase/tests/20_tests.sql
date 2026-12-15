@@ -611,4 +611,26 @@ select t.as_user(:OB);
 select t.throws($$select public.set_version_settings('00000000-0000-4000-b000-000000c0c0a6', '{"mode":"session"}')$$, 'başka klinik ayarı değiştiremez');
 rollback;
 
+-- Kurum / tek uzman daveti
+begin; select t.as_user(:P);
+insert into public.org_invites (code, kind, name, expires_at) values
+  ('KURUMA2345', 'clinic', 'Yeni Klinik', now() + interval '7 days'),
+  ('SOLOAB2345', 'solo', '', now() + interval '7 days'),
+  ('ESKIOR2345', 'clinic', '', now() - interval '1 day');
+select t.as_user(:C4);
+select t.ok((select count(*) from public.org_invites) = 0, 'kurum davetlerini yalnız platform görür');
+select t.ok(public.check_invite('kuruma2345') ->> 'type' = 'org', 'kod türü okunur');
+select t.ok(public.check_invite('ESKIOR2345') is null, 'süresi dolmuş kurum kodu geçersiz');
+select t.ok(public.check_invite('DAVETA2345') ->> 'type' = 'member', 'ekip daveti de okunur');
+select t.throws($$select public.redeem_org_invite('SOLOAB2345', 'solo-deneme', 'Solo')$$, 'tek uzman önce profil doldurur');
+select public.redeem_org_invite('KURUMA2345', 'yeni-klinik', 'Yeni Klinik') as kw \gset
+select t.ok(exists (select 1 from public.workspace_members where workspace_id = :'kw' and user_id = :C4 and role = 'owner'), 'kurum davetini kullanan sahip olur');
+select t.throws($$select public.redeem_org_invite('KURUMA2345', 'yeni-klinik-2', 'X')$$, 'kurum kodu tek kullanımlık');
+insert into public.experts (user_id, title_code) values (:C4, 'clinical_psychologist');
+select public.redeem_org_invite('SOLOAB2345', 'solo-deneme', 'Solo') as sw \gset
+select t.ok((select count(*) from public.workspace_members where workspace_id = :'sw' and user_id = :C4) = 2, 'tek uzman sahip ve uzman olur');
+select t.as_anon();
+select t.ok(public.check_invite('SOLOAB2345') is null, 'kullanılmış kod geçersiz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { Layout } from './components/Layout';
 import { isConfigured } from './lib/supabase';
@@ -12,9 +12,11 @@ import { ExerciseFormEditorPage } from './pages/ExerciseFormEditorPage';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
 import { InstrumentsPage } from './pages/InstrumentsPage';
+import { JoinPage } from './pages/JoinPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
 import { PageEditorPage } from './pages/PageEditorPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
@@ -28,11 +30,15 @@ const PAGES: Record<string, ReactNode> = {
   '/olcekler': <InstrumentsPage />,
   '/danisanlar': <ClientsPage />,
   '/kutuphane': <LibraryPage />,
+  '/profil': <ProfilePage />,
 };
 
 function Gate() {
   const { loading, session, roles } = useAuth();
+  const { pathname } = useLocation();
   if (loading) return <main className="center muted">Yükleniyor…</main>;
+  // Davet bağlantısı herkese açık: kayıt, giriş ve katılım burada.
+  if (pathname === '/katil' || (session && roles.length === 0)) return <JoinPage />;
   if (!session) return <LoginPage />;
   if (!roles.some((r) => PANEL_ROLES.includes(r))) {
     return (

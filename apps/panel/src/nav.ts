@@ -19,6 +19,7 @@ export const NAV: readonly NavItem[] = [
   { path: '/marka', label: 'Marka', roles: ['owner', 'admin'] },
   { path: '/projeler', label: 'Projeler', roles: ['owner', 'admin'], comingIn: 'Aşama 7' },
   { path: '/ayarlar', label: 'Ayarlar', roles: ['owner', 'admin'] },
+  { path: '/profil', label: 'Profilim', roles: STAFF_ROLES },
 ];
 
 export const navFor = (roles: readonly Role[]): NavItem[] =>
