@@ -82,4 +82,31 @@ describe('sessiz saatler', () => {
     expect(quietShift('20:00', q)).toBe('20:00');
     expect(quietShift('07:00')).toBe('07:00');
   });
+  it('seanstan sonra: açılıştan N gün sonra bir kez, o tarihten beri kayıt varsa düşer', () => {
+    const anchor = new Date(2026, 11, 14, 9);
+    const r = { mode: 'after_session' as const, time: '18:00', afterDays: 2 };
+    const plan = planReminders([{ assignmentId: 'a', reminder: r, lastEntry: null, anchor }], {
+      now,
+      days: 5,
+      maxPerDay: 1,
+    });
+    expect(plan.map((p) => p.day)).toEqual(['2026-12-16']);
+    const done = planReminders(
+      [{ assignmentId: 'a', reminder: r, lastEntry: new Date(2026, 11, 15).toISOString(), anchor }],
+      { now, days: 5, maxPerDay: 1 },
+    );
+    expect(done).toHaveLength(0);
+  });
+  it('tek seferlik bildirim aynı gün birleşir ve sessiz saatten kaçar', () => {
+    const plan = planReminders([], {
+      now,
+      days: 3,
+      maxPerDay: 1,
+      quiet: { start: '22:00', end: '08:00' },
+      extra: [{ at: new Date(2026, 11, 15, 23, 0), body: 'Yeni hafta açıldı.' }],
+    });
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.at.getHours()).toBe(21);
+    expect(plan[0]?.body).toBe('Yeni hafta açıldı.');
+  });
 });

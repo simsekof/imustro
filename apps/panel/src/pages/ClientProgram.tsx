@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
+import { useSetting } from '../lib/useSetting';
 
 interface Enrollment {
   id: string;
@@ -9,6 +10,7 @@ interface Enrollment {
   repeats_used: number;
   program_version: {
     unlock: { mode: 'session' | 'calendar'; everyDays?: number };
+    reminders: { expertAlertDay?: number };
     program: { name: string } | null;
   } | null;
 }
@@ -39,12 +41,14 @@ export function ClientProgram({
   const [week, setWeek] = useState<OpenWeek | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [lastEntry, setLastEntry] = useState<string | null>(null);
+  const alertDaySetting = useSetting('reminders.expert_alert_day', { workspaceId });
 
   const load = useCallback(async () => {
     const { data } = await supabase
       .from('enrollments')
       .select(
-        'id, status, repeats_used, program_version:program_versions(unlock, program:programs(name))',
+        'id, status, repeats_used, program_version:program_versions(unlock, reminders, program:programs(name))',
       )
       .eq('workspace_id', workspaceId)
       .eq('client_id', clientId)
@@ -56,7 +60,7 @@ export function ClientProgram({
     setE(en);
     if (!en) return;
     if (en.status === 'active') await supabase.rpc('sync_weeks', { p_enrollment_id: en.id });
-    const [w, ev] = await Promise.all([
+    const [w, ev, log] = await Promise.all([
       supabase
         .from('enrollment_weeks')
         .select(
@@ -74,7 +78,9 @@ export function ClientProgram({
         .in('type', ['page.completed', 'page.shown', 'expert.alert'])
         .order('at', { ascending: false })
         .limit(500),
+      supabase.rpc('response_log', { p_workspace_id: workspaceId, p_client_id: clientId }),
     ]);
+    setLastEntry(((log.data ?? []) as { submitted_at: string }[])[0]?.submitted_at ?? null);
     setWeek(w.data as unknown as OpenWeek | null);
     setEvents((ev.data ?? []) as Event[]);
   }, [workspaceId, clientId]);
@@ -102,6 +108,18 @@ export function ClientProgram({
             (e.program_version?.unlock.everyDays ?? 7) * 86_400_000,
         )
       : null;
+
+  // Seansa bağlı haftada, açılıştan N gün sonra hâlâ kayıt yoksa uzmana uyarı (tembel hesap, sunucu işi yok).
+  const alertDay = e.program_version?.reminders?.expertAlertDay ?? alertDaySetting ?? 4;
+  const daysOpen = week?.opened_at
+    ? Math.floor((Date.now() - new Date(week.opened_at).getTime()) / 86_400_000)
+    : 0;
+  const idle =
+    !calendar &&
+    !!week?.opened_at &&
+    daysOpen >= alertDay &&
+    (!lastEntry || lastEntry < week.opened_at) &&
+    done.size === 0;
 
   async function advance(repeat: boolean) {
     const { error: err } = await supabase.rpc('advance_week', {
@@ -151,6 +169,17 @@ export function ClientProgram({
             </div>
           )}
         </>
+      )}
+      {idle && (
+        <div className="stack">
+          <p className="error">
+            Danışan {daysOpen} gündür bu haftanın ekranlarına ya da egzersizlerine dokunmadı.
+          </p>
+          <p className="muted">
+            Önerilen mesaj: "Merhaba, bu haftanın egzersizlerine başlamakta zorlanıyorsan birlikte
+            bakabiliriz. Kısa bir adımla başlamak bile yeterli."
+          </p>
+        </div>
       )}
       {alerts.length > 0 && (
         <div className="stack">

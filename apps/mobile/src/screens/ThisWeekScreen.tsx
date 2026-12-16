@@ -1,11 +1,18 @@
-import { resolveSetting, type SettingRecord } from '@imustro/shared';
+import {
+  type Reminder,
+  resolveSetting,
+  type SettingKey,
+  type SettingRecord,
+  type SettingValue,
+  typeDefaultReminder,
+} from '@imustro/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type AssignmentRow, relativeDay, type Task, toTasks } from '../lib/forms';
 import { syncReminders } from '../lib/notifications';
-import { planReminders } from '../lib/reminderPlan';
+import { daysLater, type OneOff, type PlanInput, planReminders } from '../lib/reminderPlan';
 import { supabase } from '../lib/supabase';
 import { buildWeekItems, KIND_LABEL, type PageRow, type WeekItem } from '../lib/week';
 import { useTheme } from '../theme';
@@ -20,6 +27,12 @@ interface WeekState {
   /** Bu hafta denemesinde tamamlanan ekranlar. */
   done: Set<string>;
   past: { id: string; seq: number; title: string }[];
+  openedAt: Date | null;
+  unlock: { mode: 'session' | 'calendar'; everyDays?: number };
+  /** Programa özel hatırlatma ayarları (program_versions.reminders). */
+  progReminders: { newWeek?: boolean; inactivityDays?: number; time?: string };
+  /** Bu haftadaki egzersiz kartları (programa özel hatırlatmalarıyla). */
+  practices: { versionId: string; reminder: Reminder | null }[];
   /** Danışanın kliniği: uygulama içi markalama (tek uygulama, klinik adı ve rengi). */
   brand: { name: string; color: string } | null;
 }
@@ -38,7 +51,7 @@ async function loadWeek(weekId?: string): Promise<WeekState | null> {
   let q = supabase
     .from('enrollment_weeks')
     .select(
-      'id, enrollment_id, seq, state, opened_at, enrollment:enrollments(workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
+      'id, enrollment_id, seq, state, opened_at, enrollment:enrollments(program_version:program_versions(unlock, reminders), workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
     );
   q = weekId
     ? q.eq('id', weekId)
@@ -66,9 +79,19 @@ async function loadWeek(weekId?: string): Promise<WeekState | null> {
         .filter((r) => r.type === type && (!ewOnly || r.payload.ewId === data.id))
         .map((r) => String(r.payload.pageId)),
     );
-  const b = (
-    data.enrollment as unknown as { workspace: { workspace_branding: Brand | null } | null } | null
-  )?.workspace?.workspace_branding;
+  const en = data.enrollment as unknown as {
+    workspace: { workspace_branding: Brand | null } | null;
+    program_version: { unlock: WeekState['unlock']; reminders: WeekState['progReminders'] } | null;
+  } | null;
+  const b = en?.workspace?.workspace_branding;
+  const practices = new Map<string, Reminder | null>();
+  for (const p of week.pages)
+    for (const bl of p.blocks)
+      if (bl.type === 'practice' && typeof bl.props.programVersionId === 'string')
+        practices.set(
+          bl.props.programVersionId,
+          (bl.props.reminder as Reminder | undefined) ?? null,
+        );
   const open = data.state === 'open';
   return {
     id: data.id as string,
@@ -86,6 +109,10 @@ async function loadWeek(weekId?: string): Promise<WeekState | null> {
       .filter((w) => w.id !== data.id)
       .map((w) => ({ id: w.id, seq: w.seq, title: w.week?.title ?? '' })),
     brand: b ? { name: b.display_name, color: b.primary_color } : null,
+    openedAt: data.opened_at ? new Date(data.opened_at as string) : null,
+    unlock: en?.program_version?.unlock ?? { mode: 'session' },
+    progReminders: en?.program_version?.reminders ?? {},
+    practices: [...practices].map(([versionId, reminder]) => ({ versionId, reminder })),
   };
 }
 
@@ -115,18 +142,14 @@ async function loadTasks(): Promise<{
   return { tasks: toTasks(rows), last, workspaceId: rows[0]?.workspace_id ?? null };
 }
 
-/** Bildirim sınırları (yönetici ayarı; genel > klinik): günlük üst sınır ve sessiz saatler. */
-async function notifyLimits(
-  workspaceId: string | null,
-): Promise<{ maxPerDay: number; quiet: { start: string; end: string } }> {
+type Get = <K extends SettingKey>(k: K) => SettingValue<K>;
+
+/** Hatırlatma ve bildirim ayarları (yönetici; genel > klinik) tek sorguda. */
+async function loadSettings(workspaceId: string | null): Promise<Get> {
   const { data } = await supabase
     .from('settings')
     .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
-    .in('key', [
-      'notifications.max_per_day',
-      'notifications.quiet_start',
-      'notifications.quiet_end',
-    ]);
+    .or('key.like.reminders.%,key.like.notifications.%');
   const records: SettingRecord[] = (
     (data ?? []) as {
       key: string;
@@ -147,29 +170,61 @@ async function notifyLimits(
     validTo: r.valid_to,
   }));
   const ctx = { at: new Date(), workspaceId, expertId: null };
-  return {
-    maxPerDay: resolveSetting('notifications.max_per_day', records, ctx).value,
-    quiet: {
-      start: resolveSetting('notifications.quiet_start', records, ctx).value,
-      end: resolveSetting('notifications.quiet_end', records, ctx).value,
-    },
-  };
+  return (k) => resolveSetting(k, records, ctx).value;
 }
 
-/** Telefondaki yerel hatırlatmaları güncel atamalara göre yeniden kurar. */
-async function refreshReminders(t: Awaited<ReturnType<typeof loadTasks>>) {
-  const inputs = t.tasks
-    .filter((k) => k.purpose === 'exercise')
-    .map((k) => ({
-      assignmentId: k.assignmentId,
-      reminder: k.reminder,
-      lastEntry: t.last[k.assignmentId] ?? null,
-    }));
-  const limits = inputs.some((i) => i.reminder && i.reminder.mode !== 'none')
-    ? await notifyLimits(t.workspaceId)
-    : { maxPerDay: 0, quiet: undefined };
+/**
+ * Telefondaki yerel hatırlatmaları kurar (sunucu maliyeti yok):
+ * formlar/ölçekler/egzersizler (programa özel > kendi ayarı > tür varsayılanı),
+ * takvimle açılan yeni hafta, uzun süre girilmezse nazik hatırlatma ve
+ * seanstan N gün sonra egzersiz yapılmadıysa hatırlatma.
+ */
+async function refreshReminders(t: Awaited<ReturnType<typeof loadTasks>>, w: WeekState | null) {
+  const get = await loadSettings(t.workspaceId);
+  const now = new Date();
+  const anchor = w?.open ? w.openedAt : null;
+  const inputs: PlanInput[] = t.tasks.map((k) => ({
+    assignmentId: k.assignmentId,
+    reminder:
+      k.reminder ?? typeDefaultReminder(k.purpose === 'exercise' ? 'form' : 'assessment', get),
+    lastEntry: t.last[k.assignmentId] ?? null,
+    anchor,
+  }));
+  for (const p of w?.practices ?? [])
+    inputs.push({
+      assignmentId: `egzersiz-${p.versionId}`,
+      reminder: p.reminder ?? typeDefaultReminder('exercise', get),
+      lastEntry: null,
+      anchor,
+    });
+  const extra: OneOff[] = [];
+  if (w?.open) {
+    const time = w.progReminders.time ?? get('reminders.program_time');
+    const newWeek = w.progReminders.newWeek ?? get('reminders.program_new_week');
+    if (newWeek && w.unlock.mode === 'calendar' && w.openedAt)
+      extra.push({
+        at: daysLater(w.openedAt, w.unlock.everyDays ?? 7, time),
+        body: 'Yeni haftan açıldı. Hazır olduğunda bakabilirsin.',
+      });
+    // Uygulama her açıldığında yeniden kurulur: yalnız gerçekten uzun süre girilmezse çalar.
+    extra.push({
+      at: daysLater(now, w.progReminders.inactivityDays ?? get('reminders.inactivity_days'), time),
+      body: 'Bir süredir uğramadın. Bu haftanın küçük adımları seni bekliyor.',
+    });
+    const latest = Object.values(t.last).sort().at(-1);
+    if (w.openedAt && (!latest || new Date(latest) < w.openedAt))
+      extra.push({
+        at: daysLater(w.openedAt, get('reminders.client_nudge_day'), time),
+        body: 'Bu haftanın egzersizlerine göz atmak için iyi bir gün.',
+      });
+  }
   await syncReminders(
-    planReminders(inputs, { now: new Date(), maxPerDay: limits.maxPerDay, quiet: limits.quiet }),
+    planReminders(inputs, {
+      now,
+      maxPerDay: get('notifications.max_per_day'),
+      quiet: { start: get('notifications.quiet_start'), end: get('notifications.quiet_end') },
+      extra,
+    }),
   );
 }
 
@@ -195,7 +250,7 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
         const [w, tk] = await Promise.all([loadWeek(), loadTasks()]);
         setState(w);
         setTasks(tk);
-        void refreshReminders(tk);
+        void refreshReminders(tk, w);
       }
       setError(null);
     } catch {

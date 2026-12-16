@@ -10,7 +10,10 @@
  * Kurallar: aynı güne düşen hatırlatmalar TEK bildirimde birleşir (en erken
  * saatte); günlük sınır (notifications.max_per_day) 0 ise hiç kurulmaz.
  * Kilit ekranında görünebileceği için metin tarafsızdır: form adı yazılmaz.
- * "Seanstan sonra" hatırlatmaları seans verisi gelince sunucudan gönderilecek.
+ * "Seanstan sonra": haftanın açıldığı günden (seans günü ya da takvim) N gün
+ * sonra bir kez; o tarihten beri kayıt varsa düşer. Tek seferlik diğer
+ * bildirimler (yeni hafta, uzun süre girilmedi, egzersiz hatırlatması)
+ * `extra` ile gelir ve aynı gün birleşmesine katılır.
  */
 import { inQuietHours, type Reminder } from '@imustro/shared';
 
@@ -19,6 +22,14 @@ export interface PlanInput {
   reminder: Reminder | null;
   /** Bu atamanın en son kaydı (ISO), yoksa null. */
   lastEntry: string | null;
+  /** "Seanstan sonra" için başlangıç: açık haftanın açıldığı an. */
+  anchor?: Date | null;
+}
+
+/** Tek seferlik bildirim (yeni hafta, uzun süre girilmedi…). */
+export interface OneOff {
+  at: Date;
+  body: string;
 }
 
 export interface PlannedNotification {
@@ -43,6 +54,7 @@ export function planReminders(
     maxPerDay: number;
     /** Sessiz saatler ('SS:DD'); denk gelen hatırlatma bu aralığın dışına alınır. */
     quiet?: { start: string; end: string };
+    extra?: readonly OneOff[];
   },
 ): PlannedNotification[] {
   if (opts.maxPerDay <= 0) return [];
@@ -55,8 +67,26 @@ export function planReminders(
     const key = dayKey(d);
     let earliest: Date | null = null;
     let count = 0;
+    let other: OneOff | null = null;
+    for (const e of opts.extra ?? []) {
+      if (dayKey(e.at) !== key) continue;
+      const at = atTime(e.at, quietShift(hhmm(e.at), opts.quiet));
+      if (at <= opts.now) continue;
+      if (!other || at < other.at) other = { at, body: e.body };
+    }
     for (const i of inputs) {
       const r = i.reminder;
+      if (r?.mode === 'after_session' && i.anchor) {
+        const due = new Date(i.anchor);
+        due.setDate(due.getDate() + r.afterDays);
+        if (dayKey(due) !== key) continue;
+        if (i.lastEntry && new Date(i.lastEntry) >= i.anchor) continue;
+        const at = atTime(d, quietShift(r.time, opts.quiet));
+        if (at <= opts.now) continue;
+        count++;
+        if (!earliest || at < earliest) earliest = at;
+        continue;
+      }
       if (!r || (r.mode !== 'daily' && r.mode !== 'weekdays')) continue;
       if (r.mode === 'weekdays' && !r.days.includes(isoWeekday(d))) continue;
       // Bugün zaten doldurduysa bugün hatırlatılmaz.
@@ -67,7 +97,14 @@ export function planReminders(
       count++;
       if (!earliest || at < earliest) earliest = at;
     }
-    if (earliest)
+    if (other && (!earliest || other.at < earliest)) {
+      out.push({
+        day: key,
+        at: other.at,
+        title: 'Küçük bir hatırlatma',
+        body: count > 0 ? `${other.body} Bugünkü kısa egzersizin de seni bekliyor.` : other.body,
+      });
+    } else if (earliest)
       out.push({
         day: key,
         at: earliest,
@@ -79,6 +116,19 @@ export function planReminders(
       });
   }
   return out;
+}
+
+const hhmm = (d: Date) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+function atTime(d: Date, time: string): Date {
+  const [h, m] = time.split(':').map(Number);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), h ?? 20, m ?? 0);
+}
+
+/** Saat 'SS:DD' ile verilen gün + n gün sonrası. */
+export function daysLater(from: Date, n: number, time: string): Date {
+  return atTime(new Date(from.getFullYear(), from.getMonth(), from.getDate() + n), time);
 }
 
 /**
