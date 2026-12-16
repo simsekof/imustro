@@ -16,6 +16,12 @@ export const rememberCounts = (c: HomeCounts) => {
   lastCounts = c;
 };
 
+/** Sıradaki görüşmenin widget metni (yoksa null). */
+export let lastAppt: string | null = null;
+export const rememberAppt = (a: string | null) => {
+  lastAppt = a;
+};
+
 let lastJson = '';
 
 export async function pushWidget(s: WidgetSnapshot): Promise<void> {

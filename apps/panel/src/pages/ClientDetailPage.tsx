@@ -2,6 +2,12 @@ import type { InstrumentDefinition, Scores } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ActivityList } from '../components/ActivityList';
+import { AppointmentCard } from '../components/AppointmentCard';
+import { BookForm } from '../components/BookForm';
+import { MessageThread } from '../components/MessageThread';
+import { type ActivityItem, loadActivity } from '../lib/activity';
+import { type Appt, loadAppointments } from '../lib/appointments';
 import { fmtDate } from '../lib/labels';
 import { chartGeometry, nextDue, type Schedule } from '../lib/progress';
 import { supabase } from '../lib/supabase';
@@ -53,9 +59,13 @@ const scheduleText = (s: Schedule) =>
 /** Danışan ayrıntısı: ölçek atamaları ve gelişim. */
 export function ClientDetailPage() {
   const { id: clientId } = useParams();
-  const { current } = useAuth();
+  const { current, session } = useAuth();
   const wsId = current?.id ?? null;
+  const me = session?.user.id ?? '';
   const [name, setName] = useState('');
+  const [appts, setAppts] = useState<Appt[]>([]);
+  const [since, setSince] = useState<ActivityItem[]>([]);
+  const [sinceDate, setSinceDate] = useState<Date | null>(null);
   const [assignments, setAssignments] = useState<AssignmentRow[]>([]);
   const [exerciseAssignments, setExerciseAssignments] = useState<AssignmentRow[]>([]);
   const [responses, setResponses] = useState<ResponseRow[]>([]);
@@ -92,6 +102,21 @@ export function ClientDetailPage() {
       all.filter((x) => x.instrument_version?.instrument?.purpose === 'exercise'),
     );
     setResponses((r.data ?? []) as ResponseRow[]);
+    // Randevular ve son görüşmeden bu yana gelenler.
+    const ap = await loadAppointments({ workspaceId: wsId, clientId, limit: 100 }).catch(() => []);
+    setAppts(ap);
+    const lastDone = [...ap]
+      .reverse()
+      .find(
+        (x) =>
+          x.status === 'completed' ||
+          (x.status === 'scheduled' && new Date(x.starts_at) < new Date()),
+      );
+    const from = lastDone ? new Date(lastDone.starts_at) : new Date(Date.now() - 30 * 86_400_000);
+    setSinceDate(lastDone ? from : null);
+    setSince(
+      await loadActivity({ workspaceId: wsId, clientId, since: from, limit: 50 }).catch(() => []),
+    );
   }, [wsId, clientId]);
 
   // Atanabilir ölçekler: kliniğin ve kütüphanenin yayındaki sürümleri (bantlar grafiğin ölçeği için).
@@ -150,9 +175,44 @@ export function ClientDetailPage() {
       <h1>{name || 'Danışan'}</h1>
       {error && <p className="error">{error}</p>}
 
+      {wsId && clientId && (
+        <fieldset className="card stack">
+          <legend>
+            {sinceDate
+              ? `Son görüşmeden (${fmtDate(sinceDate.toISOString())}) bu yana gelenler`
+              : 'Son 30 günde gelenler'}
+          </legend>
+          <ActivityList items={since} showClient={false} />
+        </fieldset>
+      )}
+
+      {wsId && clientId && (
+        <fieldset className="card stack">
+          <legend>Randevular</legend>
+          {appts.filter((a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000)
+            .length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
+          {appts
+            .filter((a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000)
+            .map((a) => (
+              <AppointmentCard key={a.id} a={a} me={me} showClient={false} onChanged={load} />
+            ))}
+          <details>
+            <summary>Yeni randevu ver</summary>
+            <BookForm workspaceId={wsId} clientId={clientId} onBooked={load} />
+          </details>
+        </fieldset>
+      )}
+
       {wsId && clientId && <ClientProgram workspaceId={wsId} clientId={clientId} />}
 
       {wsId && clientId && <MoodLog workspaceId={wsId} clientId={clientId} />}
+
+      {wsId && clientId && me && (
+        <fieldset className="card stack" id="mesajlar">
+          <legend>Mesajlar</legend>
+          <MessageThread workspaceId={wsId} clientId={clientId} me={me} />
+        </fieldset>
+      )}
 
       {wsId && clientId && (
         <ExerciseLog
@@ -275,6 +335,7 @@ function ProgressBlock({
             <th>Toplam</th>
             <th>Alt ölçekler</th>
             <th>Yorum</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -291,6 +352,9 @@ function ProgressBlock({
                 {Object.values(r.scores.bands)
                   .map((b) => b.label)
                   .join(' · ') || '—'}
+              </td>
+              <td>
+                <Link to={`yanit/${r.id}`}>Yanıtlar</Link>
               </td>
             </tr>
           ))}

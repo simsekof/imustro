@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useMode } from '../lib/mode';
 import { getPrefs, setPrefs } from '../lib/prefs';
 import { supabase } from '../lib/supabase';
 import { type Theme, useTheme } from '../theme';
@@ -10,6 +11,8 @@ export function MenuScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [moodShown, setMoodShown] = useState(true);
+  const { mode, canSwitch, setMode } = useMode();
+  const expert = mode === 'expert';
 
   useFocusEffect(
     useCallback(() => {
@@ -23,28 +26,60 @@ export function MenuScreen() {
       contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
     >
       <Text style={[styles.title, { color: t.text }]}>Menü</Text>
-      <View style={[styles.card, styles.row, { backgroundColor: t.surface, borderColor: t.line }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.label, { color: t.text }]}>Ana ekranda duygu kartı</Text>
-          <Text style={{ color: t.muted }}>"Bugün nasıl hissediyorsun?"</Text>
-        </View>
-        <Switch
-          value={moodShown}
-          trackColor={{ true: t.accent }}
-          onValueChange={(v) => {
-            setMoodShown(v);
-            void setPrefs({ moodHidden: !v });
-          }}
-          accessibilityLabel="Ana ekranda duygu kartı"
+      {canSwitch && (
+        <MenuItem
+          t={t}
+          label={expert ? 'Danışan olarak kullan' : 'Uzman olarak kullan'}
+          hint="Bu hesabın iki rolü var; ekranlar role göre değişir"
+          onPress={() => setMode(expert ? 'client' : 'expert')}
         />
-      </View>
-      <MenuItem t={t} label="Duygu notlarım" hint="Yazdıkların ve paylaşım durumu" to="/duygular" />
-      <MenuItem
-        t={t}
-        label="Widget'ım"
-        hint="Telefonun ana ekranında neler görünsün"
-        to="/widget"
-      />
+      )}
+      {expert ? (
+        <MenuItem
+          t={t}
+          label="Uygun saatlerim"
+          hint="Danışanların erteleyebileceği haftalık saatler"
+          onPress={() => router.push('/uygun-saatler')}
+        />
+      ) : (
+        <>
+          <View
+            style={[styles.card, styles.row, { backgroundColor: t.surface, borderColor: t.line }]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { color: t.text }]}>Ana ekranda duygu kartı</Text>
+              <Text style={{ color: t.muted }}>"Bugün nasıl hissediyorsun?"</Text>
+            </View>
+            <Switch
+              value={moodShown}
+              trackColor={{ true: t.accent }}
+              onValueChange={(v) => {
+                setMoodShown(v);
+                void setPrefs({ moodHidden: !v });
+              }}
+              accessibilityLabel="Ana ekranda duygu kartı"
+            />
+          </View>
+          <MenuItem
+            t={t}
+            label="Ölçeklerim"
+            hint="Doldurduğun ölçekler ve tarihleri"
+            onPress={() => router.push('/olceklerim')}
+          />
+          <MenuItem
+            t={t}
+            label="Duygu notlarım"
+            hint="Yazdıkların ve paylaşım durumu"
+            onPress={() => router.push('/duygular')}
+          />
+          <MenuItem
+            t={t}
+            label="Widget'ım"
+            hint="Telefonun ana ekranında neler görünsün"
+            onPress={() => router.push('/widget')}
+          />
+        </>
+      )}
       <Pressable
         accessibilityRole="button"
         onPress={() => void supabase.auth.signOut()}
@@ -59,18 +94,18 @@ export function MenuScreen() {
 function MenuItem({
   label,
   hint,
-  to,
+  onPress,
   t,
 }: {
   label: string;
   hint: string;
-  to: '/duygular' | '/widget';
+  onPress: () => void;
   t: Theme;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push(to)}
+      onPress={onPress}
       style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
     >
       <Text style={[styles.label, { color: t.text }]}>{label}</Text>

@@ -7,6 +7,7 @@ import { DEFAULT_WIDGET_PREFS, type WidgetPrefs } from './home';
 
 export interface Prefs {
   moodHidden: boolean;
+  mode?: 'client' | 'expert';
   widget: WidgetPrefs;
 }
 

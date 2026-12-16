@@ -144,11 +144,16 @@ export async function loadTasks(): Promise<{
 export type Get = <K extends SettingKey>(k: K) => SettingValue<K>;
 
 /** Hatırlatma, bildirim ve uygulama ayarları (yönetici; genel > klinik) tek sorguda. */
-export async function loadSettings(workspaceId: string | null): Promise<Get> {
+export async function loadSettings(
+  workspaceId: string | null,
+  expertId: string | null = null,
+): Promise<Get> {
   const { data } = await supabase
     .from('settings')
     .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
-    .or('key.like.reminders.%,key.like.notifications.%,key.like.client_app.%');
+    .or(
+      'key.like.reminders.%,key.like.notifications.%,key.like.client_app.%,key.like.sessions.%,key.like.messages.%',
+    );
   const records: SettingRecord[] = (
     (data ?? []) as {
       key: string;
@@ -168,7 +173,7 @@ export async function loadSettings(workspaceId: string | null): Promise<Get> {
     validFrom: r.valid_from,
     validTo: r.valid_to,
   }));
-  const ctx = { at: new Date(), workspaceId, expertId: null };
+  const ctx = { at: new Date(), workspaceId, expertId };
   return (k) => resolveSetting(k, records, ctx).value;
 }
 

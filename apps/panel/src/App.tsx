@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { isConfigured } from './lib/supabase';
 import { NAV, PANEL_ROLES } from './nav';
 import { BrandPage } from './pages/BrandPage';
+import { CalendarPage } from './pages/CalendarPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
@@ -15,9 +16,11 @@ import { InstrumentsPage } from './pages/InstrumentsPage';
 import { JoinPage } from './pages/JoinPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
+import { MessagesPage } from './pages/MessagesPage';
 import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
+import { ResponsePage } from './pages/ResponsePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
 import { WeekPage } from './pages/WeekPage';
@@ -31,6 +34,8 @@ const PAGES: Record<string, ReactNode> = {
   '/danisanlar': <ClientsPage />,
   '/kutuphane': <LibraryPage />,
   '/profil': <ProfilePage />,
+  '/takvim': <CalendarPage />,
+  '/mesajlar': <MessagesPage />,
 };
 
 function Gate() {
@@ -65,6 +70,7 @@ function Gate() {
           <>
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
+            <Route path="/danisanlar/:id/yanit/:responseId" element={<ResponsePage />} />
             <Route path="/kutuphane/form/:id" element={<ExerciseFormEditorPage />} />
             <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />
             <Route path="/kutuphane/:id/hafta/:weekId" element={<WeekPage />} />

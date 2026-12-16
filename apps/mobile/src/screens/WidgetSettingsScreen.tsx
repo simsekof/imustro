@@ -12,7 +12,7 @@ import {
   widgetSnapshot,
 } from '../lib/home';
 import { getPrefs, setPrefs } from '../lib/prefs';
-import { lastCounts, pushWidget, widgetsAvailable } from '../lib/widget';
+import { lastAppt, lastCounts, pushWidget, widgetsAvailable } from '../lib/widget';
 import { useTheme } from '../theme';
 
 const PARTS = Object.keys(DEFAULT_WIDGET_PREFS) as (keyof WidgetPrefs)[];
@@ -23,6 +23,7 @@ const HINT: Record<keyof WidgetPrefs, string> = {
   exercises: 'Bu haftaki egzersiz sayısı',
   homework: 'Bugün bekleyen ödev sayısı',
   scales: 'Bekleyen ölçek sayısı',
+  appointment: 'Yalnız gün ve saat; uzman adı görünmez',
 };
 
 /** Menü › Widget'ım: tek widget'ın içinde neyin görüneceğini danışan seçer. */
@@ -47,10 +48,10 @@ export function WidgetSettingsScreen() {
     const next = { ...prefs, [k]: v };
     setP(next);
     await setPrefs({ widget: next });
-    void pushWidget(widgetSnapshot(next, moods, lastCounts, moodEnabled));
+    void pushWidget(widgetSnapshot(next, moods, lastCounts, moodEnabled, lastAppt));
   }
 
-  const snap = widgetSnapshot(prefs, moods, lastCounts, moodEnabled);
+  const snap = widgetSnapshot(prefs, moods, lastCounts, moodEnabled, lastAppt);
   return (
     <ScrollView
       style={{ backgroundColor: t.bg }}

@@ -48,8 +48,8 @@ export function ClientsPage() {
     <section className="stack">
       <h1>Danışanlar</h1>
       <p className="muted">
-        Danışana ölçek atamak ve gelişimini görmek için adına tıklayın. Randevu ve program kaydı
-        bilgileri sonraki aşamada bu ekrana eklenecek.
+        Programını, randevularını, mesajlarını, ölçek ve egzersiz yanıtlarını görmek için adına
+        tıklayın.
       </p>
       {error && <p className="error">{error}</p>}
       <input placeholder="Ada göre ara" value={q} onChange={(e) => setQ(e.target.value)} />

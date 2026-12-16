@@ -90,6 +90,7 @@ export interface WidgetPrefs {
   exercises: boolean;
   homework: boolean;
   scales: boolean;
+  appointment: boolean;
 }
 
 /** Varsayılan: yalnız "Bugün nasılsın?". */
@@ -99,6 +100,7 @@ export const DEFAULT_WIDGET_PREFS: WidgetPrefs = {
   exercises: false,
   homework: false,
   scales: false,
+  appointment: false,
 };
 
 export const WIDGET_PART_LABEL: Record<keyof WidgetPrefs, string> = {
@@ -107,6 +109,7 @@ export const WIDGET_PART_LABEL: Record<keyof WidgetPrefs, string> = {
   exercises: 'Egzersizlerim',
   homework: 'Ödevlerim',
   scales: 'Ölçeklerim',
+  appointment: 'Sıradaki görüşmem',
 };
 
 export interface WidgetRow {
@@ -130,6 +133,8 @@ export function widgetSnapshot(
   moods: readonly { key: string; emoji: string }[],
   c: HomeCounts | null,
   moodEnabled: boolean,
+  /** Sıradaki görüşmenin kısa zamanı ("17 Ara 14:00"); uzman adı yok. */
+  appt: string | null = null,
 ): WidgetSnapshot {
   const rows: WidgetRow[] = [];
   const n = (v: number | undefined) => (c ? String(v ?? 0) : '–');
@@ -156,6 +161,13 @@ export function widgetSnapshot(
     });
   if (prefs.scales)
     rows.push({ key: 'scales', label: 'Ölçek', value: n(c?.scales), url: 'imustro://liste/olcek' });
+  if (prefs.appointment)
+    rows.push({
+      key: 'appointment',
+      label: 'Sıradaki görüşme',
+      value: appt ?? '–',
+      url: 'imustro://randevu',
+    });
   const showMood = prefs.mood && moodEnabled;
   return {
     title: showMood ? 'Bugün nasılsın?' : 'Bugün',

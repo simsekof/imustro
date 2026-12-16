@@ -55,3 +55,35 @@ export async function syncReminders(plan: readonly PlannedNotification[]): Promi
     // Bildirim kurulamazsa uygulama çalışmaya devam eder; bir sonraki açılışta yeniden denenir.
   }
 }
+
+const APPT_PREFIX = 'imustro-randevu-';
+
+/**
+ * Görüşme hatırlatmaları ayrı kimlik önekiyle kurulur: günlük hatırlatma
+ * sınırına takılmaz, iptal/erteleme sonrası bir sonraki açılışta yenilenir.
+ */
+export async function syncApptReminders(
+  plan: readonly { id: string; at: Date; body: string }[],
+): Promise<void> {
+  try {
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      pending
+        .filter((p) => p.identifier.startsWith(APPT_PREFIX))
+        .map((p) => Notifications.cancelScheduledNotificationAsync(p.identifier)),
+    );
+    if (plan.length === 0 || !(await ensurePermission())) return;
+    for (const n of plan)
+      await Notifications.scheduleNotificationAsync({
+        identifier: `${APPT_PREFIX}${n.id}`,
+        content: { title: 'Görüşme', body: n.body },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: n.at,
+          channelId: CHANNEL,
+        },
+      });
+  } catch {
+    // Kurulamazsa sessizce geç; bir sonraki açılışta yeniden denenir.
+  }
+}

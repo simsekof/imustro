@@ -1351,3 +1351,69 @@ label.row {
 .dialog > .stack > button.link {
   align-self: flex-start;
 }
+
+/* Randevu, mesaj ve gelenler */
+.pill {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #eef0ee;
+  color: #444;
+}
+.pill-scheduled,
+.pill-assessment {
+  background: #e2eaf5;
+  color: #3f6290;
+}
+.pill-completed,
+.pill-exercise {
+  background: #e3eee8;
+  color: #2f5747;
+}
+.pill-cancelled,
+.pill-no_show {
+  background: #f1eeee;
+  color: #7a5a5a;
+}
+.pill-mood {
+  background: #f3ead0;
+  color: #8a6d1c;
+}
+.pill-alert {
+  background: #fde8e8;
+  color: #b3261e;
+}
+.appt-cancelled {
+  opacity: 0.6;
+}
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.bubble {
+  max-width: 75%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #f2f2ef;
+}
+.bubble.mine {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent, #3d6b5a) 14%, white);
+}
+.bubble small {
+  display: block;
+  margin-top: 2px;
+}
+tr.changed td {
+  background: #fff7e0;
+}
+a.conv {
+  color: inherit;
+  text-decoration: none;
+}

@@ -1,0 +1,163 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { type Appt, endsAt, fmtWhen, localInput, STATUS_LABEL } from '../lib/appointments';
+import { supabase } from '../lib/supabase';
+
+const EVENT_LABEL = {
+  created: 'Randevu verildi',
+  rescheduled: 'Ertelendi',
+  cancelled: 'İptal edildi',
+  completed: 'Yapıldı olarak kapatıldı',
+  no_show: 'Gelmedi olarak kapatıldı',
+} as const;
+
+/**
+ * Bir randevu: zaman, kişi, notlu geçmiş ve işlemler (ertele, iptal, kapat).
+ * Erteleme ve iptal onay beklemez; not karşı tarafa görünür.
+ */
+export function AppointmentCard({
+  a,
+  me,
+  showClient = true,
+  onChanged,
+}: {
+  a: Appt;
+  me: string;
+  showClient?: boolean;
+  onChanged: () => void;
+}) {
+  const [mode, setMode] = useState<null | 'move' | 'cancel'>(null);
+  const [when, setWhen] = useState(localInput(new Date(a.starts_at)));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const future = new Date(a.starts_at) > new Date();
+  const started = new Date(a.starts_at) <= new Date();
+
+  async function run(fn: () => PromiseLike<{ error: { message: string } | null }>) {
+    setBusy(true);
+    setError(null);
+    const { error } = await fn();
+    setBusy(false);
+    if (error) return setError(error.message);
+    setMode(null);
+    setNote('');
+    onChanged();
+  }
+
+  const notes = a.events
+    .filter((e) => e.note)
+    .sort((x, y) => x.created_at.localeCompare(y.created_at));
+  return (
+    <div className={`card stack appt appt-${a.status}`}>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <strong>
+            {fmtWhen(a.starts_at)}–
+            {endsAt(a).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+          </strong>{' '}
+          <span className="muted">· {a.duration_min} dk</span>
+          {showClient && (
+            <>
+              {' · '}
+              <Link to={`/danisanlar/${a.client_id}`}>{a.client?.display_name || 'Danışan'}</Link>
+            </>
+          )}
+          {a.expert_id !== me && <span className="muted"> · Uzman: {a.expert?.display_name}</span>}
+        </div>
+        <span className={`pill pill-${a.status}`}>{STATUS_LABEL[a.status]}</span>
+      </div>
+      {notes.map((e) => (
+        <small key={e.created_at} className="muted">
+          {EVENT_LABEL[e.kind]} · {e.actor_id === a.client_id ? 'danışan' : 'uzman'}: “{e.note}”
+        </small>
+      ))}
+      {a.status === 'scheduled' && (
+        <div className="row">
+          {future && (
+            <>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setMode(mode === 'move' ? null : 'move')}
+              >
+                Ertele
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setMode(mode === 'cancel' ? null : 'cancel')}
+              >
+                İptal et
+              </button>
+            </>
+          )}
+          {started && (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    supabase.rpc('close_appointment', { p_id: a.id, p_status: 'completed' }),
+                  )
+                }
+              >
+                Görüşme yapıldı
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  void run(() =>
+                    supabase.rpc('close_appointment', { p_id: a.id, p_status: 'no_show' }),
+                  )
+                }
+              >
+                Gelmedi
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {mode && (
+        <div className="stack">
+          {mode === 'move' && (
+            <label>
+              Yeni zaman
+              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+            </label>
+          )}
+          <label>
+            Not (danışan görür, isteğe bağlı)
+            <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  mode === 'move'
+                    ? supabase.rpc('reschedule_appointment', {
+                        p_id: a.id,
+                        p_starts_at: new Date(when).toISOString(),
+                        p_note: note,
+                      })
+                    : supabase.rpc('cancel_appointment', { p_id: a.id, p_note: note }),
+                )
+              }
+            >
+              {mode === 'move' ? 'Ertelemeyi kaydet' : 'Randevuyu iptal et'}
+            </button>
+            <button type="button" className="secondary" onClick={() => setMode(null)}>
+              Vazgeç
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}

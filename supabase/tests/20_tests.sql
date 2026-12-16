@@ -720,4 +720,68 @@ select t.as_user(:E);
 select t.ok((select count(*) from public.mood_entries) = 0, 'danışan paylaşımı geri alınca uzman göremez');
 rollback;
 
+-- ===================== Randevular =====================
+begin; select t.as_user(:E);
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '2 days', 50, 'ilk görüşme') as appt \gset
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', date_trunc('hour', now()) + interval '5 days', 45)$$, 'ayarda olmayan süre reddedilir');
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', date_trunc('hour', now()) + interval '2 days 20 minutes', 20)$$, 'çakışan randevu reddedilir');
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', now() - interval '1 hour', 20)$$, 'geçmişe randevu verilemez');
+select t.ok(public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '2 days 2 hours', 20) is not null, 'tampondan sonra ikinci randevu verilir');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.appointments) = 2, 'danışan kendi randevularını görür');
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c1', now() + interval '9 days', 20)$$, 'danışan kendine randevu açamaz');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.appointments) = 0, 'diğer danışan randevuları görmez');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.appointments) = 0, 'başka klinik randevuları görmez');
+select t.as_user(:P);
+select t.ok((select count(*) from public.appointments) = 0, 'platform yöneticisi randevuları görmez');
+select t.as_user(:E);
+select public.set_availability(:WA, '[{"weekday":1,"start":"00:00","end":"23:45"},{"weekday":2,"start":"00:00","end":"23:45"},{"weekday":3,"start":"00:00","end":"23:45"},{"weekday":4,"start":"00:00","end":"23:45"},{"weekday":5,"start":"00:00","end":"23:45"},{"weekday":6,"start":"00:00","end":"23:45"},{"weekday":7,"start":"00:00","end":"23:45"}]');
+select t.as_user(:C1);
+select s as slot from public.available_slots(:E, :WA, 50, current_date + 4, 1) s limit 1 \gset
+select t.ok(:'slot' is not null, 'danışan uzmanın boş saatlerini görür');
+select t.throws($$select public.reschedule_appointment('$$ || :'appt' || $$', date_trunc('hour', now()) + interval '2 days 2 hours')$$, 'danışan dolu saate erteleyemez');
+select public.reschedule_appointment(:'appt', :'slot', 'işim çıktı');
+select t.ok((select starts_at from public.appointments where id = :'appt') = :'slot'::timestamptz, 'danışan onaysız erteler');
+select t.as_user(:E);
+select t.ok((select note from public.appointment_events where appointment_id = :'appt' and kind = 'rescheduled') = 'işim çıktı', 'uzman erteleme notunu görür');
+select public.cancel_appointment(:'appt', 'hasta oldum');
+select t.ok((select status from public.appointments where id = :'appt') = 'cancelled', 'uzman iptal eder');
+select t.throws($$select public.reschedule_appointment('$$ || :'appt' || $$', now() + interval '6 days')$$, 'iptal edilen randevu ertelenemez');
+select t.as_user(:C2);
+select t.throws($$select public.cancel_appointment('$$ || :'appt' || $$')$$, 'başkası randevuyu iptal edemez');
+rollback;
+
+-- ===================== Mesajlar =====================
+begin; select t.as_user(:E);
+select public.send_message(:WA, :C1, 'Merhaba, nasılsın?');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.messages) = 1, 'danışan uzmanın mesajını görür');
+select t.ok(public.mark_messages_read(:E) = 1, 'danışan mesajı okundu yapar');
+select public.send_message(:WA, :E, 'İyiyim, teşekkürler');
+select t.throws($$select public.send_message('00000000-0000-4000-d000-00000000000b', '00000000-0000-4000-a000-0000000000b1', 'selam')$$, 'danışan uzmanı olmayan kişiye yazamaz');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.messages) = 0, 'klinik yöneticisi mesaj içeriğini göremez');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.messages) = 0, 'diğer danışan mesajları göremez');
+select t.as_user(:P);
+select t.ok((select count(*) from public.messages) = 0, 'platform yöneticisi mesajları göremez');
+select t.as_user(:E);
+select t.ok((select count(*) from public.messages) = 2, 'uzman yazışmayı görür');
+rollback;
+
+-- ===================== Danışanın ölçek geçmişi =====================
+begin; select t.as_user(:E);
+update public.assignments set show_scores = false where client_id = :C1;
+select t.as_user(:C1);
+select public.submit_assessment(:IV, :ANS::jsonb, :ASG);
+select t.ok((select count(*) from public.my_assessment_history()) >= 1, 'danışan doldurma tarihlerini görür');
+select t.ok((select bool_and(scores is null and answers is null) from public.my_assessment_history()), 'izin yokken puan ve yanıt dönmez');
+select t.as_user(:E);
+update public.assignments set show_scores = true where id = :ASG;
+select t.as_user(:C1);
+select t.ok((select answers is not null and scores is not null from public.my_assessment_history() limit 1), 'izin verilince puan ve yanıt görünür');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

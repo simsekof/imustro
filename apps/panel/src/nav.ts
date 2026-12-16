@@ -11,8 +11,9 @@ export interface NavItem {
 /** Menü tek yerde: her rol, seçili klinikte yalnız kendi maddelerini görür. */
 export const NAV: readonly NavItem[] = [
   { path: '/', label: 'Genel bakış', roles: STAFF_ROLES },
-  { path: '/takvim', label: 'Takvim ve randevular', roles: STAFF_ROLES, comingIn: 'Aşama 3' },
+  { path: '/takvim', label: 'Takvim ve randevular', roles: STAFF_ROLES },
   { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES },
+  { path: '/mesajlar', label: 'Mesajlar', roles: STAFF_ROLES },
   { path: '/kutuphane', label: 'İçerik kütüphanesi', roles: STAFF_ROLES },
   { path: '/olcekler', label: 'Ölçme araçları', roles: STAFF_ROLES },
   { path: '/ekip', label: 'Ekip ve davetler', roles: ['owner', 'admin'] },

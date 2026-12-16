@@ -1,24 +1,72 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { KIND_LABEL, ROLE_LABEL } from '../lib/labels';
+import { ActivityList } from '../components/ActivityList';
+import { AppointmentCard } from '../components/AppointmentCard';
+import { type ActivityItem, loadActivity } from '../lib/activity';
+import { type Appt, loadAppointments } from '../lib/appointments';
+import { KIND_LABEL } from '../lib/labels';
+import { supabase } from '../lib/supabase';
 
+/** Genel bakış: bugünkü görüşmeler, okunmamış mesajlar ve son 7 günde gelenler. */
 export function HomePage() {
-  const { roles, current, isPlatformAdmin } = useAuth();
+  const { current, session } = useAuth();
+  const ws = current?.id ?? null;
+  const me = session?.user.id ?? '';
+  const [today, setToday] = useState<Appt[]>([]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [unread, setUnread] = useState(0);
+
+  const load = useCallback(async () => {
+    if (!ws || !me) return;
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start.getTime() + 86_400_000);
+    const [a, act, u] = await Promise.all([
+      loadAppointments({ workspaceId: ws, expertId: me, from: start, to: end }),
+      loadActivity({ workspaceId: ws, since: new Date(Date.now() - 7 * 86_400_000), limit: 30 }),
+      supabase
+        .from('messages')
+        .select('id', { count: 'exact', head: true })
+        .eq('expert_id', me)
+        .neq('sender_id', me)
+        .is('read_at', null),
+    ]);
+    setToday(a.filter((x) => x.status !== 'cancelled'));
+    setActivity(act);
+    setUnread(u.count ?? 0);
+  }, [ws, me]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   return (
     <section className="stack">
       <h1>Genel bakış</h1>
       {current && (
-        <p>
-          <strong>{current.brand.displayName}</strong>{' '}
-          <span className="muted">({KIND_LABEL[current.kind]})</span>
-          <br />
-          Bu alandaki rolleriniz: <strong>{roles.map((r) => ROLE_LABEL[r]).join(', ')}</strong>
-          {isPlatformAdmin && <span className="muted"> · Platform yöneticisi</span>}
+        <p className="muted">
+          {current.brand.displayName} · {KIND_LABEL[current.kind]}
         </p>
       )}
-      <p className="muted">
-        Ekranlar sırasıyla ilgili aşamalarda eklenecek. Her şey seçili çalışma alanı içinde görünür;
-        başka kliniklerin verisi veritabanı düzeyinde ayrıdır.
-      </p>
+      <fieldset className="card stack">
+        <legend>Bugünkü görüşmeler</legend>
+        {today.length === 0 ? (
+          <p className="muted">
+            Bugün görüşme yok. <Link to="/takvim">Takvime git</Link>
+          </p>
+        ) : (
+          today.map((a) => <AppointmentCard key={a.id} a={a} me={me} onChanged={load} />)
+        )}
+      </fieldset>
+      {unread > 0 && (
+        <p className="card">
+          <Link to="/mesajlar">{unread} okunmamış mesaj</Link>
+        </p>
+      )}
+      <fieldset className="card stack">
+        <legend>Son 7 günde gelenler</legend>
+        <ActivityList items={activity} showClient />
+      </fieldset>
     </section>
   );
 }

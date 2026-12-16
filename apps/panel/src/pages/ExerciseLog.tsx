@@ -1,4 +1,9 @@
-import { type InstrumentDefinition, type Reminder, reminderText } from '@imustro/shared';
+import {
+  formatAnswer,
+  type InstrumentDefinition,
+  type Reminder,
+  reminderText,
+} from '@imustro/shared';
 import { useEffect, useState } from 'react';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { fmtDate } from '../lib/labels';
@@ -153,7 +158,7 @@ export function ExerciseLog({
                               {def.items.map((i) => (
                                 <div key={i.id}>
                                   <dt>{i.text}</dt>
-                                  <dd className="pre-line">{show(i, ans[i.id])}</dd>
+                                  <dd className="pre-line">{formatAnswer(i, ans[i.id])}</dd>
                                 </div>
                               ))}
                             </dl>
@@ -177,15 +182,4 @@ export function ExerciseLog({
       })}
     </fieldset>
   );
-}
-
-function show(item: InstrumentDefinition['items'][number], a: unknown): string {
-  if (a === undefined || a === null || a === '') return '—';
-  if (item.type === 'single_choice') {
-    if (item.display === 'checkbox') return a === 1 ? 'Evet' : 'Hayır';
-    return item.options.find((o) => o.value === a)?.label ?? String(a);
-  }
-  if (item.type === 'multi_choice' && Array.isArray(a))
-    return a.map((v) => item.options.find((o) => o.value === v)?.label ?? String(v)).join(', ');
-  return String(a);
 }

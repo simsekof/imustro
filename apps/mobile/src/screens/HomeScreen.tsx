@@ -14,6 +14,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MoodSheet } from '../components/MoodSheet';
 import {
+  type Appt,
+  apptReminderPlan,
+  fmtShort,
+  fmtWhen,
+  loadAppointments,
+  nextScheduled,
+} from '../lib/appointments';
+import {
   loadMe,
   loadSettings,
   loadTasks,
@@ -29,8 +37,10 @@ import {
   tileSubtitle,
   widgetSnapshot,
 } from '../lib/home';
+import { useMode } from '../lib/mode';
+import { syncApptReminders } from '../lib/notifications';
 import { getPrefs, setPrefs } from '../lib/prefs';
-import { pushWidget, rememberCounts } from '../lib/widget';
+import { pushWidget, rememberAppt, rememberCounts } from '../lib/widget';
 import { type Theme, useTheme } from '../theme';
 
 interface HomeState {
@@ -41,6 +51,7 @@ interface HomeState {
   moods: ReturnType<typeof moodOptions>;
   prompt: string;
   shareDefault: boolean;
+  next: Appt | null;
 }
 
 const TILES: { kind: TileKind; title: string; icon: string; tint: string; ink: string }[] = [
@@ -49,6 +60,8 @@ const TILES: { kind: TileKind; title: string; icon: string; tint: string; ink: s
   { kind: 'homework', title: 'Ödev', icon: '✎', tint: '#f3ead0', ink: '#8a6d1c' },
   { kind: 'scale', title: 'Ölçek', icon: '▥', tint: '#e2eaf5', ink: '#3f6290' },
 ];
+
+let lastApptPlan = '';
 
 const TILE_ROUTE = {
   program: '/program',
@@ -67,36 +80,61 @@ export function HomeScreen() {
   const [saved, setSaved] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { me } = useMode();
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await syncWeeks();
-      const [me, w, tk, prefs] = await Promise.all([loadMe(), loadWeek(), loadTasks(), getPrefs()]);
-      const get = await loadSettings(me.workspaceId);
+      const [who, w, tk, prefs, appts] = await Promise.all([
+        loadMe(),
+        loadWeek(),
+        loadTasks(),
+        getPrefs(),
+        me
+          ? loadAppointments({
+              as: 'client',
+              me,
+              from: new Date(Date.now() - 3 * 3_600_000),
+              limit: 20,
+            })
+          : Promise.resolve([] as Appt[]),
+      ]);
+      const get = await loadSettings(who.workspaceId);
+      const next = nextScheduled(appts);
+      const apptText = next ? fmtShort(next.starts_at) : null;
       const counts = homeCounts(w, tk.tasks, tk.last, new Date());
       const moods = moodOptions(get('client_app.moods'));
       const moodEnabled = get('client_app.mood_enabled');
       setS({
-        name: me.name,
+        name: who.name,
         brand: w?.brand ?? null,
         counts,
         moodEnabled,
         moods,
         prompt: get('client_app.mood_prompt'),
         shareDefault: get('client_app.mood_share_default'),
+        next,
       });
       setHidden(prefs.moodHidden);
       setError(null);
       rememberCounts(counts);
-      void pushWidget(widgetSnapshot(prefs.widget, moods, counts, moodEnabled));
+      rememberAppt(apptText);
+      void pushWidget(widgetSnapshot(prefs.widget, moods, counts, moodEnabled, apptText));
+      // Görüşme hatırlatmaları telefonda kurulur; plan değişmediyse dokunulmaz.
+      const plan = apptReminderPlan(appts, get('sessions.reminder_offsets_minutes'), new Date());
+      const key = JSON.stringify(plan);
+      if (key !== lastApptPlan) {
+        lastApptPlan = key;
+        void syncApptReminders(plan);
+      }
       void maybeRefreshReminders(tk, w);
     } catch {
       setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [me]);
 
   useFocusEffect(
     useCallback(() => {
@@ -162,6 +200,23 @@ export function HomeScreen() {
         </View>
 
         {error && <Text style={{ color: t.error }}>{error}</Text>}
+
+        {s?.next && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/randevu')}
+            style={[styles.card, { backgroundColor: t.accentSoft, borderColor: t.accent }]}
+          >
+            <Text style={{ color: t.muted, fontSize: 13 }}>Sıradaki görüşmen</Text>
+            <Text style={[styles.cardTitle, { color: t.text }]}>
+              {fmtWhen(s.next.starts_at)} · {s.next.duration_min} dk
+            </Text>
+            <Text style={{ color: t.accent }}>
+              {s.next.expert?.display_name ? `${s.next.expert.display_name} · ` : ''}Ertele ya da
+              iptal et ›
+            </Text>
+          </Pressable>
+        )}
 
         {showMood && s && (
           <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>

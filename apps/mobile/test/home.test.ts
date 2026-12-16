@@ -79,15 +79,24 @@ describe('widget', () => {
     const tasks = [task('1', 'exercise')];
     const c = homeCounts(week, tasks, {}, now);
     const s = widgetSnapshot(
-      { mood: true, program: true, exercises: true, homework: true, scales: false },
+      {
+        mood: true,
+        program: true,
+        exercises: true,
+        homework: true,
+        scales: false,
+        appointment: true,
+      },
       moods,
       c,
       true,
+      '17 Ara 14:00',
     );
     expect(s.rows.map((r) => [r.label, r.value])).toEqual([
       ['Bugünün adımları', '1'],
       ['Egzersiz', '2'],
       ['Ödev', '1'],
+      ['Sıradaki görüşme', '17 Ara 14:00'],
     ]);
     expect(JSON.stringify(s)).not.toContain('Gizli ad');
   });
