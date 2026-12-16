@@ -642,4 +642,20 @@ select t.as_user(:C2);
 select t.throws($$select public.complete_page('00000000-0000-4000-b000-000000000051')$$, 'başkasının haftasındaki ekran tamamlanamaz');
 rollback;
 
+-- Ekrandaki formu açma
+begin; select t.as_anon(); reset role;
+set local session_replication_role = replica;
+insert into public.blocks (program_version_id, page_id, position, type, props) values
+  ('00000000-0000-4000-b000-000000000011', '00000000-0000-4000-b000-000000000051', 9, 'assessment',
+   '{"instrumentVersionId":"00000000-0000-4000-f000-000000000011"}');
+update public.assignments set status = 'cancelled' where id = '00000000-0000-4000-c000-0000000000a1';
+set local session_replication_role = origin;
+select t.as_user(:C1);
+select public.open_page_form('00000000-0000-4000-b000-000000000051', '00000000-0000-4000-f000-000000000011') as fa \gset
+select t.ok(public.open_page_form('00000000-0000-4000-b000-000000000051', '00000000-0000-4000-f000-000000000011') = :'fa', 'ekran formu tekrar açılınca aynı atama döner');
+select t.ok((select enrollment_id from public.assignments where id = :'fa') = '00000000-0000-4000-c000-000000000001', 'atama program kaydına bağlı');
+select t.as_user(:C2);
+select t.throws($$select public.open_page_form('00000000-0000-4000-b000-000000000051', '00000000-0000-4000-f000-000000000011')$$, 'başkası bu formu açamaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

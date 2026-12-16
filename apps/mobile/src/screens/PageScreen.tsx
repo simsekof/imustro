@@ -101,14 +101,34 @@ function ImageBlock({ props, base, t }: { props: Props; base: string | null; t: 
   );
 }
 
-function VideoFile({ uri }: { uri: string }) {
+/** Dosya depoda yoksa oynatıcı sessizce boş kalır: önce kısa bir HEAD isteğiyle bakılır. */
+function useMissing(uri: string): boolean {
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    fetch(uri, { method: 'HEAD' })
+      .then((r) => setMissing(!r.ok))
+      .catch(() => setMissing(true));
+  }, [uri]);
+  return missing;
+}
+
+function Missing({ what, t }: { what: string; t: Theme }) {
+  return (
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
+      <Text style={{ color: t.muted }}>Bu {what} şu an açılamıyor.</Text>
+    </View>
+  );
+}
+
+function VideoFile({ uri, t }: { uri: string; t: Theme }) {
   const player = useVideoPlayer(uri);
+  if (useMissing(uri)) return <Missing what="video" t={t} />;
   return <VideoView player={player} nativeControls contentFit="contain" style={styles.video} />;
 }
 
 function VideoBlock({ props, base, t }: { props: Props; base: string | null; t: Theme }) {
   const uri = mediaUrl(base, props.assetKey);
-  if (uri) return <VideoFile uri={uri} />;
+  if (uri) return <VideoFile uri={uri} t={t} />;
   if (typeof props.embedUrl !== 'string') return null;
   const url = props.embedUrl;
   // YouTube/Vimeo kendi uygulamasında açılır: ek oynatıcı ve maliyet yok.
@@ -131,6 +151,7 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).
 function AudioFile({ uri, title, t }: { uri: string; title: string; t: Theme }) {
   const player = useAudioPlayer(uri);
   const st = useAudioPlayerStatus(player);
+  if (useMissing(uri)) return <Missing what="ses" t={t} />;
   return (
     <View style={[styles.card, styles.row, { backgroundColor: t.surface, borderColor: t.line }]}>
       <Pressable
@@ -157,28 +178,50 @@ function AudioFile({ uri, title, t }: { uri: string; title: string; t: Theme }) 
   );
 }
 
-function RefCard({ block, assigned, t }: { block: BlockRow; assigned: Assigned[]; t: Theme }) {
+function RefCard({
+  block,
+  assigned,
+  pageId,
+  t,
+}: {
+  block: BlockRow;
+  assigned: Assigned[];
+  pageId: string;
+  t: Theme;
+}) {
   const vid = String(block.props.instrumentVersionId ?? '');
   const a = assigned.find((x) => x.versionId === vid);
+  const canOpen = !!vid && block.type !== 'practice';
+  const [err, setErr] = useState(false);
+  async function open() {
+    // Kayıt yoksa sunucu açar (programdaki form uzman ataması beklemez).
+    const id =
+      a?.id ??
+      (await supabase.rpc('open_page_form', { p_page_id: pageId, p_version_id: vid })).data;
+    if (typeof id === 'string') router.push(`/form/${id}`);
+    else setErr(true);
+  }
   const label =
     block.type === 'assessment' ? 'Kısa test' : block.type === 'practice' ? 'Egzersiz' : 'Form';
   const prompt = typeof block.props.prompt === 'string' ? block.props.prompt : '';
   return (
     <Pressable
       accessibilityRole="button"
-      disabled={!a}
-      onPress={() => a && router.push(`/form/${a.id}`)}
+      disabled={!canOpen}
+      onPress={() => void open()}
       style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
     >
       <Text style={{ color: t.muted }}>{label}</Text>
       <Text style={[styles.cardTitle, { color: t.text }]}>{a?.name ?? label}</Text>
       {!!prompt && <Text style={{ color: t.text }}>{prompt}</Text>}
-      <Text style={{ color: a ? t.accent : t.muted, fontWeight: '600' }}>
-        {a
-          ? block.type === 'assessment'
-            ? 'Başla →'
-            : 'Doldur →'
-          : 'Uzmanın açtığında burada başlayabilirsin.'}
+      <Text style={{ color: canOpen ? t.accent : t.muted, fontWeight: '600' }}>
+        {err
+          ? 'Şu an açılamadı, yeniden dene.'
+          : !canOpen
+            ? 'Yakında buradan açılacak.'
+            : block.type === 'assessment'
+              ? 'Başla →'
+              : 'Doldur →'}
       </Text>
     </Pressable>
   );
@@ -273,7 +316,7 @@ export function PageScreen({ pageId }: { pageId: string }) {
             <AudioFile key={key} uri={uri} title={String(b.props.title ?? '')} t={t} />
           ) : null;
         }
-        return <RefCard key={key} block={b} assigned={assigned} t={t} />;
+        return <RefCard key={key} block={b} assigned={assigned} pageId={pageId} t={t} />;
       })}
       {error && <Text style={{ color: t.error }}>{error}</Text>}
       {page && (
