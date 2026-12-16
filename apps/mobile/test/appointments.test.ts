@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { apptReminderPlan, groupByDay, nextScheduled } from '../src/lib/apptLogic';
+import {
+  apptReminderPlan,
+  dayLoad,
+  fmtDuration,
+  groupByDay,
+  hourBuckets,
+  initials,
+  nextScheduled,
+} from '../src/lib/apptLogic';
 
 const now = new Date('2026-12-17T09:00:00');
 const at = (h: number, d = 18) =>
@@ -52,5 +60,32 @@ describe('saat gruplama ve sıradaki', () => {
       now,
     );
     expect(n?.id).toBe('3');
+  });
+});
+
+describe('ajanda', () => {
+  const base = { duration_min: 50, status: 'scheduled' as const };
+  it('doluluk: uygun saate göre oran', () => {
+    const d = new Date('2026-12-18T00:00:00'); // Cuma = 5
+    const appts = [
+      { ...base, starts_at: at(10) },
+      { ...base, starts_at: at(11) },
+      { ...base, starts_at: at(12), status: 'cancelled' as const },
+    ];
+    const l = dayLoad(d, appts, [{ weekday: 5, start: '09:00', end: '13:00' }]);
+    expect([l.count, l.bookedMin, l.capacityMin, l.level]).toEqual([2, 100, 240, 'busy']);
+    expect(dayLoad(d, [], []).level).toBe('free');
+  });
+  it('saat saat gruplar', () => {
+    const b = hourBuckets([{ starts_at: at(10) }], [at(9), at(10), at(14)]);
+    expect(b.map((x) => [x.hour, x.appts.length, x.slots.length])).toEqual([
+      [9, 0, 1],
+      [10, 1, 1],
+      [14, 0, 1],
+    ]);
+  });
+  it('baş harfler ve süre', () => {
+    expect(initials('ayşe nur yılmaz')).toBe('AN');
+    expect(fmtDuration(130)).toBe('2 sa 10 dk');
   });
 });
