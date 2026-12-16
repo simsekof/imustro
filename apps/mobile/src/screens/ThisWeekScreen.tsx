@@ -11,11 +11,15 @@ import { buildWeekItems, KIND_LABEL, type PageRow, type WeekItem } from '../lib/
 import { useTheme } from '../theme';
 
 interface WeekState {
+  id: string;
   title: string;
   seq: number;
+  /** Açık hafta mı (değilse geçmiş hafta: yalnız okunur). */
+  open: boolean;
   items: WeekItem[];
   /** Bu hafta denemesinde tamamlanan ekranlar. */
   done: Set<string>;
+  past: { id: string; seq: number; title: string }[];
   /** Danışanın kliniği: uygulama içi markalama (tek uygulama, klinik adı ve rengi). */
   brand: { name: string; color: string } | null;
 }
@@ -26,36 +30,61 @@ interface Brand {
 }
 
 /**
- * Tek ağ turu: açık hafta + sayfaları + blok türleri birlikte gelir
- * (PostgREST gömülü seçim). Yalnız gereken sütunlar istenir: veri ve pil tasarrufu.
+ * Az ağ turu: hafta + sayfaları + bloklar tek gömülü sorguda; olaylar ve
+ * geçmiş haftalar iki küçük sorguda (paralel). Yalnız gereken sütunlar.
+ * `weekId` verilirse o hafta (geçmiş) gösterilir; yoksa açık hafta.
  */
-async function loadWeek(): Promise<WeekState | null> {
-  const { data, error } = await supabase
+async function loadWeek(weekId?: string): Promise<WeekState | null> {
+  let q = supabase
     .from('enrollment_weeks')
     .select(
-      'id, enrollment_id, seq, enrollment:enrollments(workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
-    )
-    .eq('state', 'open')
-    .order('seq', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+      'id, enrollment_id, seq, state, opened_at, enrollment:enrollments(workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
+    );
+  q = weekId
+    ? q.eq('id', weekId)
+    : q.eq('state', 'open').order('seq', { ascending: false }).limit(1);
+  const { data, error } = await q.maybeSingle();
   if (error) throw error;
   if (!data?.week) return null;
   const week = data.week as unknown as { title: string; pages: PageRow[] };
-  const { data: ev } = await supabase
-    .from('journey_events')
-    .select('payload')
-    .eq('enrollment_id', data.enrollment_id as string)
-    .eq('type', 'page.completed')
-    .eq('payload->>ewId', data.id as string);
+  const [ev, past] = await Promise.all([
+    supabase
+      .from('journey_events')
+      .select('type, payload')
+      .eq('enrollment_id', data.enrollment_id as string)
+      .in('type', ['page.completed', 'page.shown', 'page.skipped']),
+    supabase
+      .from('enrollment_weeks')
+      .select('id, seq, week:weeks(title)')
+      .eq('enrollment_id', data.enrollment_id as string)
+      .in('state', ['goals_met', 'repeat', 'session_done'])
+      .order('seq'),
+  ]);
+  const ids = (type: string, ewOnly = false) =>
+    new Set(
+      ((ev.data ?? []) as { type: string; payload: { pageId?: string; ewId?: string } }[])
+        .filter((r) => r.type === type && (!ewOnly || r.payload.ewId === data.id))
+        .map((r) => String(r.payload.pageId)),
+    );
   const b = (
     data.enrollment as unknown as { workspace: { workspace_branding: Brand | null } | null } | null
   )?.workspace?.workspace_branding;
+  const open = data.state === 'open';
   return {
+    id: data.id as string,
     title: week.title,
     seq: data.seq as number,
-    items: buildWeekItems(week.pages),
-    done: new Set((ev ?? []).map((r) => String((r.payload as { pageId?: string }).pageId))),
+    open,
+    items: buildWeekItems(week.pages, ids('page.shown'), {
+      openedAt: open && data.opened_at ? new Date(data.opened_at as string) : null,
+      skipped: ids('page.skipped'),
+    }),
+    done: ids('page.completed', true),
+    past: (
+      (past.data ?? []) as unknown as { id: string; seq: number; week: { title: string } | null }[]
+    )
+      .filter((w) => w.id !== data.id)
+      .map((w) => ({ id: w.id, seq: w.seq, title: w.week?.title ?? '' })),
     brand: b ? { name: b.display_name, color: b.primary_color } : null,
   };
 }
@@ -144,7 +173,7 @@ async function refreshReminders(t: Awaited<ReturnType<typeof loadTasks>>) {
   );
 }
 
-export function ThisWeekScreen() {
+export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<WeekState | null>(null);
@@ -158,17 +187,23 @@ export function ThisWeekScreen() {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [w, tk] = await Promise.all([loadWeek(), loadTasks()]);
-      setState(w);
-      setTasks(tk);
+      if (weekId) {
+        setState(await loadWeek(weekId));
+      } else {
+        // Takvimle açılan programlarda süresi gelen hafta burada açılır (sunucuda zamanlayıcı yok).
+        await supabase.rpc('sync_weeks');
+        const [w, tk] = await Promise.all([loadWeek(), loadTasks()]);
+        setState(w);
+        setTasks(tk);
+        void refreshReminders(tk);
+      }
       setError(null);
-      void refreshReminders(tk);
     } catch {
       setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [weekId]);
 
   // Form doldurup geri dönünce "bugün dolduruldu" bilgisi tazelensin.
   useFocusEffect(
@@ -176,6 +211,11 @@ export function ThisWeekScreen() {
       void refresh();
     }, [refresh]),
   );
+
+  const open = (state?.items ?? []).filter((i) => i.opensIn === 0);
+  const order = open.map((i) => i.pageId);
+  const done = (state?.items ?? []).filter((i) => state?.done.has(i.pageId)).length;
+  const nextId = state?.open ? open.find((i) => !state.done.has(i.pageId))?.pageId : undefined;
 
   return (
     <FlatList
@@ -189,6 +229,11 @@ export function ThisWeekScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       ListHeaderComponent={
         <View style={styles.header}>
+          {weekId && (
+            <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
+              <Text style={{ color: t.accent, fontSize: 16 }}>‹ Bu hafta</Text>
+            </Pressable>
+          )}
           {state?.brand && (
             <Text style={[styles.brand, { color: state.brand.color }]}>{state.brand.name}</Text>
           )}
@@ -196,13 +241,29 @@ export function ThisWeekScreen() {
             {state ? `${state.seq}. hafta` : 'Bu hafta'}
           </Text>
           <Text style={[styles.title, { color: t.text }]}>{state?.title ?? ' '}</Text>
+          {state && state.items.length > 0 && (
+            <View style={styles.progressRow}>
+              <View style={[styles.progress, { backgroundColor: t.line }]}>
+                <View
+                  style={{
+                    width: `${Math.round((100 * done) / state.items.length)}%`,
+                    height: '100%',
+                    backgroundColor: t.accent,
+                  }}
+                />
+              </View>
+              <Text style={{ color: t.muted }}>
+                {done} / {state.items.length}
+              </Text>
+            </View>
+          )}
           {error && <Text style={{ color: t.error }}>{error}</Text>}
           {!state && !refreshing && !error && tasks.tasks.length === 0 && (
             <Text style={{ color: t.muted }}>
               Henüz açık bir haftan yok. Programın başlayınca burada görünecek.
             </Text>
           )}
-          {tasks.tasks.length > 0 && (
+          {!weekId && tasks.tasks.length > 0 && (
             <View style={styles.tasks}>
               <Text style={[styles.section, { color: t.text }]}>Egzersizlerim ve formlarım</Text>
               {tasks.tasks.map((k) => {
@@ -229,29 +290,70 @@ export function ThisWeekScreen() {
           )}
         </View>
       }
-      renderItem={({ item }) => (
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
-          onPress={() => router.push(`/sayfa/${item.pageId}`)}
-        >
-          <Text style={[styles.cardTitle, { color: t.text }]}>
-            {state?.done.has(item.pageId) ? '✓ ' : ''}
-            {item.title}
-          </Text>
-          <Text style={{ color: t.muted }}>
-            {item.dayLabel} · {KIND_LABEL[item.kind]}
-            {item.minutes ? ` · ${item.minutes} dk` : ''}
-          </Text>
-        </Pressable>
-      )}
+      renderItem={({ item }) => {
+        const locked = item.opensIn > 0;
+        const isNext = item.pageId === nextId;
+        return (
+          <Pressable
+            accessibilityRole="button"
+            disabled={locked}
+            style={[
+              styles.card,
+              {
+                backgroundColor: t.surface,
+                borderColor: isNext ? t.accent : t.line,
+                opacity: locked ? 0.55 : 1,
+              },
+            ]}
+            onPress={() =>
+              router.push(
+                `/sayfa/${item.pageId}?sira=${order.join(',')}${state?.open ? '' : '&salt=1'}`,
+              )
+            }
+          >
+            {isNext && <Text style={{ color: t.accent, fontWeight: '600' }}>Sıradaki</Text>}
+            <Text style={[styles.cardTitle, { color: t.text }]}>
+              {state?.done.has(item.pageId) ? '✓ ' : ''}
+              {item.title}
+            </Text>
+            <Text style={{ color: t.muted }}>
+              {item.dayLabel} · {KIND_LABEL[item.kind]}
+              {item.minutes ? ` · ${item.minutes} dk` : ''}
+              {locked
+                ? ` · ${item.opensIn === 1 ? 'yarın' : `${item.opensIn} gün sonra`} açılır`
+                : ''}
+            </Text>
+          </Pressable>
+        );
+      }}
       ListFooterComponent={
         state ? (
-          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
-            <Text style={[styles.cardTitle, { color: t.text }]}>Haftanın görüşmesi</Text>
-            <Text style={{ color: t.muted }}>
-              Randevu ve görüntülü görüşme sonraki aşamalarda eklenecek.
-            </Text>
+          <View style={styles.tasks}>
+            {state.open && (
+              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
+                <Text style={[styles.cardTitle, { color: t.text }]}>Haftanın görüşmesi</Text>
+                <Text style={{ color: t.muted }}>
+                  Randevu ve görüntülü görüşme sonraki aşamalarda eklenecek.
+                </Text>
+              </View>
+            )}
+            {!weekId && state.past.length > 0 && (
+              <>
+                <Text style={[styles.section, { color: t.text }]}>Geçmiş haftalar</Text>
+                {state.past.map((w) => (
+                  <Pressable
+                    key={w.id}
+                    accessibilityRole="button"
+                    onPress={() => router.push(`/hafta/${w.id}`)}
+                    style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
+                  >
+                    <Text style={[styles.cardTitle, { color: t.text }]}>
+                      {w.seq}. hafta · {w.title}
+                    </Text>
+                  </Pressable>
+                ))}
+              </>
+            )}
           </View>
         ) : undefined
       }
@@ -269,4 +371,6 @@ const styles = StyleSheet.create({
   tasks: { gap: 10, marginTop: 12 },
   section: { fontSize: 18, fontWeight: '600', marginTop: 4 },
   cardTitle: { fontSize: 16, fontWeight: '600' },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
+  progress: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
 });

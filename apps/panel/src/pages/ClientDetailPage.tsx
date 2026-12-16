@@ -6,6 +6,7 @@ import { fmtDate } from '../lib/labels';
 import { chartGeometry, nextDue, type Schedule } from '../lib/progress';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
+import { ClientProgram } from './ClientProgram';
 import { ExerciseLog } from './ExerciseLog';
 
 interface AssignmentRow {
@@ -147,6 +148,8 @@ export function ClientDetailPage() {
       </p>
       <h1>{name || 'Danışan'}</h1>
       {error && <p className="error">{error}</p>}
+
+      {wsId && clientId && <ClientProgram workspaceId={wsId} clientId={clientId} />}
 
       {wsId && clientId && (
         <ExerciseLog

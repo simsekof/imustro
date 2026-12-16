@@ -294,21 +294,22 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
             type: 'text',
             props: { md: `Bu, ${weekNo}. haftanın ${di}. gününe ait **örnek** metindir.` },
           },
-          kind === 1
+          kind === 1 || kind === 2
             ? {
-                type: 'video',
-                props: { assetKey: `test/video-${weekNo}-${di}.m3u8`, durationSec: 480 },
-              }
-            : kind === 2
-              ? { type: 'audio', props: { assetKey: `test/nefes-${weekNo}.m4a`, durationSec: 360 } }
-              : {
-                  type: 'exercise',
-                  props: {
-                    // Aşağıdaki "Duygu günlüğü" egzersiz formu (kütüphane).
-                    instrumentVersionId: seedId(T.instrumentVersion, 3),
-                    prompt: 'Bugün hangi duyguyu fark ettin?',
-                  },
+                // Depoda gerçek dosya olmadığı için örnek veride medya yerine not.
+                type: 'text',
+                props: {
+                  md: `Örnek ekran: buraya panelden bir ${kind === 1 ? 'video' : 'ses kaydı'} eklenecek.`,
                 },
+              }
+            : {
+                type: 'exercise',
+                props: {
+                  // Aşağıdaki "Duygu günlüğü" egzersiz formu (kütüphane).
+                  instrumentVersionId: seedId(T.instrumentVersion, 3),
+                  prompt: 'Bugün hangi duyguyu fark ettin?',
+                },
+              },
         ];
         blockList.forEach((blk, bi) => {
           blocks.push({

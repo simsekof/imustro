@@ -658,4 +658,39 @@ select t.as_user(:C2);
 select t.throws($$select public.open_page_form('00000000-0000-4000-b000-000000000051', '00000000-0000-4000-f000-000000000011')$$, 'başkası bu formu açamaz');
 rollback;
 
+-- Yolculuk: kurallar, hafta ilerletme, takvim, egzersiz içeriği
+begin; select t.as_anon(); reset role;
+set local session_replication_role = replica;
+insert into public.rules (program_version_id, name, trigger_event, condition, actions) values
+  ('00000000-0000-4000-b000-000000000011', 'Puan yüksek', 'assessment_completed',
+   '{"all":[{"fact":"assessment.ornek_olcek.score","op":"gte","value":15}]}',
+   '[{"type":"show_page","pageId":"00000000-0000-4000-b000-000000000052"}]');
+insert into public.weeks (id, program_version_id, module_id, position, title) values
+  ('00000000-0000-4000-b000-0000000000d2', '00000000-0000-4000-b000-000000000011', '00000000-0000-4000-b000-000000000021', 2, 'Hafta 2');
+set local session_replication_role = origin;
+select t.as_user(:C1);
+select public.submit_assessment('00000000-0000-4000-f000-000000000011', '{"q1":3,"q2":0,"q3":[1,2,4],"q4":3}', null, '00000000-0000-4000-c000-000000000001');
+select t.ok(exists (select 1 from public.journey_events where type = 'page.shown' and payload ->> 'pageId' = '00000000-0000-4000-b000-000000000052'), 'kural koşulu tutunca gizli ekran açılır');
+select t.throws($$select public.advance_week('00000000-0000-4000-c000-000000000001')$$, 'danışan haftayı kendisi ilerletemez');
+select t.as_user(:E);
+select t.ok(public.advance_week('00000000-0000-4000-c000-000000000001', true) = 'repeated', 'uzman haftayı tekrarlatır');
+select t.ok((select repeats_used from public.enrollments where id = '00000000-0000-4000-c000-000000000001') = 1, 'tekrar sayılır');
+select t.ok(public.advance_week('00000000-0000-4000-c000-000000000001') = 'opened', 'sonraki hafta açılır');
+select t.ok((select week_id from public.enrollment_weeks where enrollment_id = '00000000-0000-4000-c000-000000000001' and state = 'open') = '00000000-0000-4000-b000-0000000000d2', 'açık hafta 2. hafta');
+select t.ok(public.advance_week('00000000-0000-4000-c000-000000000001') = 'completed', 'son haftadan sonra program tamamlanır');
+rollback;
+begin; select t.as_anon(); reset role;
+set local session_replication_role = replica;
+insert into public.weeks (id, program_version_id, module_id, position, title) values
+  ('00000000-0000-4000-b000-0000000000d2', '00000000-0000-4000-b000-000000000011', '00000000-0000-4000-b000-000000000021', 2, 'Hafta 2');
+update public.program_versions set unlock = '{"mode":"calendar","everyDays":7}' where id = '00000000-0000-4000-b000-000000000011';
+update public.enrollment_weeks set opened_at = now() - interval '8 days' where enrollment_id = '00000000-0000-4000-c000-000000000001';
+set local session_replication_role = origin;
+select t.as_user(:C1);
+select t.ok(public.sync_weeks() = 1, 'takvimi gelen hafta açılır');
+select t.ok(public.sync_weeks() = 0, 'tekrar çağrı yeni hafta açmaz');
+select t.as_user(:C2);
+select t.throws($$select public.practice_content('00000000-0000-4000-b000-0000000000a2')$$, 'programında olmayan egzersiz okunamaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

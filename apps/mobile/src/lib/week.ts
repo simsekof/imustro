@@ -22,13 +22,37 @@ export interface WeekItem {
   kind: Kind;
   minutes: number | null;
   dayLabel: string;
+  /** Kaç gün sonra açılır (0 = açık). Gün sırası yumuşak kilittir. */
+  opensIn: number;
 }
 
-const KIND_ORDER: readonly BlockType[] = ['video', 'audio', 'exercise', 'assessment'];
+export interface WeekOptions {
+  /** Haftanın açıldığı an (seans günü ya da takvim). Yoksa her gün açık. */
+  openedAt?: Date | null;
+  now?: Date;
+  /** Kuralla çıkarılan sayfalar. */
+  skipped?: ReadonlySet<string>;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Günün açılmasına kalan gün: açılış + (offset ?? sıra-1) gün. */
+export function opensIn(day: PageRow['day'], openedAt: Date | null | undefined, now: Date): number {
+  if (!day || !openedAt) return 0;
+  const start = new Date(openedAt);
+  start.setHours(0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const at = start.getTime() + (day.offset_days ?? day.position - 1) * DAY_MS;
+  return Math.max(0, Math.round((at - today.getTime()) / DAY_MS));
+}
+
+const KIND_ORDER: readonly BlockType[] = ['video', 'audio', 'practice', 'exercise', 'assessment'];
 
 /** Sayfanın baskın türü: varsa video/ses/egzersiz/ölçek, yoksa okuma. */
 export function pageKind(blocks: PageRow['blocks']): Kind {
-  for (const k of KIND_ORDER) if (blocks.some((b) => b.type === k)) return k as Kind;
+  for (const k of KIND_ORDER)
+    if (blocks.some((b) => b.type === k)) return (k === 'practice' ? 'exercise' : k) as Kind;
   return 'reading';
 }
 
@@ -47,9 +71,12 @@ function minutesOf(blocks: PageRow['blocks']): number | null {
 export function buildWeekItems(
   pages: readonly PageRow[],
   unlockedPageIds: ReadonlySet<string> = new Set(),
+  opts: WeekOptions = {},
 ): WeekItem[] {
+  const now = opts.now ?? new Date();
   return pages
     .filter((p) => !p.hidden_by_default || unlockedPageIds.has(p.id))
+    .filter((p) => !opts.skipped?.has(p.id))
     .slice()
     .sort((a, b) => (a.day?.position ?? 99) - (b.day?.position ?? 99) || a.position - b.position)
     .map((p) => ({
@@ -58,6 +85,7 @@ export function buildWeekItems(
       kind: pageKind(p.blocks),
       minutes: minutesOf(p.blocks),
       dayLabel: p.day ? `${p.day.position}. gün` : 'Ek',
+      opensIn: opensIn(p.day, opts.openedAt, now),
     }));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildWeekItems, type PageRow } from '../src/lib/week';
+import { buildWeekItems, opensIn, type PageRow } from '../src/lib/week';
 
 const page = (id: string, over: Partial<PageRow> = {}): PageRow => ({
   id,
@@ -34,5 +34,15 @@ describe('bu hafta', () => {
     expect(items.map((i) => i.pageId)).toEqual(['g1', 'g2', 'ek']);
     expect(items[1]).toMatchObject({ kind: 'audio', minutes: 6, dayLabel: '2. gün' });
     expect(items[0]).toMatchObject({ kind: 'reading', minutes: null });
+  });
+
+  it('günler açılış gününe göre sırayla açılır, çıkarılan sayfa görünmez', () => {
+    const opened = new Date('2026-12-14T10:00:00');
+    const now = new Date('2026-12-15T09:00:00');
+    expect(opensIn({ position: 1, offset_days: 0 }, opened, now)).toBe(0);
+    expect(opensIn({ position: 3, offset_days: null }, opened, now)).toBe(1);
+    expect(opensIn(null, opened, now)).toBe(0);
+    const items = buildWeekItems([page('a'), page('b')], new Set(), { skipped: new Set(['b']) });
+    expect(items.map((i) => i.pageId)).toEqual(['a']);
   });
 });
