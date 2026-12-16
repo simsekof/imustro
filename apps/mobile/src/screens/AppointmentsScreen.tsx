@@ -51,7 +51,7 @@ export function AppointmentsScreen() {
       me={me}
       t={t}
       onChanged={() => void load()}
-      onOpenClient={(id) => router.push(`/danisan/${id}`)}
+      onOpenClient={(id) => router.push({ pathname: '/danisan/[id]', params: { id } })}
     />
   );
   return (

@@ -1,95 +1,361 @@
+import {
+  type AvailRow,
+  dayKey,
+  dayLoad,
+  type FreeRange,
+  freeRanges,
+  nextDays,
+  weekStart,
+} from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
-import { BookForm } from '../components/BookForm';
-import { type Appt, loadAppointments } from '../lib/appointments';
+import { WeekAgenda } from '../components/WeekAgenda';
+import { APPT_COLUMNS, type Appt, loadAppointments } from '../lib/appointments';
+import { supabase } from '../lib/supabase';
 import { useMyClients } from '../lib/useMyClients';
+import { useSetting } from '../lib/useSetting';
 
-/** Takvim ve randevular: yaklaşanlar gün gün, yeni randevu, uygun saatler. */
+const NONE: readonly number[] = [];
+
+/**
+ * Ajandam: haftalık 7 sütun, doluluk, saat çizelgesi. Randevu verme ve
+ * erteleme aynı çizelgede: boş (kesikli) yere tıklanınca randevu oturur.
+ */
 export function CalendarPage() {
   const { current, session, roles } = useAuth();
   const ws = current?.id ?? null;
   const me = session?.user.id ?? '';
   const manager = roles.includes('owner') || roles.includes('admin');
-  const [all, setAll] = useState(false);
-  const [past, setPast] = useState(false);
-  const [rows, setRows] = useState<Appt[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
   const clients = useMyClients(ws);
+  const durations = useSetting('sessions.durations', { workspaceId: ws, expertId: me }) ?? NONE;
+
+  const [start, setStart] = useState(() => weekStart(new Date()));
+  const [appts, setAppts] = useState<Appt[]>([]);
+  const [avail, setAvail] = useState<AvailRow[]>([]);
+  const [open, setOpen] = useState<Appt | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Randevu verme / erteleme durumu
+  const [booking, setBooking] = useState(!!params.get('danisan'));
+  const [client, setClient] = useState(params.get('danisan') ?? '');
+  const [move, setMove] = useState<Appt | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
+  const [slots, setSlots] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  // Danışan sayfasından "Ertele": ?ertele=<randevu>
+  const moveParam = params.get('ertele');
+  useEffect(() => {
+    if (!moveParam) return;
+    void supabase
+      .from('appointments')
+      .select(APPT_COLUMNS)
+      .eq('id', moveParam)
+      .maybeSingle()
+      .then(({ data }) => {
+        const a = data as unknown as Appt | null;
+        if (!a) return;
+        setMove(a);
+        setStart(weekStart(new Date(a.starts_at)));
+      });
+  }, [moveParam]);
+
+  const days = useMemo(() => nextDays(start, 7), [start]);
+  const loads = useMemo(() => days.map((d) => dayLoad(d, appts, avail)), [days, appts, avail]);
 
   const load = useCallback(async () => {
-    if (!ws) return;
-    const now = Date.now();
+    if (!ws || !me) return;
     try {
-      setRows(
-        await loadAppointments({
-          workspaceId: ws,
-          ...(all && manager ? {} : { expertId: me }),
-          ...(past
-            ? { from: new Date(now - 60 * 86_400_000), to: new Date(now) }
-            : { from: new Date(now - 6 * 3_600_000) }),
-        }),
+      const to = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
+      setAppts(
+        await loadAppointments({ workspaceId: ws, expertId: me, from: start, to, limit: 300 }),
       );
       setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [ws, me, all, manager, past]);
+  }, [ws, me, start]);
   useEffect(() => {
     void load();
   }, [load]);
 
-  const byDay = useMemo(() => {
-    const m = new Map<string, Appt[]>();
-    const list = past ? [...rows].reverse() : rows;
-    for (const a of list) {
-      const k = new Date(a.starts_at).toLocaleDateString('tr-TR', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
+  const loadAvail = useCallback(() => {
+    if (!ws || !me) return;
+    void supabase
+      .from('expert_availability')
+      .select('weekday, start_time, end_time')
+      .eq('workspace_id', ws)
+      .eq('expert_id', me)
+      .then(({ data }) =>
+        setAvail(
+          ((data ?? []) as { weekday: number; start_time: string; end_time: string }[]).map(
+            (r) => ({
+              weekday: r.weekday,
+              start: r.start_time.slice(0, 5),
+              end: r.end_time.slice(0, 5),
+            }),
+          ),
+        ),
+      );
+  }, [ws, me]);
+  useEffect(loadAvail, [loadAvail]);
+
+  useEffect(() => {
+    if (duration === null && durations.length) setDuration(durations[durations.length - 1] ?? null);
+  }, [durations, duration]);
+
+  const dur = move?.duration_min ?? duration;
+  const active = booking || !!move;
+  // Haftanın boş başlangıç saatleri: hafta/süre değişince tek istek.
+  useEffect(() => {
+    setPicked(null);
+    if (!active || !ws || !me || !dur) return setSlots([]);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const from = start < today ? today : start;
+    const n = 7 - Math.round((from.getTime() - start.getTime()) / 86_400_000);
+    if (n <= 0) return setSlots([]);
+    const ymd = `${from.getFullYear()}-${from.getMonth() + 1}-${from.getDate()}`;
+    void supabase
+      .rpc('available_slots', {
+        p_expert_id: me,
+        p_workspace_id: ws,
+        p_duration: dur,
+        p_from: ymd,
+        p_days: n,
+        p_any: true,
+        ...(move ? { p_except: move.id } : {}),
+      })
+      .then(({ data, error }) => {
+        if (error) setError(error.message);
+        setSlots((data ?? []) as string[]);
       });
-      m.set(k, [...(m.get(k) ?? []), a]);
+  }, [active, ws, me, dur, start, move]);
+
+  const free = useMemo(() => {
+    if (!active || !dur) return undefined;
+    const m = new Map<string, FreeRange[]>();
+    for (const d of days) {
+      const k = dayKey(d);
+      m.set(
+        k,
+        freeRanges(
+          slots.filter((s) => dayKey(s) === k),
+          dur,
+        ),
+      );
     }
     return m;
-  }, [rows, past]);
+  }, [active, dur, slots, days]);
+
+  function stop() {
+    setBooking(false);
+    setMove(null);
+    setPicked(null);
+    setNote('');
+    if (params.get('danisan') || params.get('ertele')) setParams({});
+  }
+
+  async function save() {
+    if (!ws || !picked || !dur) return;
+    setBusy(true);
+    const { error } = move
+      ? await supabase.rpc('reschedule_appointment', {
+          p_id: move.id,
+          p_starts_at: picked,
+          p_note: note.trim(),
+        })
+      : await supabase.rpc('book_appointment', {
+          p_workspace_id: ws,
+          p_client_id: client,
+          p_starts_at: picked,
+          p_duration: dur,
+          p_note: note.trim(),
+        });
+    setBusy(false);
+    if (error) return setError(error.message);
+    stop();
+    setOpen(null);
+    void load();
+  }
+
+  const clientName =
+    move?.client?.display_name ?? clients.find((c) => c.id === client)?.name ?? 'Danışan';
+  const shift = (n: number) =>
+    setStart((s) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * n));
+  const thisWeek = start.getTime() === weekStart(new Date()).getTime();
+  const label = `${days[0]?.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} – ${days[6]?.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}`;
 
   if (!ws) return null;
   return (
     <section className="stack">
-      <h1>Takvim ve randevular</h1>
-      <div className="row">
-        <button type="button" className={past ? 'secondary' : ''} onClick={() => setPast(false)}>
-          Yaklaşanlar
-        </button>
-        <button type="button" className={past ? '' : 'secondary'} onClick={() => setPast(true)}>
-          Geçmiş
-        </button>
-        {manager && (
-          <label className="row">
-            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} />
-            Tüm uzmanlar
-          </label>
-        )}
-      </div>
-      {error && <p className="error">{error}</p>}
-      {byDay.size === 0 && <p className="muted">Bu aralıkta randevu yok.</p>}
-      {[...byDay.entries()].map(([day, list]) => (
-        <div key={day} className="stack">
-          <h3>{day}</h3>
-          {list.map((a) => (
-            <AppointmentCard key={a.id} a={a} me={me} onChanged={load} />
-          ))}
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <span className="muted">{label}</span>
+          <h1 style={{ margin: 0 }}>Ajandam</h1>
         </div>
-      ))}
-      <fieldset className="card stack">
-        <legend>Yeni randevu</legend>
-        <BookForm workspaceId={ws} clients={clients} onBooked={load} />
-      </fieldset>
-      <fieldset className="card stack">
-        <legend>Uygun saatlerim</legend>
-        <AvailabilityEditor workspaceId={ws} expertId={me} />
-      </fieldset>
+        <div className="row">
+          <button type="button" className="secondary" disabled={thisWeek} onClick={() => shift(-1)}>
+            ‹
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={thisWeek}
+            onClick={() => setStart(weekStart(new Date()))}
+          >
+            Bu hafta
+          </button>
+          <button type="button" className="secondary" onClick={() => shift(1)}>
+            ›
+          </button>
+          {!active && (
+            <button type="button" onClick={() => setBooking(true)}>
+              + Randevu ver
+            </button>
+          )}
+        </div>
+      </div>
+
+      {active && (
+        <div className="card stack">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <strong>{move ? `${clientName} · randevuyu ertele` : 'Randevu ver'}</strong>
+            <button type="button" className="secondary" onClick={stop}>
+              Vazgeç
+            </button>
+          </div>
+          {!move && (
+            <div className="row">
+              <select value={client} onChange={(e) => setClient(e.target.value)}>
+                <option value="">Danışan seçin…</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {durations.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className={d === duration ? '' : 'secondary'}
+                  aria-pressed={d === duration}
+                  onClick={() => setDuration(d)}
+                >
+                  {d} dk
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="muted" style={{ margin: 0 }}>
+            Diğer görüşmeler gri, boşluklar kesikli. Ajandada boş bir yere tıklayın; randevu oraya
+            oturur.
+          </p>
+        </div>
+      )}
+
+      {error && <p className="error">{error}</p>}
+      {open && !active && (
+        <AppointmentCard
+          a={open}
+          me={me}
+          onChanged={() => {
+            setOpen(null);
+            void load();
+          }}
+          onMove={(a) => {
+            setMove(a);
+            setOpen(null);
+          }}
+        />
+      )}
+
+      <WeekAgenda
+        days={days}
+        loads={loads}
+        appts={appts}
+        avail={avail}
+        {...(free ? { free } : {})}
+        picked={picked}
+        pickedLabel={clientName}
+        {...(dur ? { duration: dur } : {})}
+        hideId={move?.id ?? null}
+        selectedId={open?.id ?? null}
+        onPick={setPicked}
+        {...(active ? {} : { onOpen: (a: Appt) => setOpen(open?.id === a.id ? null : a) })}
+      />
+
+      {active && (
+        <div className="book-bar stack">
+          <input
+            value={note}
+            maxLength={1000}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Kısa not / gerekçe (isteğe bağlı, danışan görür)"
+          />
+          <button
+            type="button"
+            disabled={busy || !picked || (!move && !client)}
+            onClick={() => void save()}
+          >
+            {picked
+              ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
+              : !move && !client
+                ? 'Önce danışan seçin'
+                : 'Ajandada boş bir yere tıklayın'}
+          </button>
+        </div>
+      )}
+
+      {avail.length === 0 && (
+        <p className="muted">
+          Uygun saatlerinizi aşağıdan girerseniz doluluk ona göre hesaplanır ve danışanların
+          erteleyebileceği saatler belirlenir.
+        </p>
+      )}
+      <details className="card">
+        <summary>Uygun saatlerim</summary>
+        <AvailabilityEditor workspaceId={ws} expertId={me} onSaved={loadAvail} />
+      </details>
+      <PastList ws={ws} me={me} all={false} title="Geçmiş görüşmeler (60 gün)" />
+      {manager && <PastList ws={ws} me={me} all title="Tüm uzmanların yaklaşan randevuları" />}
     </section>
+  );
+}
+
+/** Liste görünümü: açılınca okunur (gereksiz sorgu yok). */
+function PastList({ ws, me, all, title }: { ws: string; me: string; all: boolean; title: string }) {
+  const [rows, setRows] = useState<Appt[] | null>(null);
+  const load = useCallback(async () => {
+    const now = Date.now();
+    setRows(
+      await loadAppointments({
+        workspaceId: ws,
+        ...(all
+          ? { from: new Date(now) }
+          : { expertId: me, from: new Date(now - 60 * 86_400_000), to: new Date(now) }),
+      }).then((r) => (all ? r : r.reverse())),
+    );
+  }, [ws, me, all]);
+  return (
+    <details
+      className="card"
+      onToggle={(e) => (e.currentTarget.open && !rows ? void load() : undefined)}
+    >
+      <summary>{title}</summary>
+      <div className="stack">
+        {rows?.length === 0 && <p className="muted">Kayıt yok.</p>}
+        {rows?.map((a) => (
+          <AppointmentCard key={a.id} a={a} me={me} onChanged={() => void load()} />
+        ))}
+      </div>
+    </details>
   );
 }

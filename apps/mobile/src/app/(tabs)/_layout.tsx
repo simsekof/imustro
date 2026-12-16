@@ -55,7 +55,10 @@ export default function TabsLayout() {
         name="danisanlar"
         options={{ title: 'Danışanlar', ...icon('☺'), ...(expert ? {} : { href: null }) }}
       />
-      <Tabs.Screen name="randevu" options={{ title: 'Randevu', ...icon('◷') }} />
+      <Tabs.Screen
+        name="randevu"
+        options={{ title: expert ? 'Ajanda' : 'Randevu', ...icon('◷') }}
+      />
       <Tabs.Screen
         name="mesajlar"
         options={{

@@ -755,6 +755,17 @@ rollback;
 
 -- ===================== Mesajlar =====================
 begin; select t.as_user(:E);
+select t.throws($$select public.send_message($$ || quote_literal(:WA) || $$, $$ || quote_literal(:C1) || $$, 'selam')$$, 'mesajlaşma varsayılan kapalı');
+select t.as_user(:C1);
+select t.ok(not (select bool_or(messaging) from public.my_experts()), 'danışan uzmanın mesajlaşmasını kapalı görür');
+select t.throws($$select public.send_message($$ || quote_literal(:WA) || $$, $$ || quote_literal(:E) || $$, 'selam')$$, 'kapalıyken danışan yazamaz');
+select t.throws($$select public.set_my_messaging($$ || quote_literal(:WA) || $$, true)$$, 'danışan uzman ayarını açamaz');
+select t.as_user(:E);
+select public.set_my_messaging(:WA, true);
+select t.ok((select count(*) from public.settings where key = 'messages.expert_open' and scope_ref = :E and valid_to is null) = 1, 'uzman yalnız kendi ayarını yazar');
+select t.as_user(:C1);
+select t.ok((select bool_or(messaging) from public.my_experts()), 'uzman açınca danışan görür');
+select t.as_user(:E);
 select public.send_message(:WA, :C1, 'Merhaba, nasılsın?');
 select t.as_user(:C1);
 select t.ok((select count(*) from public.messages) = 1, 'danışan uzmanın mesajını görür');
@@ -769,6 +780,11 @@ select t.as_user(:P);
 select t.ok((select count(*) from public.messages) = 0, 'platform yöneticisi mesajları göremez');
 select t.as_user(:E);
 select t.ok((select count(*) from public.messages) = 2, 'uzman yazışmayı görür');
+select public.set_my_messaging(:WA, false);
+select t.as_user(:C1);
+select t.throws($$select public.send_message($$ || quote_literal(:WA) || $$, $$ || quote_literal(:E) || $$, 'bir şey daha')$$, 'uzman kapatınca danışan yazamaz');
+select t.ok((select count(*) from public.messages) = 2, 'kapatınca eski mesajlar silinmez');
+select t.throws($$insert into public.settings (key, scope, workspace_id, scope_ref, value) values ('messages.expert_open', 'expert', $$ || quote_literal(:WA) || $$, $$ || quote_literal(:E) || $$, 'true')$$, 'danışan uzmanın ayarını doğrudan yazamaz');
 rollback;
 
 -- ===================== Danışanın ölçek geçmişi =====================

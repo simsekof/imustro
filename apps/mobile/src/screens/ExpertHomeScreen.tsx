@@ -1,23 +1,32 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, Text } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityRow } from '../components/Activity';
-import { ApptCard } from '../components/Appointments';
-import { Btn, Card, Section, ui } from '../components/ui';
+import { Avatar, G, Tag } from '../components/Agenda';
 import { type ActivityItem, loadActivity } from '../lib/activity';
-import { type Appt, loadAppointments } from '../lib/appointments';
-import { greeting } from '../lib/home';
+import { type Appt, agoText, fmtTime, loadAppointments, untilText } from '../lib/appointments';
 import { useMode } from '../lib/mode';
-import { useTheme } from '../theme';
+import { type Theme, useTheme } from '../theme';
 
-/** Uzman modu "Bugün": bugünkü görüşmeler, okunmamış mesajlar, son 7 günde gelenler. */
+interface Todo {
+  key: string;
+  name: string;
+  detail: string;
+  tag: string;
+  kind: 'alert' | 'warn';
+  go: () => void;
+}
+
+/** Uzman "Bugün" (onaylı tasarım): sıradaki görüşme, ilgilenmen gerekenler, yeni gelenler. */
 export function ExpertHomeScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { me, name, staffWs, unread, refreshUnread, messagesOn } = useMode();
-  const [appts, setAppts] = useState<Appt[]>([]);
-  const [acts, setActs] = useState<ActivityItem[]>([]);
+  const { me, name, staffWs, refreshUnread } = useMode();
+  const [todayCount, setTodayCount] = useState(0);
+  const [next, setNext] = useState<Appt | null>(null);
+  const [nextActs, setNextActs] = useState<ActivityItem[]>([]);
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [fresh, setFresh] = useState<ActivityItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,19 +34,69 @@ export function ExpertHomeScreen() {
     if (!me || !staffWs) return;
     setRefreshing(true);
     try {
-      const d0 = new Date();
-      d0.setHours(0, 0, 0, 0);
+      const now = new Date();
+      const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const d1 = new Date(d0.getTime() + 86_400_000);
-      const [a, x] = await Promise.all([
-        loadAppointments({ as: 'expert', me, from: d0, to: d1 }),
+      const [appts, acts] = await Promise.all([
+        loadAppointments({
+          as: 'expert',
+          me,
+          from: new Date(now.getTime() - 14 * 86_400_000),
+          to: new Date(now.getTime() + 30 * 86_400_000),
+          limit: 300,
+        }),
         loadActivity({
           workspaceId: staffWs,
-          since: new Date(Date.now() - 7 * 86_400_000),
-          limit: 20,
+          since: new Date(now.getTime() - 7 * 86_400_000),
+          limit: 30,
         }),
       ]);
-      setAppts(a.filter((v) => v.status !== 'cancelled'));
-      setActs(x);
+      const live = appts.filter((a) => a.status !== 'cancelled');
+      setTodayCount(
+        live.filter((a) => new Date(a.starts_at) >= d0 && new Date(a.starts_at) < d1).length,
+      );
+      const nx =
+        live.find(
+          (a) =>
+            a.status === 'scheduled' &&
+            new Date(a.starts_at).getTime() + a.duration_min * 60_000 > now.getTime(),
+        ) ?? null;
+      setNext(nx);
+      if (nx) {
+        const last = [...appts]
+          .reverse()
+          .find((a) => a.client_id === nx.client_id && a.status === 'completed');
+        const since = last ? new Date(last.starts_at) : new Date(now.getTime() - 30 * 86_400_000);
+        setNextActs(
+          await loadActivity({ workspaceId: staffWs, clientId: nx.client_id, since, limit: 50 }),
+        );
+      } else setNextActs([]);
+      const unclosed = live.filter(
+        (a) =>
+          a.status === 'scheduled' &&
+          new Date(a.starts_at).getTime() + a.duration_min * 60_000 < now.getTime(),
+      );
+      setTodos([
+        ...acts
+          .filter((x) => x.kind === 'alert')
+          .map((x) => ({
+            key: x.key,
+            name: x.clientName,
+            detail: x.title,
+            tag: 'Uyarı',
+            kind: 'alert' as const,
+            go: () => router.push({ pathname: '/danisan/[id]', params: { id: x.clientId } }),
+          })),
+        ...unclosed.map((a) => ({
+          key: a.id,
+          name: a.client?.display_name || 'Danışan',
+          detail: `${new Date(a.starts_at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${fmtTime(a.starts_at)} görüşmesi kapatılmadı`,
+          tag: 'Kapat',
+          kind: 'warn' as const,
+          go: () => router.push('/randevu'),
+        })),
+      ]);
+      setFresh(acts.filter((x) => x.kind !== 'alert').slice(0, 8));
       setError(null);
       refreshUnread();
     } catch {
@@ -52,50 +111,188 @@ export function ExpertHomeScreen() {
     }, [load]),
   );
 
+  const count = (k: ActivityItem['kind']) => nextActs.filter((x) => x.kind === k).length;
+  const nextTags = [
+    count('assessment') && `${count('assessment')} ölçek`,
+    count('exercise') && `${count('exercise')} ödev`,
+    count('mood') &&
+      `${nextActs.find((x) => x.kind === 'mood')?.title.split(' ')[0] ?? ''} ${count('mood')} not`,
+  ].filter(Boolean) as string[];
+
   return (
     <ScrollView
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={[ui.page, { paddingTop: insets.top + 16 }]}
+      contentContainerStyle={[st.page, { paddingTop: insets.top + 18 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} />}
     >
-      <Text style={{ color: t.muted }}>{greeting(new Date())}</Text>
-      <Text style={{ color: t.text, fontSize: 28, fontWeight: '800' }}>
-        {name ? `Merhaba ${name}` : 'Merhaba'}
-      </Text>
+      <View style={st.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: t.muted, fontSize: 14 }}>
+            {new Date().toLocaleDateString('tr-TR', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+            })}
+          </Text>
+          <Text style={[st.h1, { color: t.text }]}>{name ? `Merhaba ${name}` : 'Merhaba'}</Text>
+        </View>
+        <Tag label={todayCount ? `${todayCount} görüşme` : 'Bugün görüşme yok'} />
+      </View>
       {error && <Text style={{ color: t.error }}>{error}</Text>}
-      {messagesOn && unread > 0 && (
-        <Card t={t} highlight onPress={() => router.push('/mesajlar')}>
-          <Text style={{ color: t.text, fontWeight: '700' }}>{unread} okunmamış mesaj</Text>
-          <Text style={{ color: t.accent }}>Mesajlara git ›</Text>
-        </Card>
+
+      {next ? (
+        <View style={[st.card, { backgroundColor: G, borderWidth: 0 }]}>
+          <View style={st.row}>
+            <Text style={{ color: '#dbe9e1', fontSize: 14, flex: 1 }}>
+              Sıradaki · {untilText(next.starts_at)}
+            </Text>
+            <Text style={{ color: '#dbe9e1', fontSize: 14 }}>{next.duration_min} dk</Text>
+          </View>
+          <Text style={{ color: '#fff', fontSize: 21, fontWeight: '700', marginTop: 2 }}>
+            {fmtTime(next.starts_at)} · {next.client?.display_name || 'Danışan'}
+          </Text>
+          {nextTags.length > 0 && (
+            <View style={[st.row, { gap: 6, marginTop: 9, flexWrap: 'wrap' }]}>
+              {nextTags.map((x) => (
+                <Tag key={x} label={x} kind="onDark" />
+              ))}
+            </View>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({ pathname: '/danisan/[id]', params: { id: next.client_id } })
+            }
+            style={st.whiteBtn}
+          >
+            <Text style={{ color: G, fontWeight: '700', fontSize: 16 }}>
+              Görüşmeden önce göz at
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={[st.card, { backgroundColor: t.surface, borderColor: t.line }]}>
+          <Text style={{ color: t.muted }}>Planlanmış görüşmen yok.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/randevu-ver')}>
+            <Text style={{ color: G, fontWeight: '700', marginTop: 4 }}>+ Randevu ver</Text>
+          </Pressable>
+        </View>
       )}
-      <Section t={t} text="Bugünkü görüşmeler" />
-      {appts.length === 0 && <Text style={{ color: t.muted }}>Bugün görüşme yok.</Text>}
-      {appts.map((a) => (
-        <ApptCard
-          key={a.id}
-          a={a}
-          as="expert"
-          me={me}
-          t={t}
-          onChanged={() => void load()}
-          onOpenClient={(id) => router.push(`/danisan/${id}`)}
-        />
-      ))}
-      <Btn
-        t={t}
-        kind="secondary"
-        label="+ Randevu ver"
-        onPress={() => router.push('/randevu-ver')}
-      />
-      <Section t={t} text="Son 7 günde danışanlardan gelenler" />
-      <Text style={{ color: t.muted, fontSize: 13 }}>
-        Yalnız danışanın seninle paylaştıkları görünür.
-      </Text>
-      {acts.length === 0 && <Text style={{ color: t.muted }}>Yeni bir şey yok.</Text>}
-      {acts.map((x) => (
-        <ActivityRow key={x.key} x={x} t={t} />
-      ))}
+
+      <Text style={[st.h2, { color: t.text }]}>İlgilenmen gerekenler</Text>
+      <List t={t} empty="Şu an bekleyen bir şey yok.">
+        {todos.map((x) => (
+          <Row
+            key={x.key}
+            t={t}
+            name={x.name}
+            detail={x.detail}
+            onPress={x.go}
+            right={<Tag label={x.tag} kind={x.kind} />}
+          />
+        ))}
+      </List>
+
+      <Text style={[st.h2, { color: t.text }]}>Yeni gelenler</Text>
+      <List t={t} empty="Son 7 günde paylaşılan yeni bir şey yok.">
+        {fresh.map((x) => (
+          <Row
+            key={x.key}
+            t={t}
+            name={x.clientName}
+            detail={`${x.kind === 'mood' ? `Duygu notu ${x.title.split(' ')[0]}` : x.title} · ${agoText(x.at)}`}
+            onPress={() =>
+              router.push(
+                x.responseId
+                  ? { pathname: '/yanit/[id]', params: { id: x.responseId } }
+                  : { pathname: '/danisan/[id]', params: { id: x.clientId } },
+              )
+            }
+            right={<Text style={{ color: t.muted, fontSize: 18 }}>›</Text>}
+          />
+        ))}
+      </List>
     </ScrollView>
   );
 }
+
+export function List({
+  t,
+  empty,
+  children,
+}: {
+  t: Theme;
+  empty: string;
+  children: React.ReactNode[];
+}) {
+  return (
+    <View
+      style={[
+        st.card,
+        { backgroundColor: t.surface, borderColor: t.line, paddingVertical: 2, overflow: 'hidden' },
+      ]}
+    >
+      {children.length ? (
+        children
+      ) : (
+        <Text style={{ color: t.muted, paddingVertical: 10 }}>{empty}</Text>
+      )}
+    </View>
+  );
+}
+
+export function Row({
+  t,
+  name,
+  detail,
+  right,
+  onPress,
+  icon,
+}: {
+  t: Theme;
+  name: string;
+  detail: string;
+  right?: React.ReactNode;
+  onPress?: () => void;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[st.item, { borderColor: t.line }]}
+    >
+      {icon ?? <Avatar name={name} />}
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: t.text, fontWeight: '700', fontSize: 15.5 }}>{name}</Text>
+        <Text style={{ color: t.muted, fontSize: 14 }} numberOfLines={2}>
+          {detail}
+        </Text>
+      </View>
+      {right}
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 11 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  h1: { fontSize: 25, fontWeight: '800', lineHeight: 30 },
+  h2: { fontSize: 16, fontWeight: '700', marginTop: 4 },
+  card: { borderWidth: 1, borderRadius: 15, paddingHorizontal: 14, paddingVertical: 13 },
+  whiteBtn: {
+    backgroundColor: '#fff',
+    borderRadius: 13,
+    padding: 10,
+    alignItems: 'center',
+    marginTop: 11,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    marginBottom: -1,
+  },
+});

@@ -19,7 +19,11 @@ export function ActivityRow({
     <Card
       t={t}
       onPress={() =>
-        router.push(x.responseId ? `/yanit/${x.responseId}` : `/danisan/${x.clientId}`)
+        router.push(
+          x.responseId
+            ? { pathname: '/yanit/[id]', params: { id: x.responseId } }
+            : { pathname: '/danisan/[id]', params: { id: x.clientId } },
+        )
       }
     >
       <View style={[ui.row, { justifyContent: 'space-between' }]}>

@@ -26,6 +26,10 @@ export interface ModeState {
   messagesOn: boolean;
   unread: number;
   refreshUnread: () => void;
+  /** Uzman: kendi mesaj ayarı (kurum kapattıysa açılamaz). */
+  myMessaging: boolean;
+  clinicMessaging: boolean;
+  setMyMessaging: (open: boolean) => Promise<string | null>;
   setMode: (m: Mode) => void;
 }
 
@@ -40,18 +44,25 @@ const EMPTY: ModeState = {
   messagesOn: true,
   unread: 0,
   refreshUnread: () => undefined,
+  myMessaging: false,
+  clinicMessaging: true,
+  setMyMessaging: async () => null,
   setMode: () => undefined,
 };
 const Ctx = createContext<ModeState>(EMPTY);
 
 export function ModeProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const [s, setS] = useState<Omit<ModeState, 'setMode' | 'refreshUnread' | 'unread'>>(EMPTY);
+  const [s, setS] = useState<
+    Omit<ModeState, 'setMode' | 'refreshUnread' | 'unread' | 'setMyMessaging' | 'messagesOn'> & {
+      clientOn: boolean;
+    }
+  >({ ...EMPTY, clientOn: false });
   const [unread, setUnread] = useState(0);
   const uid = session?.user.id ?? '';
 
   useEffect(() => {
-    if (!uid) return setS(EMPTY);
+    if (!uid) return setS({ ...EMPTY, clientOn: false });
     void (async () => {
       const [p, m, prefs] = await Promise.all([
         supabase.from('profiles').select('display_name').eq('id', uid).maybeSingle(),
@@ -68,9 +79,17 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       const staffWs = rows.find((r) => r.role !== 'client')?.workspace_id ?? null;
       const canSwitch = !!clientWs && !!staffWs;
       const mode: Mode = staffWs && (!clientWs || prefs.mode === 'expert') ? 'expert' : 'client';
-      const ws = mode === 'expert' ? staffWs : clientWs;
-      const get = await loadSettings(ws, mode === 'expert' ? uid : null).catch(() => null);
-      const messagesOn = get ? get('messages.enabled') : true;
+      const clinicMessaging = staffWs
+        ? await loadSettings(staffWs, uid)
+            .then((g) => ({ clinic: g('messages.enabled'), mine: g('messages.expert_open') }))
+            .catch(() => ({ clinic: true, mine: false }))
+        : { clinic: true, mine: false };
+      // Danışan: en az bir uzmanında mesajlaşma açıksa Mesajlar görünür.
+      const clientOn = clientWs
+        ? await supabase
+            .rpc('my_experts')
+            .then(({ data }) => ((data ?? []) as { messaging: boolean }[]).some((e) => e.messaging))
+        : false;
       const full = String((p.data as { display_name?: string } | null)?.display_name ?? '').trim();
       setS({
         ready: true,
@@ -80,7 +99,9 @@ export function ModeProvider({ children }: { children: ReactNode }) {
         staffWs,
         mode,
         canSwitch,
-        messagesOn,
+        clientOn,
+        myMessaging: clinicMessaging.mine,
+        clinicMessaging: clinicMessaging.clinic,
       });
     })();
   }, [uid]);
@@ -103,7 +124,26 @@ export function ModeProvider({ children }: { children: ReactNode }) {
     void setPrefs({ mode });
   }, []);
 
-  return <Ctx.Provider value={{ ...s, unread, refreshUnread, setMode }}>{children}</Ctx.Provider>;
+  const setMyMessaging = useCallback(
+    async (open: boolean) => {
+      if (!s.staffWs) return 'Uzman hesabı bulunamadı';
+      const { error } = await supabase.rpc('set_my_messaging', {
+        p_workspace_id: s.staffWs,
+        p_open: open,
+      });
+      if (error) return error.message;
+      setS((x) => ({ ...x, myMessaging: open }));
+      return null;
+    },
+    [s.staffWs],
+  );
+
+  const messagesOn = s.mode === 'expert' ? s.clinicMessaging && s.myMessaging : s.clientOn;
+  return (
+    <Ctx.Provider value={{ ...s, messagesOn, unread, refreshUnread, setMode, setMyMessaging }}>
+      {children}
+    </Ctx.Provider>
+  );
 }
 
 export const useMode = () => useContext(Ctx);

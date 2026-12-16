@@ -108,67 +108,17 @@ export function groupByDay(
   return [...m.values()];
 }
 
-// ---------------------------------------------------------------- ajanda
+// ---------------------------------------------------------------- ajanda (ortak mantık shared'da)
 
-export interface AvailRow {
-  weekday: number;
-  start: string;
-  end: string;
-}
-
-/** Pazartesi = 1 … Pazar = 7 (veritabanıyla aynı). */
-export const isoWeekday = (d: Date) => ((d.getDay() + 6) % 7) + 1;
-
-export const dayKey = (d: Date | string) => {
-  const x = new Date(d);
-  return `${x.getFullYear()}-${x.getMonth() + 1}-${x.getDate()}`;
-};
-
-const minutes = (hhmm: string) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return (h ?? 0) * 60 + (m ?? 0);
-};
-
-export type LoadLevel = 'free' | 'light' | 'busy' | 'full';
-
-export interface DayLoad {
-  key: string;
-  date: Date;
-  count: number;
-  bookedMin: number;
-  capacityMin: number;
-  level: LoadLevel;
-}
-
-/**
- * Günün doluluğu: dolu dakika / uygun saatlerdeki dakika. Uygun saat
- * girilmemişse görüşme sayısına göre (6 görüşme = dolu) kabaca hesaplanır.
- */
-export function dayLoad(
-  date: Date,
-  appts: readonly Pick<Appt, 'starts_at' | 'duration_min' | 'status'>[],
-  avail: readonly AvailRow[],
-): DayLoad {
-  const key = dayKey(date);
-  const mine = appts.filter((a) => a.status !== 'cancelled' && dayKey(a.starts_at) === key);
-  const bookedMin = mine.reduce((s, a) => s + a.duration_min, 0);
-  const wd = isoWeekday(date);
-  const capacityMin = avail
-    .filter((r) => r.weekday === wd)
-    .reduce((s, r) => s + Math.max(0, minutes(r.end) - minutes(r.start)), 0);
-  const ratio = capacityMin > 0 ? bookedMin / capacityMin : Math.min(1, mine.length / 6);
-  const level: LoadLevel =
-    mine.length === 0 ? 'free' : ratio < 0.4 ? 'light' : ratio < 0.8 ? 'busy' : 'full';
-  return { key, date, count: mine.length, bookedMin, capacityMin, level };
-}
-
-export function nextDays(from: Date, n: number): Date[] {
-  const d0 = new Date(from.getFullYear(), from.getMonth(), from.getDate());
-  return Array.from(
-    { length: n },
-    (_, i) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i),
-  );
-}
+export {
+  type AvailRow,
+  type DayLoad,
+  dayKey,
+  dayLoad,
+  isoWeekday,
+  type LoadLevel,
+  nextDays,
+} from '@imustro/shared';
 
 /** Bir günü saat saat: o saatte başlayan görüşmeler ve boş başlangıç saatleri. */
 export function hourBuckets<T extends Pick<Appt, 'starts_at'>>(
@@ -200,3 +150,29 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((p) => p[0]?.toLocaleUpperCase('tr') ?? '')
     .join('') || '?';
+
+/** "40 dakika sonra", "3 saat sonra", "yarın", "5 gün sonra". */
+export function untilText(iso: string, now = new Date()): string {
+  const m = Math.round((new Date(iso).getTime() - now.getTime()) / 60_000);
+  if (m <= 0) return 'şimdi';
+  if (m < 60) return `${m} dakika sonra`;
+  const d = new Date(iso);
+  const dayDiff = Math.round(
+    (new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() -
+      new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) /
+      86_400_000,
+  );
+  if (dayDiff === 0) return `${Math.floor(m / 60)} saat sonra`;
+  if (dayDiff === 1) return 'yarın';
+  return `${dayDiff} gün sonra`;
+}
+
+/** "az önce", "1 saat önce", "dün", "3 gün önce". */
+export function agoText(iso: string, now = new Date()): string {
+  const m = Math.round((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (m < 2) return 'az önce';
+  if (m < 60) return `${m} dakika önce`;
+  if (m < 24 * 60) return `${Math.floor(m / 60)} saat önce`;
+  const d = Math.floor(m / (24 * 60));
+  return d === 1 ? 'dün' : `${d} gün önce`;
+}

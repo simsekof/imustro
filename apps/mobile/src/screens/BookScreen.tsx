@@ -1,27 +1,45 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NoteInput, SlotPicker } from '../components/Appointments';
-import { Back, Btn, Chip, Section, Title, ui } from '../components/ui';
-import { fmtWhen } from '../lib/appointments';
+import {
+  Avatar,
+  freeRanges,
+  G,
+  TimeGrid,
+  useWeek,
+  WeekHeader,
+  WeekStrip,
+} from '../components/Agenda';
+import { NoteInput } from '../components/Appointments';
+import { dayKey, fmtDay, fmtTime, loadSlots } from '../lib/appointments';
 import { loadSettings } from '../lib/clientData';
 import { loadMyClients } from '../lib/clients';
 import { useMode } from '../lib/mode';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
 
-/** Uzman: danışana randevu ver. Süreler ayardan (varsayılan 20/30/50), çakışma veritabanında engellenir. */
+/**
+ * Uzman: ajandanın üzerinde randevu ver ya da ertele. Diğer görüşmeler gri,
+ * boşluklar kesikli; boş yere dokununca randevu oturur. Çakışma sunucuda da
+ * engellenir.
+ */
 export function BookScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ client?: string }>();
+  const p = useLocalSearchParams<{ client?: string; move?: string; gun?: string }>();
   const { me, staffWs } = useMode();
+  const w = useWeek(me, staffWs, p.gun ? new Date(p.gun) : undefined);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
-  const [client, setClient] = useState<string | null>(params.client ?? null);
+  const [client, setClient] = useState<string | null>(p.client ?? null);
+  const [picking, setPicking] = useState(!p.client);
+  const [lastSeen, setLastSeen] = useState<string | null>(null);
   const [durations, setDurations] = useState<number[]>([]);
   const [duration, setDuration] = useState<number | null>(null);
-  const [slot, setSlot] = useState<string | null>(null);
+  const [moveOf, setMoveOf] = useState<{ starts_at: string; duration_min: number } | null>(null);
+  const [sel, setSel] = useState(() => dayKey(p.gun ? new Date(p.gun) : new Date()));
+  const [slots, setSlots] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,77 +52,289 @@ export function BookScreen() {
     void loadSettings(staffWs, me).then((get) => {
       const d = [...get('sessions.durations')].sort((a, b) => a - b);
       setDurations(d);
-      setDuration((x) => x ?? d[0] ?? null);
+      setDuration((x) => x ?? d[d.length - 1] ?? null);
     });
   }, [staffWs, me]);
 
+  // Ertelemede süre sabit; danışan ve eski zaman randevudan gelir.
+  useEffect(() => {
+    if (!p.move) return;
+    void supabase
+      .from('appointments')
+      .select('client_id, starts_at, duration_min')
+      .eq('id', p.move)
+      .maybeSingle()
+      .then(({ data }) => {
+        const a = data as { client_id: string; starts_at: string; duration_min: number } | null;
+        if (!a) return;
+        setClient(a.client_id);
+        setPicking(false);
+        setDuration(a.duration_min);
+        setMoveOf(a);
+      });
+  }, [p.move]);
+
+  useEffect(() => {
+    if (!client || !me) return setLastSeen(null);
+    void supabase
+      .from('appointments')
+      .select('starts_at')
+      .eq('client_id', client)
+      .eq('expert_id', me)
+      .eq('status', 'completed')
+      .order('starts_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => setLastSeen((data as { starts_at: string } | null)?.starts_at ?? null));
+  }, [client, me]);
+
+  // Haftanın boş başlangıç saatleri: hafta ya da süre değişince tek istek.
+  const loadWeekSlots = useCallback(async () => {
+    if (!staffWs || !me || !duration) return;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const from = w.start < today ? today : w.start;
+    const days = Math.max(1, 7 - Math.round((from.getTime() - w.start.getTime()) / 86_400_000));
+    try {
+      setSlots(
+        await loadSlots({
+          expertId: me,
+          workspaceId: staffWs,
+          duration,
+          from,
+          days,
+          any: true,
+          ...(p.move ? { except: p.move } : {}),
+        }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [staffWs, me, duration, w.start, p.move]);
+  useEffect(() => {
+    setPicked(null);
+    void loadWeekSlots();
+  }, [loadWeekSlots]);
+
+  const selDate = w.days.find((d) => dayKey(d) === sel) ?? (w.days[0] as Date);
+  const free = useMemo(
+    () =>
+      duration
+        ? freeRanges(
+            slots.filter((x) => dayKey(x) === dayKey(selDate)),
+            duration,
+          )
+        : [],
+    [slots, selDate, duration],
+  );
+  const name = clients.find((c) => c.id === client)?.name ?? 'Danışan';
+
   async function save() {
-    if (!staffWs || !client || !slot || !duration) return;
+    if (!staffWs || !client || !picked || !duration) return;
     setBusy(true);
-    const { error } = await supabase.rpc('book_appointment', {
-      p_workspace_id: staffWs,
-      p_client_id: client,
-      p_starts_at: slot,
-      p_duration: duration,
-      p_note: note.trim(),
-    });
+    const { error } = p.move
+      ? await supabase.rpc('reschedule_appointment', {
+          p_id: p.move,
+          p_starts_at: picked,
+          p_note: note.trim(),
+        })
+      : await supabase.rpc('book_appointment', {
+          p_workspace_id: staffWs,
+          p_client_id: client,
+          p_starts_at: picked,
+          p_duration: duration,
+          p_note: note.trim(),
+        });
     setBusy(false);
-    if (error) return setError(error.message);
+    if (error) {
+      setError(error.message);
+      void w.reload();
+      void loadWeekSlots();
+      return;
+    }
     router.back();
   }
 
+  const card = {
+    backgroundColor: t.surface,
+    borderColor: t.line,
+    borderWidth: 1,
+    borderRadius: 15,
+  };
   return (
-    <ScrollView
-      style={{ backgroundColor: t.bg }}
-      contentContainerStyle={[ui.page, { paddingTop: insets.top + 12 }]}
-    >
-      <Back t={t} label="Geri" />
-      <Title t={t} text="Randevu ver" />
-      <Section t={t} text="Danışan" />
-      <View style={ui.row}>
-        {clients.map((c) => (
-          <Chip
-            key={c.id}
-            t={t}
-            label={c.name}
-            on={c.id === client}
-            onPress={() => setClient(c.id)}
-          />
-        ))}
-        {clients.length === 0 && <Text style={{ color: t.muted }}>Danışan yok.</Text>}
-      </View>
-      <Section t={t} text="Süre" />
-      <View style={ui.row}>
-        {durations.map((d) => (
-          <Chip
-            key={d}
-            t={t}
-            label={`${d} dk`}
-            on={d === duration}
-            onPress={() => setDuration(d)}
-          />
-        ))}
-      </View>
-      <Section t={t} text="Gün ve saat" />
-      {staffWs && duration && (
-        <SlotPicker
-          expertId={me}
-          workspaceId={staffWs}
-          duration={duration}
-          any
-          value={slot}
-          onChange={setSlot}
+    <View style={{ flex: 1, backgroundColor: t.bg }}>
+      <ScrollView
+        contentContainerStyle={{
+          padding: 16,
+          paddingTop: insets.top + 18,
+          gap: 10,
+          paddingBottom: 24,
+        }}
+      >
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
+        >
+          <Text style={{ color: t.text, fontSize: 25, fontWeight: '800' }}>
+            {p.move ? 'Randevuyu ertele' : 'Randevu ver'}
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
+            <Text style={{ color: t.muted, fontSize: 15 }}>Vazgeç</Text>
+          </Pressable>
+        </View>
+
+        {picking ? (
+          <View style={[card, { paddingHorizontal: 14 }]}>
+            <Text style={{ color: t.muted, paddingTop: 12 }}>Danışan seç</Text>
+            {clients.map((c, i) => (
+              <Pressable
+                key={c.id}
+                accessibilityRole="button"
+                onPress={() => {
+                  setClient(c.id);
+                  setPicking(false);
+                }}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 11,
+                  paddingVertical: 10,
+                  borderTopWidth: i ? 1 : 0,
+                  borderColor: t.line,
+                }}
+              >
+                <Avatar name={c.name} />
+                <Text style={{ color: t.text, fontWeight: '700', fontSize: 15.5, flex: 1 }}>
+                  {c.name}
+                </Text>
+                <Text style={{ color: t.muted }}>›</Text>
+              </Pressable>
+            ))}
+            {clients.length === 0 && (
+              <Text style={{ color: t.muted, paddingBottom: 12 }}>Danışan yok.</Text>
+            )}
+          </View>
+        ) : (
+          <View
+            style={[card, { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 11 }]}
+          >
+            <Avatar name={name} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: t.text, fontWeight: '700', fontSize: 15.5 }}>{name}</Text>
+              <Text style={{ color: t.muted, fontSize: 14 }}>
+                {moveOf
+                  ? `Şu an: ${fmtDay(moveOf.starts_at)} ${fmtTime(moveOf.starts_at)}`
+                  : lastSeen
+                    ? `Son görüşme: ${new Date(lastSeen).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}`
+                    : 'Henüz görüşme yapılmadı'}
+              </Text>
+            </View>
+            {!p.move && (
+              <Pressable accessibilityRole="button" onPress={() => setPicking(true)} hitSlop={8}>
+                <Text style={{ color: t.muted, textDecorationLine: 'underline' }}>Değiştir</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        <View style={{ flexDirection: 'row', gap: 7 }}>
+          {durations.map((d) => {
+            const on = d === duration;
+            return (
+              <Pressable
+                key={d}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on, disabled: !!p.move }}
+                disabled={!!p.move}
+                onPress={() => setDuration(d)}
+                style={{
+                  flex: 1,
+                  alignItems: 'center',
+                  padding: 9,
+                  borderRadius: 12,
+                  borderWidth: on ? 2 : 1,
+                  borderColor: on ? G : t.line,
+                  backgroundColor: on ? '#ebf2ee' : t.surface,
+                  opacity: p.move && !on ? 0.4 : 1,
+                }}
+              >
+                <Text style={{ color: on ? G : t.text, fontWeight: '700' }}>{d} dk</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <WeekHeader
+          label={w.label}
+          move={(n) => {
+            w.move(n);
+            setPicked(null);
+            setSel(
+              dayKey(
+                new Date(selDate.getFullYear(), selDate.getMonth(), selDate.getDate() + 7 * n),
+              ),
+            );
+          }}
+          canBack={!w.isThisWeek}
           t={t}
         />
-      )}
-      <NoteInput value={note} onChange={setNote} t={t} />
-      {error && <Text style={{ color: t.error }}>{error}</Text>}
-      <Btn
-        t={t}
-        label={slot ? `Kaydet · ${fmtWhen(slot)}` : 'Kaydet'}
-        disabled={busy || !client || !slot}
-        onPress={() => void save()}
-      />
-    </ScrollView>
+        <WeekStrip
+          loads={w.loads}
+          selected={sel}
+          onSelect={(k) => {
+            setSel(k);
+            setPicked(null);
+          }}
+          t={t}
+        />
+        <TimeGrid
+          date={selDate}
+          appts={w.appts}
+          avail={w.avail}
+          t={t}
+          muted
+          free={free}
+          picked={picked}
+          pickedLabel={name}
+          duration={duration ?? 50}
+          {...(p.move ? { hideId: p.move } : {})}
+          onPick={setPicked}
+        />
+        {free.length === 0 && (
+          <Text style={{ color: t.muted }}>Bu gün boş yer yok; başka bir gün seç.</Text>
+        )}
+        <NoteInput value={note} onChange={setNote} t={t} />
+        {error && <Text style={{ color: t.error }}>{error}</Text>}
+      </ScrollView>
+      <View
+        style={{
+          padding: 16,
+          paddingBottom: insets.bottom + 12,
+          borderTopWidth: 1,
+          borderColor: t.line,
+          backgroundColor: t.surface,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          disabled={!picked || !client || busy}
+          onPress={() => void save()}
+          style={{
+            backgroundColor: G,
+            borderRadius: 13,
+            padding: 13,
+            alignItems: 'center',
+            opacity: !picked || !client || busy ? 0.45 : 1,
+          }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>
+            {picked
+              ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long' })} ${fmtTime(picked)} için ${p.move ? 'ertele' : 'randevu ver'}`
+              : !client
+                ? 'Önce danışan seç'
+                : 'Ajandada boş bir yere dokun'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }

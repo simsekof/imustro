@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  agoText,
   apptReminderPlan,
   dayLoad,
   fmtDuration,
@@ -7,6 +8,7 @@ import {
   hourBuckets,
   initials,
   nextScheduled,
+  untilText,
 } from '../src/lib/apptLogic';
 
 const now = new Date('2026-12-17T09:00:00');
@@ -87,5 +89,15 @@ describe('ajanda', () => {
   it('baş harfler ve süre', () => {
     expect(initials('ayşe nur yılmaz')).toBe('AN');
     expect(fmtDuration(130)).toBe('2 sa 10 dk');
+  });
+});
+
+describe('zaman metinleri', () => {
+  it('sonra / önce', () => {
+    const n = new Date('2026-12-17T13:20:00');
+    expect(untilText('2026-12-17T14:00:00', n)).toBe('40 dakika sonra');
+    expect(untilText('2026-12-18T10:00:00', n)).toBe('yarın');
+    expect(agoText('2026-12-17T12:10:00', n)).toBe('1 saat önce');
+    expect(agoText('2026-12-16T10:00:00', n)).toBe('dün');
   });
 });

@@ -2,6 +2,7 @@
  * Randevu parçaları: kart (ertele / iptal / yapıldı), boş saat seçici ve not
  * penceresi. Danışan ve uzman aynı kartı kullanır; yetki kontrolü veritabanında.
  */
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -96,7 +97,18 @@ export function ApptCard({
       {error && <Text style={{ color: t.error }}>{error}</Text>}
       {a.status === 'scheduled' && (
         <View style={[ui.row, { marginTop: 6 }]}>
-          {future && <Btn t={t} kind="secondary" label="Ertele" onPress={() => setSheet('move')} />}
+          {future && (
+            <Btn
+              t={t}
+              kind="secondary"
+              label="Ertele"
+              onPress={() =>
+                as === 'expert'
+                  ? router.push({ pathname: '/randevu-ver', params: { move: a.id } })
+                  : setSheet('move')
+              }
+            />
+          )}
           {future && (
             <Btn t={t} kind="danger" label="İptal et" onPress={() => setSheet('cancel')} />
           )}
@@ -121,7 +133,7 @@ export function ApptCard({
       <NoteSheet
         open={sheet === 'cancel'}
         title="Randevu iptal edilsin mi?"
-        hint={`${fmtWhen(a.starts_at)} · ${other}. İstersen bir not ekle; karşı taraf görür.`}
+        hint={`${fmtWhen(a.starts_at)} · ${other}. İstersen kısa bir gerekçe yaz; karşı taraf randevu kartında görür.`}
         confirm="İptal et"
         danger
         t={t}
@@ -234,7 +246,7 @@ export function NoteInput({
     <TextInput
       value={value}
       onChangeText={onChange}
-      placeholder="Not (isteğe bağlı)"
+      placeholder="Kısa not / gerekçe (isteğe bağlı, karşı taraf görür)"
       placeholderTextColor={t.muted}
       multiline
       maxLength={1000}

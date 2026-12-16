@@ -1,10 +1,9 @@
 import type { InstrumentDefinition, Scores } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
-import { BookForm } from '../components/BookForm';
 import { MessageThread } from '../components/MessageThread';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, loadAppointments } from '../lib/appointments';
@@ -62,6 +61,10 @@ export function ClientDetailPage() {
   const { current, session } = useAuth();
   const wsId = current?.id ?? null;
   const me = session?.user.id ?? '';
+  const navigate = useNavigate();
+  const clinicMsg = useSetting('messages.enabled', { workspaceId: wsId });
+  const myMsg = useSetting('messages.expert_open', { workspaceId: wsId, expertId: me });
+  const messaging = !!clinicMsg && !!myMsg;
   const [name, setName] = useState('');
   const [appts, setAppts] = useState<Appt[]>([]);
   const [since, setSince] = useState<ActivityItem[]>([]);
@@ -194,12 +197,20 @@ export function ClientDetailPage() {
           {appts
             .filter((a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000)
             .map((a) => (
-              <AppointmentCard key={a.id} a={a} me={me} showClient={false} onChanged={load} />
+              <AppointmentCard
+                key={a.id}
+                a={a}
+                me={me}
+                showClient={false}
+                onChanged={load}
+                onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
+              />
             ))}
-          <details>
-            <summary>Yeni randevu ver</summary>
-            <BookForm workspaceId={wsId} clientId={clientId} onBooked={load} />
-          </details>
+          <div className="row">
+            <button type="button" onClick={() => navigate(`/takvim?danisan=${clientId}`)}>
+              Ajandada randevu ver
+            </button>
+          </div>
         </fieldset>
       )}
 
@@ -207,7 +218,7 @@ export function ClientDetailPage() {
 
       {wsId && clientId && <MoodLog workspaceId={wsId} clientId={clientId} />}
 
-      {wsId && clientId && me && (
+      {wsId && clientId && me && messaging && (
         <fieldset className="card stack" id="mesajlar">
           <legend>Mesajlar</legend>
           <MessageThread workspaceId={wsId} clientId={clientId} me={me} />

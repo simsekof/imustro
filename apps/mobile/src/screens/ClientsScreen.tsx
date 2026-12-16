@@ -1,27 +1,50 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, Text, TextInput } from 'react-native';
+import { RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Card, Title, ui } from '../components/ui';
+import { Tag } from '../components/Agenda';
+import { fmtWhen, loadAppointments } from '../lib/appointments';
 import { loadMyClients } from '../lib/clients';
 import { useMode } from '../lib/mode';
 import { useTheme } from '../theme';
+import { List, Row } from './ExpertHomeScreen';
 
-/** Uzmanın danışanları (yönetici: kurumdakilerin hepsi; süzme sunucuda). */
+interface ClientRow {
+  id: string;
+  name: string;
+  next: string | null;
+}
+
+/** Uzmanın danışanları: baş harfli yuvarlak, sıradaki görüşme. */
 export function ClientsScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { staffWs } = useMode();
-  const [rows, setRows] = useState<{ id: string; name: string }[] | null>(null);
+  const { me, staffWs } = useMode();
+  const [rows, setRows] = useState<ClientRow[] | null>(null);
   const [q, setQ] = useState('');
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    if (!staffWs) return;
+    if (!staffWs || !me) return;
     setRefreshing(true);
-    setRows(await loadMyClients(staffWs).catch(() => []));
-    setRefreshing(false);
-  }, [staffWs]);
+    try {
+      const [cs, appts] = await Promise.all([
+        loadMyClients(staffWs),
+        loadAppointments({ as: 'expert', me, from: new Date(), limit: 300 }),
+      ]);
+      setRows(
+        cs.map((c) => ({
+          ...c,
+          next:
+            appts.find((a) => a.client_id === c.id && a.status === 'scheduled')?.starts_at ?? null,
+        })),
+      );
+    } catch {
+      setRows([]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [staffWs, me]);
   useFocusEffect(
     useCallback(() => {
       void load();
@@ -34,10 +57,20 @@ export function ClientsScreen() {
   return (
     <ScrollView
       style={{ backgroundColor: t.bg }}
-      contentContainerStyle={[ui.page, { paddingTop: insets.top + 16 }]}
+      contentContainerStyle={{
+        padding: 16,
+        paddingTop: insets.top + 18,
+        gap: 11,
+        paddingBottom: 32,
+      }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} />}
     >
-      <Title t={t} text="Danışanlar" />
+      <View>
+        <Text style={{ color: t.muted, fontSize: 14 }}>
+          {rows ? `${rows.length} danışan` : ' '}
+        </Text>
+        <Text style={{ color: t.text, fontSize: 25, fontWeight: '800' }}>Danışanlarım</Text>
+      </View>
       <TextInput
         value={q}
         onChangeText={setQ}
@@ -46,18 +79,31 @@ export function ClientsScreen() {
         style={{
           borderWidth: 1,
           borderColor: t.line,
-          borderRadius: 12,
-          padding: 10,
+          borderRadius: 13,
+          padding: 11,
           color: t.text,
           backgroundColor: t.surface,
+          fontSize: 15,
         }}
       />
-      {rows && shown.length === 0 && <Text style={{ color: t.muted }}>Danışan bulunamadı.</Text>}
-      {shown.map((r) => (
-        <Card key={r.id} t={t} onPress={() => router.push(`/danisan/${r.id}`)}>
-          <Text style={{ color: t.text, fontWeight: '700', fontSize: 16 }}>{r.name}</Text>
-        </Card>
-      ))}
+      <List t={t} empty={rows ? 'Danışan bulunamadı.' : 'Yükleniyor…'}>
+        {shown.map((r) => (
+          <Row
+            key={r.id}
+            t={t}
+            name={r.name}
+            detail={r.next ? `Sıradaki: ${fmtWhen(r.next)}` : 'Planlı görüşme yok'}
+            onPress={() => router.push({ pathname: '/danisan/[id]', params: { id: r.id } })}
+            right={
+              r.next ? (
+                <Tag label="Planlı" />
+              ) : (
+                <Text style={{ color: t.muted, fontSize: 18 }}>›</Text>
+              )
+            }
+          />
+        ))}
+      </List>
     </ScrollView>
   );
 }

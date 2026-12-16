@@ -16,9 +16,11 @@ interface Slot {
 export function AvailabilityEditor({
   workspaceId,
   expertId,
+  onSaved,
 }: {
   workspaceId: string;
   expertId: string;
+  onSaved?: () => void;
 }) {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [busy, setBusy] = useState(false);
@@ -59,6 +61,7 @@ export function AvailabilityEditor({
     });
     setBusy(false);
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: 'Kaydedildi' });
+    if (!error) onSaved?.();
   }
 
   return (

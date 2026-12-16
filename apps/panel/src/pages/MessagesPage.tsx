@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
+import { useSetting } from '../lib/useSetting';
 
 interface Conv {
   clientId: string;
@@ -14,8 +15,13 @@ interface Conv {
 
 /** Yazışmalar: danışan başına son mesaj ve okunmamış sayısı (tek sorgu). */
 export function MessagesPage() {
-  const { session } = useAuth();
+  const { session, current } = useAuth();
   const me = session?.user.id ?? '';
+  const clinic = useSetting('messages.enabled', { workspaceId: current?.id ?? null });
+  const mine = useSetting('messages.expert_open', {
+    workspaceId: current?.id ?? null,
+    expertId: me,
+  });
   const [convs, setConvs] = useState<Conv[]>([]);
 
   useEffect(() => {
@@ -55,6 +61,13 @@ export function MessagesPage() {
   return (
     <section className="stack">
       <h1>Mesajlar</h1>
+      {!(clinic && mine) && (
+        <p className="card">
+          Mesajlaşma kapalı: danışanlar size yazamaz, iletişim yalnız randevu erteleme ve iptal
+          notuyla olur.{' '}
+          {clinic ? <Link to="/profil">Profilim’den açabilirsiniz.</Link> : 'Kurumunuz kapattı.'}
+        </p>
+      )}
       <p className="muted">
         Yazışmayı açmak için danışana tıklayın. Yeni yazışma danışanın sayfasından başlar. Mesajlar
         yalnız siz ve danışan arasındadır; kurum yöneticisi içeriği göremez.

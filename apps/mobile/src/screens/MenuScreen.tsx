@@ -11,7 +11,8 @@ export function MenuScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [moodShown, setMoodShown] = useState(true);
-  const { mode, canSwitch, setMode } = useMode();
+  const { mode, canSwitch, setMode, myMessaging, clinicMessaging, setMyMessaging } = useMode();
+  const [msgError, setMsgError] = useState<string | null>(null);
   const expert = mode === 'expert';
 
   useFocusEffect(
@@ -33,6 +34,32 @@ export function MenuScreen() {
           hint="Bu hesabın iki rolü var; ekranlar role göre değişir"
           onPress={() => setMode(expert ? 'client' : 'expert')}
         />
+      )}
+      {expert && (
+        <View
+          style={[styles.card, styles.row, { backgroundColor: t.surface, borderColor: t.line }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.label, { color: t.text }]}>
+              Danışanlarım bana mesaj yazabilsin
+            </Text>
+            <Text style={{ color: t.muted }}>
+              {!clinicMessaging
+                ? 'Kurumun mesajlaşmayı kapattı.'
+                : myMessaging
+                  ? 'Açık: danışanlarınla yazışabilirsin.'
+                  : 'Kapalı: iletişim yalnız randevu erteleme ve iptal notuyla olur. Eski mesajlar silinmez.'}
+            </Text>
+            {msgError && <Text style={{ color: t.error }}>{msgError}</Text>}
+          </View>
+          <Switch
+            value={clinicMessaging && myMessaging}
+            disabled={!clinicMessaging}
+            trackColor={{ true: t.accent }}
+            onValueChange={(v) => void setMyMessaging(v).then(setMsgError)}
+            accessibilityLabel="Danışanlarım bana mesaj yazabilsin"
+          />
+        </View>
       )}
       {expert ? (
         <MenuItem

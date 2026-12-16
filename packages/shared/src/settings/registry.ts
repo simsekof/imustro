@@ -511,6 +511,16 @@ export const SETTINGS = {
     default: true,
     scopes: ['workspace', 'global'],
   },
+  'messages.expert_open': {
+    type: 'boolean',
+    category: 'client_app',
+    label: 'Danışanlarım bana mesaj yazabilsin',
+    description:
+      'Uzman kendisi açıp kapatır. Kapalıyken iletişim yalnız randevu erteleme ve iptal notuyla olur.',
+    unit: 'none',
+    default: false,
+    scopes: ['expert', 'workspace', 'global'],
+  },
   'client_app.mood_enabled': {
     type: 'boolean',
     category: 'client_app',

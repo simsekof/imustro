@@ -20,11 +20,14 @@ export function AppointmentCard({
   me,
   showClient = true,
   onChanged,
+  onMove,
 }: {
   a: Appt;
   me: string;
   showClient?: boolean;
   onChanged: () => void;
+  /** Verilirse "Ertele" ajandada boş yer seçtirir. */
+  onMove?: (a: Appt) => void;
 }) {
   const [mode, setMode] = useState<null | 'move' | 'cancel'>(null);
   const [when, setWhen] = useState(localInput(new Date(a.starts_at)));
@@ -69,7 +72,8 @@ export function AppointmentCard({
       </div>
       {notes.map((e) => (
         <small key={e.created_at} className="muted">
-          {EVENT_LABEL[e.kind]} · {e.actor_id === a.client_id ? 'danışan' : 'uzman'}: “{e.note}”
+          {EVENT_LABEL[e.kind]} · {e.actor_id === a.client_id ? 'danışan' : 'uzman'} notu: “{e.note}
+          ”
         </small>
       ))}
       {a.status === 'scheduled' && (
@@ -79,7 +83,7 @@ export function AppointmentCard({
               <button
                 type="button"
                 className="secondary"
-                onClick={() => setMode(mode === 'move' ? null : 'move')}
+                onClick={() => (onMove ? onMove(a) : setMode(mode === 'move' ? null : 'move'))}
               >
                 Ertele
               </button>
