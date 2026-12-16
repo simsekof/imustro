@@ -89,7 +89,13 @@ export function TeamPage() {
       </p>
       {error && <p className="error">{error}</p>}
       {current?.kind === 'platform' && <OrgInvites />}
-      {wsId && <InviteForm workspaceId={wsId} onCreated={load} />}
+      {wsId && (
+        <InviteForm
+          workspaceId={wsId}
+          onCreated={load}
+          title={current?.kind === 'platform' ? 'Imustro ekibine kişi ekle' : 'Yeni davet kodu'}
+        />
+      )}
       <InviteList invites={invites} onChanged={load} />
       <MemberList title={`Ekip (${staff.length})`} people={staff} onChanged={load} />
       <MemberList title={`Danışanlar (${clients.length})`} people={clients} onChanged={load} />
@@ -205,7 +211,15 @@ function OrgInvites() {
 
 const ROLE_ORDER: Role[] = ['owner', 'admin', 'expert', 'client'];
 
-function InviteForm({ workspaceId, onCreated }: { workspaceId: string; onCreated: () => void }) {
+function InviteForm({
+  workspaceId,
+  onCreated,
+  title,
+}: {
+  workspaceId: string;
+  onCreated: () => void;
+  title: string;
+}) {
   const defaultDays = useSetting('team.invite_valid_days', { workspaceId });
   const [role, setRole] = useState<Role>('client');
   const [maxUses, setMaxUses] = useState('1');
@@ -246,7 +260,7 @@ function InviteForm({ workspaceId, onCreated }: { workspaceId: string; onCreated
 
   return (
     <fieldset className="card stack">
-      <legend>Yeni davet kodu</legend>
+      <legend>{title}</legend>
       <div className="row">
         <label>
           Rol
