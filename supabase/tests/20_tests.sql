@@ -633,4 +633,13 @@ select t.as_anon();
 select t.ok(public.check_invite('SOLOAB2345') is null, 'kullanılmış kod geçersiz');
 rollback;
 
+-- Ekranı tamamlama
+begin; select t.as_user(:C1);
+select public.complete_page('00000000-0000-4000-b000-000000000051');
+select public.complete_page('00000000-0000-4000-b000-000000000051');
+select t.ok((select count(*) from public.journey_events where type = 'page.completed') = 1, 'ekran tamamlama bir kez yazılır');
+select t.as_user(:C2);
+select t.throws($$select public.complete_page('00000000-0000-4000-b000-000000000051')$$, 'başkasının haftasındaki ekran tamamlanamaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

@@ -14,6 +14,8 @@ interface WeekState {
   title: string;
   seq: number;
   items: WeekItem[];
+  /** Bu hafta denemesinde tamamlanan ekranlar. */
+  done: Set<string>;
   /** Danışanın kliniği: uygulama içi markalama (tek uygulama, klinik adı ve rengi). */
   brand: { name: string; color: string } | null;
 }
@@ -31,7 +33,7 @@ async function loadWeek(): Promise<WeekState | null> {
   const { data, error } = await supabase
     .from('enrollment_weeks')
     .select(
-      'seq, enrollment:enrollments(workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
+      'id, enrollment_id, seq, enrollment:enrollments(workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
     )
     .eq('state', 'open')
     .order('seq', { ascending: false })
@@ -40,6 +42,12 @@ async function loadWeek(): Promise<WeekState | null> {
   if (error) throw error;
   if (!data?.week) return null;
   const week = data.week as unknown as { title: string; pages: PageRow[] };
+  const { data: ev } = await supabase
+    .from('journey_events')
+    .select('payload')
+    .eq('enrollment_id', data.enrollment_id as string)
+    .eq('type', 'page.completed')
+    .eq('payload->>ewId', data.id as string);
   const b = (
     data.enrollment as unknown as { workspace: { workspace_branding: Brand | null } | null } | null
   )?.workspace?.workspace_branding;
@@ -47,6 +55,7 @@ async function loadWeek(): Promise<WeekState | null> {
     title: week.title,
     seq: data.seq as number,
     items: buildWeekItems(week.pages),
+    done: new Set((ev ?? []).map((r) => String((r.payload as { pageId?: string }).pageId))),
     brand: b ? { name: b.display_name, color: b.primary_color } : null,
   };
 }
@@ -224,11 +233,12 @@ export function ThisWeekScreen() {
         <Pressable
           accessibilityRole="button"
           style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
-          onPress={() => {
-            /* Sayfa oynatıcı Aşama 2'de */
-          }}
+          onPress={() => router.push(`/sayfa/${item.pageId}`)}
         >
-          <Text style={[styles.cardTitle, { color: t.text }]}>{item.title}</Text>
+          <Text style={[styles.cardTitle, { color: t.text }]}>
+            {state?.done.has(item.pageId) ? '✓ ' : ''}
+            {item.title}
+          </Text>
           <Text style={{ color: t.muted }}>
             {item.dayLabel} · {KIND_LABEL[item.kind]}
             {item.minutes ? ` · ${item.minutes} dk` : ''}
