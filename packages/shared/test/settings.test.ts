@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_MODELS,
   checkSettingInvariants,
+  moodOptions,
   resolveAll,
   resolveSetting,
   SETTING_KEYS,
@@ -213,5 +214,17 @@ describe('medya ayarları veritabanıyla uyumlu', () => {
     expect(Number(m?.[3])).toBe(SETTINGS['media.max_audio_mb'].default);
     const q = /global_setting\('media\.workspace_quota_mb', '(\d+)'\)/.exec(sql);
     expect(Number(q?.[1])).toBe(SETTINGS['media.workspace_quota_mb'].default);
+  });
+});
+
+describe('duygular', () => {
+  it('ayardaki listeyi kataloğa göre süzer, tekrarı atar', () => {
+    expect(moodOptions(['sad', 'yok', 'sad', 'happy']).map((m) => m.key)).toEqual(['sad', 'happy']);
+  });
+  it('duygu listesi ayarı en az 2, tekrar yok', () => {
+    const sch = settingSchema(SETTINGS['client_app.moods']);
+    expect(sch.safeParse(['happy']).success).toBe(false);
+    expect(sch.safeParse(['happy', 'happy']).success).toBe(false);
+    expect(sch.safeParse(['happy', 'sad', 'calm']).success).toBe(true);
   });
 });

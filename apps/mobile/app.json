@@ -29,7 +29,29 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-video",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "ImustroWidget",
+              "displayName": "Imustro",
+              "description": "Bugün nasılsın? ve seçtiğin günlük adımlar",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"],
+                "initialLayout": "./src/widgets/ImustroWidget.ios.tsx"
+              },
+              "android": {
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "initialLayout": "./src/widgets/ImustroWidget.android.tsx"
+              }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

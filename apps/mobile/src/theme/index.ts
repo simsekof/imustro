@@ -8,6 +8,8 @@ const light = {
   muted: '#6b6b66',
   line: '#e3e3de',
   accent: '#3d6b5a',
+  accentSoft: '#eef4f1',
+  accentDeep: '#2f5747',
   error: '#b3261e',
 };
 const dark = {
@@ -17,6 +19,8 @@ const dark = {
   muted: '#a3a39c',
   line: '#33332f',
   accent: '#7fb59f',
+  accentSoft: '#22302a',
+  accentDeep: '#2f5747',
   error: '#f2b8b5',
 };
 export type Theme = typeof light;

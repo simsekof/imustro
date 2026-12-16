@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
 import { ClientProgram } from './ClientProgram';
 import { ExerciseLog } from './ExerciseLog';
+import { MoodLog } from './MoodLog';
 
 interface AssignmentRow {
   id: string;
@@ -150,6 +151,8 @@ export function ClientDetailPage() {
       {error && <p className="error">{error}</p>}
 
       {wsId && clientId && <ClientProgram workspaceId={wsId} clientId={clientId} />}
+
+      {wsId && clientId && <MoodLog workspaceId={wsId} clientId={clientId} />}
 
       {wsId && clientId && (
         <ExerciseLog

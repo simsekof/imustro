@@ -693,4 +693,31 @@ select t.as_user(:C2);
 select t.throws($$select public.practice_content('00000000-0000-4000-b000-0000000000a2')$$, 'programında olmayan egzersiz okunamaz');
 rollback;
 
+-- ===================== Duygu kayıtları (paylaşım gizliliği) =====================
+begin; select t.as_user(:C1);
+insert into public.mood_entries (mood, note) values ('sad', 'gizli not');
+insert into public.mood_entries (mood, note, shared) values ('anxious', 'paylaşılan not', true);
+select t.ok((select count(*) from public.mood_entries) = 2, 'danışan kendi duygu kayıtlarını görür');
+select t.ok((select workspace_id from public.mood_entries limit 1) = :WA, 'çalışma alanı danışanın kliniğinden gelir');
+select t.throws($$update public.mood_entries set mood = 'happy'$$, 'duygu sonradan değiştirilemez');
+select t.throws($$insert into public.mood_entries (workspace_id, mood) values ('00000000-0000-4000-d000-00000000000b', 'sad')$$, 'başka kliniğe kayıt yazılamaz');
+select t.as_user(:E);
+select t.ok((select count(*) from public.mood_entries) = 1, 'uzman yalnız paylaşılan kaydı görür');
+select t.ok((select note from public.mood_entries) = 'paylaşılan not', 'paylaşılmayan not uzmana görünmez');
+update public.mood_entries set note = 'x';
+select t.ok((select note from public.mood_entries) = 'paylaşılan not', 'uzman notu değiştiremez');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.mood_entries) = 1, 'klinik yöneticisi yalnız paylaşılanı görür');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.mood_entries) = 0, 'başka klinik hiçbir kaydı görmez');
+select t.as_user(:P);
+select t.ok((select count(*) from public.mood_entries) = 0, 'platform yöneticisi duygu kayıtlarını görmez');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.mood_entries) = 0, 'diğer danışan göremez');
+select t.as_user(:C1);
+update public.mood_entries set shared = false;
+select t.as_user(:E);
+select t.ok((select count(*) from public.mood_entries) = 0, 'danışan paylaşımı geri alınca uzman göremez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

@@ -8,11 +8,12 @@ export type ParseResult = { ok: true; value: unknown } | { ok: false; error: str
 
 export function toInput(def: SettingDef, value: unknown): string {
   if (def.type === 'int_list') return (value as readonly number[]).join(', ');
+  if (def.type === 'enum_list') return (value as readonly string[]).join(',');
   return String(value);
 }
 
 export function parseInput(def: SettingDef, raw: string): ParseResult {
-  const text = raw.trim();
+  const text = def.type === 'text' ? raw : raw.trim();
   let value: unknown;
   switch (def.type) {
     case 'int':
@@ -24,7 +25,11 @@ export function parseInput(def: SettingDef, raw: string): ParseResult {
       break;
     case 'enum':
     case 'time':
+    case 'text':
       value = text;
+      break;
+    case 'enum_list':
+      value = text === '' ? [] : text.split(',');
       break;
     case 'int_list': {
       const parts = text === '' ? [] : text.split(/[,\s]+/).filter(Boolean);
@@ -40,6 +45,10 @@ export function parseInput(def: SettingDef, raw: string): ParseResult {
       return { ok: false, error: `${def.min} ile ${def.max} arasında olmalı` };
     }
     if (def.type === 'time') return { ok: false, error: 'Saat SS:DD biçiminde olmalı' };
+    if (def.type === 'text')
+      return { ok: false, error: `Boş olamaz, en fazla ${def.maxLength} karakter` };
+    if (def.type === 'enum_list')
+      return { ok: false, error: `${def.minItems} ile ${def.maxItems} arasında seçim yapın` };
     return { ok: false, error: 'Geçersiz değer' };
   }
   return { ok: true, value: r.data };
@@ -64,4 +73,5 @@ export const CATEGORY_LABEL: Record<SettingDef['category'], string> = {
   team: 'Ekip ve davetler',
   ai: 'Yapay zekâ',
   media: 'Medya dosyaları',
+  client_app: 'Danışan uygulaması',
 };

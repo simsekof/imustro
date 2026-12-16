@@ -1,0 +1,299 @@
+import { moodOptions } from '@imustro/shared';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MoodSheet } from '../components/MoodSheet';
+import {
+  loadMe,
+  loadSettings,
+  loadTasks,
+  loadWeek,
+  maybeRefreshReminders,
+  syncWeeks,
+} from '../lib/clientData';
+import {
+  greeting,
+  type HomeCounts,
+  homeCounts,
+  type TileKind,
+  tileSubtitle,
+  widgetSnapshot,
+} from '../lib/home';
+import { getPrefs, setPrefs } from '../lib/prefs';
+import { pushWidget, rememberCounts } from '../lib/widget';
+import { type Theme, useTheme } from '../theme';
+
+interface HomeState {
+  name: string;
+  brand: { name: string; color: string } | null;
+  counts: HomeCounts;
+  moodEnabled: boolean;
+  moods: ReturnType<typeof moodOptions>;
+  prompt: string;
+  shareDefault: boolean;
+}
+
+const TILES: { kind: TileKind; title: string; icon: string; tint: string; ink: string }[] = [
+  { kind: 'program', title: 'Program', icon: '▷', tint: '#e3eee8', ink: '#3d6b5a' },
+  { kind: 'exercise', title: 'Egzersiz', icon: '♡', tint: '#fdecdf', ink: '#b5653a' },
+  { kind: 'homework', title: 'Ödev', icon: '✎', tint: '#f3ead0', ink: '#8a6d1c' },
+  { kind: 'scale', title: 'Ölçek', icon: '▥', tint: '#e2eaf5', ink: '#3f6290' },
+];
+
+const TILE_ROUTE = {
+  program: '/program',
+  exercise: '/liste/egzersiz',
+  homework: '/liste/odev',
+  scale: '/liste/olcek',
+} as const;
+
+export function HomeScreen() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ duygu?: string }>();
+  const [s, setS] = useState<HomeState | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncWeeks();
+      const [me, w, tk, prefs] = await Promise.all([loadMe(), loadWeek(), loadTasks(), getPrefs()]);
+      const get = await loadSettings(me.workspaceId);
+      const counts = homeCounts(w, tk.tasks, tk.last, new Date());
+      const moods = moodOptions(get('client_app.moods'));
+      const moodEnabled = get('client_app.mood_enabled');
+      setS({
+        name: me.name,
+        brand: w?.brand ?? null,
+        counts,
+        moodEnabled,
+        moods,
+        prompt: get('client_app.mood_prompt'),
+        shareDefault: get('client_app.mood_share_default'),
+      });
+      setHidden(prefs.moodHidden);
+      setError(null);
+      rememberCounts(counts);
+      void pushWidget(widgetSnapshot(prefs.widget, moods, counts, moodEnabled));
+      void maybeRefreshReminders(tk, w);
+    } catch {
+      setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
+  // Widget'taki bir yüze dokununca: imustro://?duygu=sad
+  useEffect(() => {
+    if (params.duygu && s?.moods.some((m) => m.key === params.duygu)) {
+      setOpen(params.duygu);
+      router.setParams({ duygu: undefined });
+    }
+  }, [params.duygu, s?.moods]);
+
+  async function hide() {
+    setHidden(true);
+    await setPrefs({ moodHidden: true });
+  }
+
+  function emergency() {
+    Alert.alert(
+      'Acil durum',
+      'Kendine ya da bir başkasına zarar verme tehlikesi varsa hemen 112 Acil Çağrı Merkezi’ni ara.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: '112’yi ara',
+          style: 'destructive',
+          onPress: () => void Linking.openURL('tel:112'),
+        },
+      ],
+    );
+  }
+
+  const showMood = !!s?.moodEnabled && !hidden && s.moods.length > 0;
+  return (
+    <>
+      <ScrollView
+        style={{ backgroundColor: t.bg }}
+        contentContainerStyle={[styles.page, { paddingTop: insets.top + 16 }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+      >
+        <View style={styles.top}>
+          <View style={{ flex: 1 }}>
+            {s?.brand && (
+              <Text style={[styles.brand, { color: s.brand.color }]}>{s.brand.name}</Text>
+            )}
+            <Text style={{ color: t.muted, fontSize: 14 }}>{greeting(new Date())}</Text>
+            <Text style={[styles.hello, { color: t.text }]}>
+              {s?.name ? `Merhaba ${s.name}` : 'Merhaba'}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Acil durum"
+            onPress={emergency}
+            style={styles.sos}
+            hitSlop={8}
+          >
+            <Text style={styles.sosText}>Acil</Text>
+          </Pressable>
+        </View>
+
+        {error && <Text style={{ color: t.error }}>{error}</Text>}
+
+        {showMood && s && (
+          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
+            <View style={styles.cardHead}>
+              <Text style={[styles.cardTitle, { color: t.text }]}>Bugün nasıl hissediyorsun?</Text>
+              <Pressable onPress={() => void hide()} hitSlop={10} accessibilityRole="button">
+                <Text style={{ color: t.muted, textDecorationLine: 'underline' }}>Gizle</Text>
+              </Pressable>
+            </View>
+            <View style={styles.moods}>
+              {s.moods.map((m) => (
+                <Pressable
+                  key={m.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={m.label}
+                  onPress={() => setOpen(m.key)}
+                  style={[styles.mood, { borderColor: t.line, backgroundColor: t.surface }]}
+                >
+                  <Text style={{ fontSize: 28 }}>{m.emoji}</Text>
+                  <Text style={{ color: t.muted, fontSize: 12 }}>{m.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {saved && (
+              <Text style={{ color: t.accent, fontWeight: '600' }}>
+                Kaydedildi. Notlarına Menü › Duygu notlarım’dan ulaşabilirsin.
+              </Text>
+            )}
+          </View>
+        )}
+
+        <View style={styles.grid}>
+          {TILES.map((tile) => (
+            <Tile
+              key={tile.kind}
+              tile={tile}
+              counts={s?.counts ?? null}
+              next={s?.counts.next === tile.kind}
+              t={t}
+            />
+          ))}
+        </View>
+      </ScrollView>
+      {s && (
+        <MoodSheet
+          mood={open}
+          moods={s.moods}
+          prompt={s.prompt}
+          shareDefault={s.shareDefault}
+          t={t}
+          onClose={(ok) => {
+            setOpen(null);
+            setSaved(ok);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Tile({
+  tile,
+  counts,
+  next,
+  t,
+}: {
+  tile: (typeof TILES)[number];
+  counts: HomeCounts | null;
+  next: boolean;
+  t: Theme;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push(TILE_ROUTE[tile.kind])}
+      style={[
+        styles.tile,
+        {
+          backgroundColor: t.surface,
+          borderColor: next ? t.accent : t.line,
+          borderWidth: next ? 2 : 1,
+        },
+      ]}
+    >
+      <View style={[styles.icon, { backgroundColor: tile.tint }]}>
+        <Text style={{ color: tile.ink, fontWeight: '800', fontSize: 15 }}>{tile.icon}</Text>
+      </View>
+      <Text style={[styles.tileTitle, { color: t.text }]}>{tile.title}</Text>
+      <Text style={{ color: next ? t.accent : t.muted, fontSize: 13 }}>
+        {counts ? tileSubtitle(tile.kind, counts) : ' '}
+        {next ? ' · Sıradaki' : ''}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { paddingHorizontal: 16, paddingBottom: 32, gap: 14 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  brand: { fontSize: 13, fontWeight: '700', letterSpacing: 0.3 },
+  hello: { fontSize: 28, fontWeight: '800', marginTop: 2 },
+  sos: {
+    backgroundColor: '#fde8e8',
+    borderColor: '#f3c4c4',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    marginTop: 4,
+  },
+  sosText: { color: '#b3261e', fontWeight: '700' },
+  card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  cardTitle: { fontSize: 16, fontWeight: '700' },
+  moods: { flexDirection: 'row', gap: 8 },
+  mood: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 14,
+    alignItems: 'center',
+    paddingVertical: 10,
+    gap: 2,
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tile: { width: '47.5%', borderRadius: 16, padding: 14, minHeight: 118, gap: 4 },
+  icon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  tileTitle: { fontSize: 17, fontWeight: '700' },
+});

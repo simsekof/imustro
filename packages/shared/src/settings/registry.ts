@@ -12,6 +12,7 @@
  * `price_lists` ve `revenue_splits` tablolarındadır (bkz. money/).
  */
 import { z } from 'zod';
+import { MOOD_CATALOG, MOOD_KEYS } from '../domain/mood.js';
 
 /**
  * Bir ayarın geçerli olabileceği kapsamlar, darından genişine.
@@ -40,7 +41,8 @@ interface BaseDef<T> {
     | 'assessments'
     | 'team'
     | 'ai'
-    | 'media';
+    | 'media'
+    | 'client_app';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -62,6 +64,16 @@ export type SettingDef =
     })
   /** Günün saati 'SS:DD' (danışanın yerel saati). */
   | (BaseDef<string> & { type: 'time' })
+  /** Serbest metin (danışana gösterilen açıklamalar gibi). */
+  | (BaseDef<string> & { type: 'text'; maxLength: number })
+  /** Sabit bir seçenek kümesinden sıralı seçim (ör. gösterilecek duygular). */
+  | (BaseDef<readonly string[]> & {
+      type: 'enum_list';
+      options: readonly string[];
+      optionLabels?: Readonly<Record<string, string>>;
+      minItems: number;
+      maxItems: number;
+    })
   | (BaseDef<readonly number[]> & {
       type: 'int_list';
       min: number;
@@ -458,6 +470,51 @@ export const SETTINGS = {
     options: ['weekly', 'biweekly'],
     scopes: ['global'],
   },
+  'client_app.mood_enabled': {
+    type: 'boolean',
+    category: 'client_app',
+    label: '"Bugün nasıl hissediyorsun?" kartı',
+    description:
+      'Danışanın ana ekranında duygu kartı gösterilsin mi? Danışan kartı kendi ekranından da gizleyebilir.',
+    unit: 'none',
+    default: true,
+    scopes: ['workspace', 'global'],
+  },
+  'client_app.moods': {
+    type: 'enum_list',
+    category: 'client_app',
+    label: 'Gösterilecek duygular',
+    description: 'Ana ekranda ve widgetta bu sırayla görünür.',
+    unit: 'none',
+    default: ['happy', 'angry', 'sad', 'anxious'],
+    options: MOOD_KEYS,
+    optionLabels: Object.fromEntries(
+      MOOD_KEYS.map((k) => [k, `${MOOD_CATALOG[k].emoji} ${MOOD_CATALOG[k].label}`]),
+    ),
+    minItems: 2,
+    maxItems: 5,
+    scopes: ['workspace', 'global'],
+  },
+  'client_app.mood_prompt': {
+    type: 'text',
+    category: 'client_app',
+    label: 'Duygu yazma alanındaki açıklama',
+    description: 'Danışan bir duyguya dokununca yazma alanının üstünde görünen metin.',
+    unit: 'none',
+    default:
+      'Lütfen neler yaşadığınızı ayrıntılı şekilde anlatarak sürecinize katkı sağlayabilir, dilerseniz bu notlarınızı uzmanınızla paylaşabilirsiniz.',
+    maxLength: 400,
+    scopes: ['workspace', 'global'],
+  },
+  'client_app.mood_share_default': {
+    type: 'boolean',
+    category: 'client_app',
+    label: '"Uzmanımla paylaş" başlangıçta açık',
+    description: 'Kapalıyken danışan her not için paylaşımı kendisi açar (önerilen).',
+    unit: 'none',
+    default: false,
+    scopes: ['workspace', 'global'],
+  },
 } as const satisfies Record<string, SettingDef>;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -470,9 +527,13 @@ type ValueOf<D> = D extends { type: 'int' }
       ? O
       : D extends { type: 'time' }
         ? string
-        : D extends { type: 'int_list' }
-          ? readonly number[]
-          : never;
+        : D extends { type: 'text' }
+          ? string
+          : D extends { type: 'enum_list' }
+            ? readonly string[]
+            : D extends { type: 'int_list' }
+              ? readonly number[]
+              : never;
 
 export type SettingValue<K extends SettingKey> = ValueOf<(typeof SETTINGS)[K]>;
 
@@ -493,6 +554,14 @@ export function settingSchema(def: SettingDef): z.ZodType {
       return z.enum(def.options as [string, ...string[]]);
     case 'time':
       return z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
+    case 'text':
+      return z.string().trim().min(1).max(def.maxLength);
+    case 'enum_list':
+      return z
+        .array(z.enum(def.options as [string, ...string[]]))
+        .min(def.minItems)
+        .max(def.maxItems)
+        .refine((a) => new Set(a).size === a.length, 'Aynı seçenek iki kez seçilemez');
     case 'int_list':
       return z.array(z.number().int().min(def.min).max(def.max)).max(def.maxItems);
   }

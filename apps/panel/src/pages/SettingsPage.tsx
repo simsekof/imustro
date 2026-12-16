@@ -165,6 +165,7 @@ const CATEGORY_ORDER: SettingDef['category'][] = [
   'assessments',
   'team',
   'media',
+  'client_app',
   'ai',
   'payments',
 ];
@@ -178,6 +179,7 @@ const CATEGORY_HINT: Partial<Record<SettingDef['category'], string>> = {
   team: 'Davetler',
   media: 'Dosya boyutları, kota',
   ai: 'Word/PDF içe aktarma',
+  client_app: 'Ana ekran, duygu kartı',
   payments: 'Ödeme dönemi',
 };
 
@@ -245,6 +247,34 @@ function SettingRow({
               </option>
             ))}
           </select>
+        ) : def.type === 'text' ? (
+          <textarea
+            id={id}
+            rows={3}
+            maxLength={def.maxLength}
+            value={raw}
+            onChange={(e) => setRaw(e.target.value)}
+          />
+        ) : def.type === 'enum_list' ? (
+          <span className="row">
+            {def.options.map((o) => {
+              const sel = raw === '' ? [] : raw.split(',');
+              return (
+                <label key={o} className="row">
+                  <input
+                    type="checkbox"
+                    checked={sel.includes(o)}
+                    onChange={(e) =>
+                      setRaw(
+                        (e.target.checked ? [...sel, o] : sel.filter((x) => x !== o)).join(','),
+                      )
+                    }
+                  />
+                  {def.optionLabels?.[o] ?? o}
+                </label>
+              );
+            })}
+          </span>
         ) : def.type === 'time' ? (
           <input id={id} type="time" value={raw} onChange={(e) => setRaw(e.target.value)} />
         ) : def.type === 'boolean' ? (
