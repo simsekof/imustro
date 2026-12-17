@@ -247,6 +247,11 @@ export async function syncWeeks(force = false): Promise<void> {
 }
 
 /** Yerel hatırlatmaları en çok 5 dakikada bir yeniden kurar. */
+/** Hesap değişince: bir sonraki açılışta günlük hatırlatmalar hemen yeniden kurulsun. */
+export function resetReminderThrottle(): void {
+  lastRemind = 0;
+}
+
 export async function maybeRefreshReminders(
   t: Awaited<ReturnType<typeof loadTasks>>,
   w: WeekState | null,

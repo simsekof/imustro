@@ -61,9 +61,11 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
 export function Tag({
   label,
   kind = 'ok',
+  small = false,
 }: {
   label: string;
   kind?: 'ok' | 'alert' | 'warn' | 'onDark';
+  small?: boolean;
 }) {
   const [bg, fg] =
     kind === 'alert'
@@ -75,9 +77,16 @@ export function Tag({
           : ['#ebf2ee', G];
   return (
     <View
-      style={{ backgroundColor: bg, borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 }}
+      style={{
+        backgroundColor: bg,
+        borderRadius: 99,
+        paddingHorizontal: small ? 8 : 10,
+        paddingVertical: small ? 3 : 4,
+      }}
     >
-      <Text style={{ color: fg, fontSize: 13, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ color: fg, fontSize: small ? 12 : 13, fontWeight: '700' }} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }

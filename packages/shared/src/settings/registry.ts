@@ -78,7 +78,13 @@ export type SettingDef =
       type: 'int_list';
       min: number;
       max: number;
+      /** En az kaç değer (yoksa 0: liste boş bırakılabilir). */
+      minItems?: number;
       maxItems: number;
+      /** Panelde "+ {itemLabel} ekle" düğmesi için (ör. 'Hatırlatma'). */
+      itemLabel?: string;
+      /** Birimden sonra gösterilen kısa ek (ör. 'önce' → "24 saat önce"). */
+      itemSuffix?: string;
     });
 
 /** Yapay zekâ içe aktarmada seçilebilecek modeller (veritabanı da aynı listeyi denetler). */
@@ -251,6 +257,8 @@ export const SETTINGS = {
     min: 5,
     max: 10080,
     maxItems: 4,
+    itemLabel: 'Hatırlatma',
+    itemSuffix: 'önce',
     scopes: ['project', 'workspace', 'global'],
   },
   'sessions.durations': {
@@ -262,7 +270,9 @@ export const SETTINGS = {
     default: [20, 30, 50],
     min: 10,
     max: 180,
+    minItems: 1,
     maxItems: 6,
+    itemLabel: 'Süre',
     scopes: ['expert', 'workspace', 'global'],
   },
   'sessions.client_change_min_hours': {
@@ -614,7 +624,11 @@ export function settingSchema(def: SettingDef): z.ZodType {
         .max(def.maxItems)
         .refine((a) => new Set(a).size === a.length, 'Aynı seçenek iki kez seçilemez');
     case 'int_list':
-      return z.array(z.number().int().min(def.min).max(def.max)).max(def.maxItems);
+      return z
+        .array(z.number().int().min(def.min).max(def.max))
+        .min(def.minItems ?? 0)
+        .max(def.maxItems)
+        .refine((a) => new Set(a).size === a.length, 'Aynı değer iki kez girilemez');
   }
 }
 

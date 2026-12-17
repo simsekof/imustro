@@ -1,6 +1,7 @@
-import { useColorScheme } from 'react-native';
-
-/** Sakin, nötr palet; açık ve koyu tema. Ana ekranda klinik dil yok. */
+/**
+ * Sakin, nötr palet. Uygulama şimdilik HEP açık temayla açılır (onaylı tasarım);
+ * koyu palet ileride düzgün bir koyu tema için duruyor, kullanılmıyor.
+ */
 const light = {
   bg: '#f7f7f5',
   surface: '#ffffff',
@@ -12,7 +13,7 @@ const light = {
   accentDeep: '#2f5747',
   error: '#b3261e',
 };
-const dark = {
+export const dark = {
   bg: '#161615',
   surface: '#1f1f1d',
   text: '#ececea',
@@ -24,4 +25,4 @@ const dark = {
   error: '#f2b8b5',
 };
 export type Theme = typeof light;
-export const useTheme = (): Theme => (useColorScheme() === 'dark' ? dark : light);
+export const useTheme = (): Theme => light;

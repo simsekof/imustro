@@ -9,6 +9,8 @@ export interface Prefs {
   moodHidden: boolean;
   mode?: 'client' | 'expert';
   widget: WidgetPrefs;
+  /** Hatırlatmaları kurulmuş kişinin kimliği; başka kişi girince eskiler silinir. */
+  reminderOwner?: string;
 }
 
 const KEY = 'imustro.prefs';

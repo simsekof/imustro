@@ -34,15 +34,28 @@ export function parseInput(def: SettingDef, raw: string): ParseResult {
     case 'int_list': {
       const parts = text === '' ? [] : text.split(/[,\s]+/).filter(Boolean);
       if (parts.some((p) => !/^\d+$/.test(p)))
-        return { ok: false, error: 'Virgülle ayrılmış tam sayılar girin' };
-      value = parts.map(Number);
+        return { ok: false, error: 'Her satıra bir tam sayı girin' };
+      const nums = parts.map(Number);
+      if (new Set(nums).size !== nums.length)
+        return { ok: false, error: 'Aynı değer iki kez girilmiş' };
+      if (nums.length < (def.minItems ?? 0))
+        return { ok: false, error: `En az ${def.minItems} değer olmalı` };
+      if (nums.length > def.maxItems)
+        return { ok: false, error: `En fazla ${def.maxItems} değer girilebilir` };
+      value = nums;
       break;
     }
   }
   const r = settingSchema(def).safeParse(value);
   if (!r.success) {
-    if (def.type === 'int' || def.type === 'int_list') {
+    if (def.type === 'int')
       return { ok: false, error: `${def.min} ile ${def.max} arasında olmalı` };
+    if (def.type === 'int_list') {
+      const u = listUnits(def);
+      return {
+        ok: false,
+        error: `Her değer ${formatAmount(def.min, u)} ile ${formatAmount(def.max, u)} arasında olmalı`,
+      };
     }
     if (def.type === 'time') return { ok: false, error: 'Saat SS:DD biçiminde olmalı' };
     if (def.type === 'text')
@@ -75,3 +88,55 @@ export const CATEGORY_LABEL: Record<SettingDef['category'], string> = {
   media: 'Medya dosyaları',
   client_app: 'Danışan uygulaması',
 };
+
+// ── Sayı listesi (int_list) satır düzenleyicisi ─────────────────────────────
+// Kayıt biçimi değişmez (ör. dakika dizisi [1440, 15]); ekranda her değer ayrı
+// satır, dakika ayarlarında okunur birimle (1440 → "24 saat").
+
+export interface ListUnit {
+  mult: number;
+  label: string;
+}
+export interface ListRow {
+  n: string;
+  mult: number;
+}
+
+/** Seçilebilir birimler; ayarın üst sınırını aşan birim (ör. süre için gün) gösterilmez. */
+export function listUnits(def: Extract<SettingDef, { type: 'int_list' }>): ListUnit[] {
+  if (def.unit !== 'minute') return [{ mult: 1, label: unitLabel(def) }];
+  return [
+    { mult: 1, label: 'dakika' },
+    { mult: 60, label: 'saat' },
+    { mult: 1440, label: 'gün' },
+  ].filter((u) => u.mult === 1 || u.mult <= def.max);
+}
+
+/**
+ * Değeri tam bölen en büyük birim; ama 1 gün "24 saat" olarak gösterilir
+ * (insanlar öyle söyler). 2880 → 2 gün, 1440 → 24 saat, 90 → 90 dakika.
+ */
+function pickUnit(v: number, units: readonly ListUnit[]): ListUnit {
+  const fit = [...units].reverse().find((x) => v % x.mult === 0 && (x.mult !== 1440 || v >= 2880));
+  return fit ?? units[0] ?? { mult: 1, label: '' };
+}
+
+export function toRows(def: Extract<SettingDef, { type: 'int_list' }>, values: readonly number[]) {
+  const units = listUnits(def);
+  return values.map((v): ListRow => {
+    const u = pickUnit(v, units);
+    return { n: String(v / u.mult), mult: u.mult };
+  });
+}
+
+/** Satırları parseInput'un anladığı metne çevirir; boş/hatalı satır hata verdirir. */
+export function rowsToInput(rows: readonly ListRow[]): string {
+  return rows
+    .map((r) => (/^\d+$/.test(r.n.trim()) ? String(Number(r.n) * r.mult) : '?'))
+    .join(', ');
+}
+
+export function formatAmount(v: number, units: readonly ListUnit[]): string {
+  const u = pickUnit(v, units);
+  return `${v / u.mult}${u.label ? ` ${u.label}` : ''}`;
+}

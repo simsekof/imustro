@@ -1,5 +1,6 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/tabs';
-import { ActivityIndicator, type ColorValue, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { useAuth } from '../../auth/AuthProvider';
 import { useMode } from '../../lib/mode';
 import { isConfigured } from '../../lib/supabase';
@@ -10,6 +11,10 @@ import { useTheme } from '../../theme';
  * Alt sekmeler role göre: danışan Bugün/Programım/Randevu/Mesajlar/Menü,
  * uzman Bugün/Danışanlar/Randevu/Mesajlar/Menü. Gizli sekme href: null.
  */
+
+// Ionicons'ta hem dolu hem -outline hâli olan adlar; tür denetimi ikisini de doğrular.
+type IconBase = 'home' | 'document-text' | 'people' | 'calendar' | 'chatbubble' | 'menu';
+
 export default function TabsLayout() {
   const t = useTheme();
   const { loading, session } = useAuth();
@@ -32,9 +37,14 @@ export default function TabsLayout() {
   }
   if (!session) return <LoginScreen />;
   const expert = mode === 'expert';
-  const icon = (glyph: string) => ({
-    tabBarIcon: ({ color }: { color: ColorValue }) => (
-      <Text style={{ color, fontSize: 18, fontWeight: '700' }}>{glyph}</Text>
+  // Çizgi simgeler (Ionicons, Expo Go'da hazır); seçili sekmede dolu hâli.
+  const icon = (name: IconBase) => ({
+    tabBarIcon: ({ focused, size }: { focused: boolean; size: number }) => (
+      <Ionicons
+        name={focused ? name : `${name}-outline`}
+        color={focused ? t.accent : t.muted}
+        size={size - 2}
+      />
     ),
   });
   return (
@@ -46,29 +56,33 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: t.surface, borderTopColor: t.line },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Bugün', ...icon('⌂') }} />
+      <Tabs.Screen name="index" options={{ title: 'Bugün', ...icon('home') }} />
       <Tabs.Screen
         name="program"
-        options={{ title: 'Programım', ...icon('▤'), ...(expert ? { href: null } : {}) }}
+        options={{
+          title: 'Programım',
+          ...icon('document-text'),
+          ...(expert ? { href: null } : {}),
+        }}
       />
       <Tabs.Screen
         name="danisanlar"
-        options={{ title: 'Danışanlar', ...icon('☺'), ...(expert ? {} : { href: null }) }}
+        options={{ title: 'Danışanlar', ...icon('people'), ...(expert ? {} : { href: null }) }}
       />
       <Tabs.Screen
         name="randevu"
-        options={{ title: expert ? 'Ajanda' : 'Randevu', ...icon('◷') }}
+        options={{ title: expert ? 'Ajanda' : 'Randevu', ...icon('calendar') }}
       />
       <Tabs.Screen
         name="mesajlar"
         options={{
           title: 'Mesajlar',
-          ...icon('✉'),
+          ...icon('chatbubble'),
           ...(messagesOn ? {} : { href: null }),
           ...(unread > 0 ? { tabBarBadge: unread } : {}),
         }}
       />
-      <Tabs.Screen name="menu" options={{ title: 'Menü', ...icon('≡') }} />
+      <Tabs.Screen name="menu" options={{ title: 'Menü', ...icon('menu') }} />
     </Tabs>
   );
 }

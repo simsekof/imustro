@@ -67,11 +67,13 @@ export interface ApptReminder {
 
 /**
  * Yaklaşan görüşmeler için yerel hatırlatmalar (ayar: sessions.reminder_offsets_minutes).
- * Geçmişe düşen ya da iptal edilen randevu için kurulmaz. Metin nötr: uzman adı yok.
+ * Geçmişe düşen ya da iptal edilen randevu için kurulmaz. Metin nötr: uzman ya da
+ * danışan adı, klinik bilgisi yok (kilit ekranında görünür). Danışan ve uzman için aynı.
+ * offsets randevunun kliniğine göre değişebilir (fonksiyon olarak verilir).
  */
-export function apptReminderPlan(
-  list: readonly Pick<Appt, 'id' | 'starts_at' | 'status'>[],
-  offsets: readonly number[],
+export function apptReminderPlan<A extends Pick<Appt, 'id' | 'starts_at' | 'status'>>(
+  list: readonly A[],
+  offsets: readonly number[] | ((a: A) => readonly number[]),
   now: Date,
   max = 12,
 ): ApptReminder[] {
@@ -79,7 +81,8 @@ export function apptReminderPlan(
   for (const a of list) {
     if (a.status !== 'scheduled') continue;
     const start = new Date(a.starts_at).getTime();
-    for (const m of offsets) {
+    // Aynı dakika iki kez yazılmışsa tek hatırlatma kurulur.
+    for (const m of new Set(typeof offsets === 'function' ? offsets(a) : offsets)) {
       const at = new Date(start - m * 60_000);
       if (at.getTime() <= now.getTime()) continue;
       const when = m >= 1440 ? fmtShort(a.starts_at) : `${fmtTime(a.starts_at)}`;

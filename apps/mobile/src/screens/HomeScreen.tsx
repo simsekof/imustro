@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { moodOptions } from '@imustro/shared';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -13,14 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MoodSheet } from '../components/MoodSheet';
-import {
-  type Appt,
-  apptReminderPlan,
-  fmtShort,
-  fmtWhen,
-  loadAppointments,
-  nextScheduled,
-} from '../lib/appointments';
+import { type Appt, fmtShort, fmtWhen, loadAppointments, nextScheduled } from '../lib/appointments';
+import { refreshApptReminders } from '../lib/apptReminders';
 import {
   loadMe,
   loadSettings,
@@ -38,7 +33,6 @@ import {
   widgetSnapshot,
 } from '../lib/home';
 import { useMode } from '../lib/mode';
-import { syncApptReminders } from '../lib/notifications';
 import { getPrefs, setPrefs } from '../lib/prefs';
 import { pushWidget, rememberAppt, rememberCounts } from '../lib/widget';
 import { type Theme, useTheme } from '../theme';
@@ -54,14 +48,18 @@ interface HomeState {
   next: Appt | null;
 }
 
-const TILES: { kind: TileKind; title: string; icon: string; tint: string; ink: string }[] = [
-  { kind: 'program', title: 'Program', icon: '▷', tint: '#e3eee8', ink: '#3d6b5a' },
-  { kind: 'exercise', title: 'Egzersiz', icon: '♡', tint: '#fdecdf', ink: '#b5653a' },
-  { kind: 'homework', title: 'Ödev', icon: '✎', tint: '#f3ead0', ink: '#8a6d1c' },
-  { kind: 'scale', title: 'Ölçek', icon: '▥', tint: '#e2eaf5', ink: '#3f6290' },
+const TILES: {
+  kind: TileKind;
+  title: string;
+  icon: 'play-outline' | 'heart-outline' | 'create-outline' | 'bar-chart-outline';
+  tint: string;
+  ink: string;
+}[] = [
+  { kind: 'program', title: 'Program', icon: 'play-outline', tint: '#e3eee8', ink: '#3d6b5a' },
+  { kind: 'exercise', title: 'Egzersiz', icon: 'heart-outline', tint: '#fdecdf', ink: '#b5653a' },
+  { kind: 'homework', title: 'Ödev', icon: 'create-outline', tint: '#f3ead0', ink: '#8a6d1c' },
+  { kind: 'scale', title: 'Ölçek', icon: 'bar-chart-outline', tint: '#e2eaf5', ink: '#3f6290' },
 ];
-
-let lastApptPlan = '';
 
 const TILE_ROUTE = {
   program: '/program',
@@ -121,13 +119,8 @@ export function HomeScreen() {
       rememberCounts(counts);
       rememberAppt(apptText);
       void pushWidget(widgetSnapshot(prefs.widget, moods, counts, moodEnabled, apptText));
-      // Görüşme hatırlatmaları telefonda kurulur; plan değişmediyse dokunulmaz.
-      const plan = apptReminderPlan(appts, get('sessions.reminder_offsets_minutes'), new Date());
-      const key = JSON.stringify(plan);
-      if (key !== lastApptPlan) {
-        lastApptPlan = key;
-        void syncApptReminders(plan);
-      }
+      // Görüşme hatırlatmaları (danışan + uzman rolü birlikte) ayrı modülde yenilenir.
+      void refreshApptReminders();
       void maybeRefreshReminders(tk, w);
     } catch {
       setError('Şu an yüklenemedi. Aşağı çekerek yeniden dene.');
@@ -302,7 +295,7 @@ function Tile({
       ]}
     >
       <View style={[styles.icon, { backgroundColor: tile.tint }]}>
-        <Text style={{ color: tile.ink, fontWeight: '800', fontSize: 15 }}>{tile.icon}</Text>
+        <Ionicons name={tile.icon} color={tile.ink} size={17} />
       </View>
       <Text style={[styles.tileTitle, { color: t.text }]}>{tile.title}</Text>
       <Text style={{ color: next ? t.accent : t.muted, fontSize: 13 }}>

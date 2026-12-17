@@ -29,6 +29,18 @@ describe('randevu hatırlatmaları', () => {
     expect(plan.map((p) => p.id)).toEqual(['a-1440', 'a-15']);
     expect(plan[0]?.body).toContain('Yaklaşan görüşmen');
   });
+  it('kliniğe göre farklı zamanlar; aynı dakika bir kez', () => {
+    const plan = apptReminderPlan(
+      [
+        { id: 'a', ws: 'k1', starts_at: at(14), status: 'scheduled' as const },
+        { id: 'b', ws: 'k2', starts_at: at(16), status: 'scheduled' as const },
+      ],
+      (a) => (a.ws === 'k1' ? [60, 60] : [120]),
+      now,
+    );
+    expect(plan.map((p) => p.id)).toEqual(['a-60', 'b-120']);
+    expect(plan.every((p) => !/k1|k2/.test(p.body))).toBe(true);
+  });
   it('en fazla N bildirim', () => {
     const list = Array.from({ length: 10 }, (_, i) => ({
       id: `x${i}`,

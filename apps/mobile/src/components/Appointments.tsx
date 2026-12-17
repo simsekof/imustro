@@ -22,6 +22,7 @@ import {
   loadSlots,
   STATUS_LABEL,
 } from '../lib/appointments';
+import { refreshApptReminders } from '../lib/apptReminders';
 import { supabase } from '../lib/supabase';
 import type { Theme } from '../theme';
 import { Btn, Card, Chip, Pill, ui } from './ui';
@@ -62,7 +63,10 @@ export function ApptCard({
   async function close(status: 'completed' | 'no_show') {
     const { error } = await supabase.rpc('close_appointment', { p_id: a.id, p_status: status });
     if (error) setError(error.message);
-    else onChanged();
+    else {
+      void refreshApptReminders();
+      onChanged();
+    }
   }
 
   return (
@@ -141,6 +145,7 @@ export function ApptCard({
         onConfirm={async (note) => {
           const { error } = await supabase.rpc('cancel_appointment', { p_id: a.id, p_note: note });
           if (error) return error.message;
+          void refreshApptReminders();
           setSheet(null);
           onChanged();
           return null;
@@ -291,6 +296,7 @@ function MoveSheet({
     });
     setBusy(false);
     if (error) return setError(error.message);
+    void refreshApptReminders();
     setSlot(null);
     setNote('');
     onClose(true);

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { isValidElement, useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, G, Tag } from '../components/Agenda';
@@ -125,8 +125,8 @@ export function ExpertHomeScreen() {
       contentContainerStyle={[st.page, { paddingTop: insets.top + 18 }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} />}
     >
-      <View style={st.row}>
-        <View style={{ flex: 1 }}>
+      <View style={[st.row, { alignItems: 'flex-start' }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: t.muted, fontSize: 14 }}>
             {new Date().toLocaleDateString('tr-TR', {
               weekday: 'long',
@@ -134,9 +134,18 @@ export function ExpertHomeScreen() {
               month: 'long',
             })}
           </Text>
-          <Text style={[st.h1, { color: t.text }]}>{name ? `Merhaba ${name}` : 'Merhaba'}</Text>
+          <Text
+            style={[st.h1, { color: t.text }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          >
+            {name ? `Merhaba ${name}` : 'Merhaba'}
+          </Text>
         </View>
-        <Tag label={todayCount ? `${todayCount} görüşme` : 'Bugün görüşme yok'} />
+        <View style={{ paddingTop: 2 }}>
+          <Tag small label={todayCount ? `Bugün ${todayCount} görüşme` : 'Görüşme yok'} />
+        </View>
       </View>
       {error && <Text style={{ color: t.error }}>{error}</Text>}
 
@@ -233,7 +242,15 @@ export function List({
       ]}
     >
       {children.length ? (
-        children
+        // Ayırıcı çizgi satırların ARASINDA; son satırın altında çizgi yok.
+        children.map((c, i) => (
+          <View
+            key={isValidElement(c) && c.key != null ? c.key : `row-${String(i)}`}
+            style={i > 0 ? { borderTopWidth: 1, borderColor: t.line } : undefined}
+          >
+            {c}
+          </View>
+        ))
       ) : (
         <Text style={{ color: t.muted, paddingVertical: 10 }}>{empty}</Text>
       )}
@@ -257,11 +274,7 @@ export function Row({
   icon?: React.ReactNode;
 }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={[st.item, { borderColor: t.line }]}
-    >
+    <Pressable accessibilityRole="button" onPress={onPress} style={st.item}>
       {icon ?? <Avatar name={name} />}
       <View style={{ flex: 1 }}>
         <Text style={{ color: t.text, fontWeight: '700', fontSize: 15.5 }}>{name}</Text>
@@ -292,7 +305,5 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 11,
     paddingVertical: 10,
-    borderBottomWidth: 1,
-    marginBottom: -1,
   },
 });

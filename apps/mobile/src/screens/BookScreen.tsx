@@ -13,6 +13,7 @@ import {
 } from '../components/Agenda';
 import { NoteInput } from '../components/Appointments';
 import { dayKey, fmtDay, fmtTime, loadSlots } from '../lib/appointments';
+import { refreshApptReminders } from '../lib/apptReminders';
 import { loadSettings } from '../lib/clientData';
 import { loadMyClients } from '../lib/clients';
 import { useMode } from '../lib/mode';
@@ -152,6 +153,7 @@ export function BookScreen() {
       void loadWeekSlots();
       return;
     }
+    void refreshApptReminders();
     router.back();
   }
 

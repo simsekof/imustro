@@ -5,6 +5,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from '../auth/AuthProvider';
+import { refreshApptReminders, setReminderOwner } from './apptReminders';
 import { loadSettings } from './clientData';
 import { unreadCount } from './messages';
 import { getPrefs, setPrefs } from './prefs';
@@ -52,7 +53,7 @@ const EMPTY: ModeState = {
 const Ctx = createContext<ModeState>(EMPTY);
 
 export function ModeProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
   const [s, setS] = useState<
     Omit<ModeState, 'setMode' | 'refreshUnread' | 'unread' | 'setMyMessaging' | 'messagesOn'> & {
       clientOn: boolean;
@@ -105,6 +106,18 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       });
     })();
   }, [uid]);
+
+  // Görüşme hatırlatmaları: oturum belli olunca kişiyi bildir (değiştiyse eskiler
+  // silinir), sonra açılışta ve uygulama her öne geldiğinde yenile.
+  useEffect(() => {
+    if (loading) return;
+    void setReminderOwner(uid).then(() => refreshApptReminders());
+    if (!uid) return;
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void refreshApptReminders();
+    });
+    return () => sub.remove();
+  }, [uid, loading]);
 
   const refreshUnread = useCallback(() => {
     if (uid) void unreadCount(uid).then(setUnread);

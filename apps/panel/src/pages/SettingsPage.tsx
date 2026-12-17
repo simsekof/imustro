@@ -12,7 +12,16 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { CATEGORY_LABEL, parseInput, toInput, unitLabel } from '../lib/settingsForm';
+import {
+  CATEGORY_LABEL,
+  type ListRow,
+  listUnits,
+  parseInput,
+  rowsToInput,
+  toInput,
+  toRows,
+  unitLabel,
+} from '../lib/settingsForm';
 import { supabase } from '../lib/supabase';
 
 interface Row {
@@ -282,10 +291,17 @@ function SettingRow({
             <option value="true">Açık</option>
             <option value="false">Kapalı</option>
           </select>
+        ) : def.type === 'int_list' ? (
+          <IntListEditor
+            id={id}
+            def={def}
+            initial={resolved.value as readonly number[]}
+            onChange={setRaw}
+          />
         ) : (
           <input id={id} inputMode="numeric" value={raw} onChange={(e) => setRaw(e.target.value)} />
         )}
-        {unit && <span className="muted">{unit}</span>}
+        {unit && def.type !== 'int_list' && <span className="muted">{unit}</span>}
         <button
           type="button"
           disabled={busy || raw === toInput(def, resolved.value)}
@@ -304,6 +320,88 @@ function SettingRow({
         </small>
       </div>
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/**
+ * Sayı listesi ayarı: her değer ayrı satır (sayı + birim + Sil), altta
+ * "+ … ekle". Kayıt biçimi aynı kalır (ör. dakika dizisi); doğrulama parseInput'ta.
+ */
+function IntListEditor({
+  id,
+  def,
+  initial,
+  onChange,
+}: {
+  id: string;
+  def: Extract<SettingDef, { type: 'int_list' }>;
+  initial: readonly number[];
+  onChange: (raw: string) => void;
+}) {
+  const units = listUnits(def);
+  const [rows, setRows] = useState<ListRow[]>(() => toRows(def, initial));
+  // Kayıttan sonra (ya da kapsam değişince) gelen değerle yeniden başla.
+  useEffect(() => setRows(toRows(def, initial)), [def, initial]);
+  const update = (next: ListRow[]) => {
+    setRows(next);
+    onChange(rowsToInput(next));
+  };
+  const first = units[0]?.mult ?? 1;
+  return (
+    <div className="int-list">
+      {rows.map((r, i) => (
+        // Satırların kimliği yok; sıra değişmediği için konum anahtar olarak yeterli.
+        // biome-ignore lint/suspicious/noArrayIndexKey: satırlar yalnız sondan eklenir/silinir
+        <div className="row" key={i}>
+          <input
+            id={i === 0 ? id : undefined}
+            aria-label={`${def.itemLabel ?? 'Değer'} ${i + 1}`}
+            inputMode="numeric"
+            className="int-list-n"
+            value={r.n}
+            onChange={(e) =>
+              update(rows.map((x, j) => (j === i ? { ...x, n: e.target.value } : x)))
+            }
+          />
+          {units.length > 1 ? (
+            <select
+              aria-label="Birim"
+              value={r.mult}
+              onChange={(e) =>
+                update(rows.map((x, j) => (j === i ? { ...x, mult: Number(e.target.value) } : x)))
+              }
+            >
+              {units.map((u) => (
+                <option key={u.mult} value={u.mult}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            units[0]?.label && <span className="muted">{units[0].label}</span>
+          )}
+          {def.itemSuffix && <span className="muted">{def.itemSuffix}</span>}
+          <button
+            type="button"
+            className="link"
+            disabled={rows.length <= (def.minItems ?? 0)}
+            onClick={() => update(rows.filter((_, j) => j !== i))}
+          >
+            Sil
+          </button>
+        </div>
+      ))}
+      {rows.length === 0 && <span className="muted">Hiç yok</span>}
+      {rows.length < def.maxItems && (
+        <button
+          type="button"
+          className="link"
+          onClick={() => update([...rows, { n: '', mult: first }])}
+        >
+          + {def.itemLabel ?? 'Değer'} ekle
+        </button>
+      )}
     </div>
   );
 }

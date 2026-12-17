@@ -60,7 +60,8 @@ const APPT_PREFIX = 'imustro-randevu-';
 
 /**
  * Görüşme hatırlatmaları ayrı kimlik önekiyle kurulur: günlük hatırlatma
- * sınırına takılmaz, iptal/erteleme sonrası bir sonraki açılışta yenilenir.
+ * sınırına takılmaz. Planı apptReminders.ts çıkarır (açılış, öne gelme, randevu
+ * verme/erteleme/iptal sonrası).
  */
 export async function syncApptReminders(
   plan: readonly { id: string; at: Date; body: string }[],
@@ -85,5 +86,22 @@ export async function syncApptReminders(
       });
   } catch {
     // Kurulamazsa sessizce geç; bir sonraki açılışta yeniden denenir.
+  }
+}
+
+/**
+ * Hesap ya da kişi değişince: bu telefonda önceki kişi için kurulmuş bütün
+ * Imustro hatırlatmaları (günlük + görüşme) silinir.
+ */
+export async function clearAllReminders(): Promise<void> {
+  try {
+    const pending = await Notifications.getAllScheduledNotificationsAsync();
+    await Promise.all(
+      pending
+        .filter((p) => p.identifier.startsWith(PREFIX) || p.identifier.startsWith(APPT_PREFIX))
+        .map((p) => Notifications.cancelScheduledNotificationAsync(p.identifier)),
+    );
+  } catch {
+    // Silinemezse bir sonraki kurulum zaten kendi önekini temizler.
   }
 }

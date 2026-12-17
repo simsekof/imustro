@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.2.0",
+    "@expo/vector-icons": "^15.1.1",
     "@imustro/shared": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",
     "expo": "~58.1.2",

@@ -1563,3 +1563,14 @@ a.conv {
   border-radius: 15px;
   padding: 12px;
 }
+
+/* Sayı listesi ayarı: her değer bir satır */
+.int-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.int-list-n {
+  width: 70px;
+}
