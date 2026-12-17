@@ -1574,3 +1574,9 @@ a.conv {
 .int-list-n {
   width: 70px;
 }
+
+/* Ölçek uyarısı: kırmızı kenarlı kart */
+.alert-card {
+  border-color: #e3a6a1;
+  border-left: 4px solid #a3201a;
+}

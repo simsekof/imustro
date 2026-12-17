@@ -85,7 +85,14 @@ export function ExpertHomeScreen() {
             detail: x.title,
             tag: 'Uyarı',
             kind: 'alert' as const,
-            go: () => router.push({ pathname: '/danisan/[id]', params: { id: x.clientId } }),
+            go: () => {
+              const rid = x.responseId;
+              router.push(
+                rid
+                  ? { pathname: '/yanit/[id]', params: { id: rid } }
+                  : { pathname: '/danisan/[id]', params: { id: x.clientId } },
+              );
+            },
           })),
         ...unclosed.map((a) => ({
           key: a.id,

@@ -800,4 +800,47 @@ select t.as_user(:C1);
 select t.ok((select answers is not null and scores is not null from public.my_assessment_history() limit 1), 'izin verilince puan ve yanıt görünür');
 rollback;
 
+-- ===================== Ölçeğe özel uyarı puanı =====================
+\set INS '''00000000-0000-4000-f000-000000000001'''
+begin; select t.as_user(:C1);
+select t.throws($$select public.set_instrument_alerts($$ || quote_literal(:WA) || $$, $$ || quote_literal(:INS) || $$, '{"total":{"op":"gte","value":10}}')$$, 'danışan uyarı puanı giremez');
+select t.as_user(:OB);
+select t.throws($$select public.set_instrument_alerts($$ || quote_literal(:WA) || $$, $$ || quote_literal(:INS) || $$, '{"total":{"op":"gte","value":10}}')$$, 'başka klinik uyarı puanı giremez');
+select t.as_user(:E);
+select t.throws($$select public.set_instrument_alerts($$ || quote_literal(:WA) || $$, $$ || quote_literal(:INS) || $$, '{"total":{"op":"ge","value":10}}')$$, 'geçersiz yön reddedilir');
+select t.throws($$select public.set_instrument_alerts($$ || quote_literal(:WA) || $$, $$ || quote_literal(:INS) || $$, '{"total":{"op":"gte","value":"10"}}')$$, 'sayı olmayan değer reddedilir');
+-- Sınırda (16 ve üstü) ve alt ölçek "ve altı"
+select public.set_instrument_alerts(:WA, :INS, '{"total":{"op":"gte","value":16},"kaygi":{"op":"lte","value":1}}');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.instrument_alerts) = 0, 'danışan uyarı puanını göremez');
+select public.submit_assessment(:IV, :ANS::jsonb, :ASG) as ra \gset
+select t.ok(:'ra' not like '%alert%', 'danışana dönen yanıtta uyarı bilgisi yok');
+select t.ok((select count(*) from public.assessment_alerts) = 0, 'danışan uyarıyı göremez');
+select t.as_user(:E);
+select t.ok((select jsonb_array_length(hits) from public.assessment_alerts where response_id = (:'ra'::jsonb ->> 'responseId')::uuid) = 1, 'sınırda (16 = 16) uyarı doğar, alt ölçek 2 > 1 uyarmaz');
+-- Programsız atamasız doldurma: toplam 2, sınırın (16) altında
+select t.as_user(:C1);
+select public.submit_assessment(:IV, '{"q1":0,"q2":3,"q4":2}'::jsonb, null, null, :WA) as rb \gset
+select t.as_user(:E);
+select t.ok(not exists (select 1 from public.assessment_alerts a, jsonb_array_elements(a.hits) h where a.response_id = (:'rb'::jsonb ->> 'responseId')::uuid and h ->> 'scale' = 'total'), 'sınırın altında toplam puan uyarmaz');
+-- Yayındaki ölçekte yeni sürüm açmadan "ve altı" sınırı
+select public.set_instrument_alerts(:WA, :INS, '{"total":{"op":"lte","value":2}}');
+select t.as_user(:C1);
+select public.submit_assessment(:IV, '{"q1":0,"q2":3,"q4":2}'::jsonb, null, null, :WA) as rc \gset
+select t.as_user(:E);
+select t.ok((select hits -> 0 ->> 'op' from public.assessment_alerts where response_id = (:'rc'::jsonb ->> 'responseId')::uuid) = 'lte', 've altı yönü: düşük puan uyarır (programsız doldurma)');
+select t.ok((select hits -> 0 ->> 'op' from public.assessment_alerts where response_id = (:'ra'::jsonb ->> 'responseId')::uuid) = 'gte', 'değişiklik eski doldurmaların uyarısını etkilemez');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.assessment_alerts) >= 2, 'klinik yöneticisi uyarıları görür');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.assessment_alerts) = 0, 'başka klinik uyarıları göremez');
+select t.as_user(:P);
+select t.ok((select count(*) from public.assessment_alerts) = 0, 'KVKK: platform yöneticisi uyarıları göremez');
+select t.as_user(:E);
+select public.set_instrument_alerts(:WA, :INS, '{}');
+select t.ok((select count(*) from public.instrument_alerts) = 0, 'boş bırakınca uyarı puanı kalkar');
+reset role;
+select t.throws($$update public.assessment_alerts set hits = '[]'$$, 'uyarı kaydı sonradan değiştirilemez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

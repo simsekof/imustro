@@ -48,6 +48,12 @@ export function HomePage() {
           {current.brand.displayName} · {KIND_LABEL[current.kind]}
         </p>
       )}
+      {activity.some((x) => x.kind === 'alert') && (
+        <fieldset className="card stack alert-card">
+          <legend>İlgilenmen gerekenler</legend>
+          <ActivityList items={activity.filter((x) => x.kind === 'alert')} showClient />
+        </fieldset>
+      )}
       <fieldset className="card stack">
         <legend>Bugünkü görüşmeler</legend>
         {today.length === 0 ? (
@@ -65,7 +71,7 @@ export function HomePage() {
       )}
       <fieldset className="card stack">
         <legend>Son 7 günde gelenler</legend>
-        <ActivityList items={activity} showClient />
+        <ActivityList items={activity.filter((x) => x.kind !== 'alert')} showClient />
       </fieldset>
     </section>
   );

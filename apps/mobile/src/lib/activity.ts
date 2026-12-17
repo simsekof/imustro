@@ -1,4 +1,4 @@
-import { isMoodKey, MOOD_CATALOG } from '@imustro/shared';
+import { type AlertHit, describeHits, isMoodKey, MOOD_CATALOG } from '@imustro/shared';
 import { supabase } from './supabase';
 
 export interface ActivityItem {
@@ -54,19 +54,41 @@ export async function loadActivity(o: {
   let j = supabase
     .from('journey_events')
     .select(
-      'id, at, enrollment:enrollments!inner(client_id, workspace_id, client:profiles!enrollments_client_id_fkey(display_name))',
+      'id, at, payload, enrollment:enrollments!inner(client_id, workspace_id, client:profiles!enrollments_client_id_fkey(display_name))',
     )
     .eq('type', 'expert.alert')
     .eq('enrollment.workspace_id', o.workspaceId)
     .gte('at', iso)
     .order('at', { ascending: false })
     .limit(lim);
+  // Ölçeğe özel uyarı puanını aşan doldurmalar (danışan göremez; RLS).
+  let al = supabase
+    .from('assessment_alerts')
+    .select(
+      'response_id, client_id, created_at, hits, client:profiles!assessment_alerts_client_id_fkey(display_name), instrument:instruments(name)',
+    )
+    .eq('workspace_id', o.workspaceId)
+    .gte('created_at', iso)
+    .order('created_at', { ascending: false })
+    .limit(lim);
   if (o.clientId) {
+    al = al.eq('client_id', o.clientId);
     r = r.eq('client_id', o.clientId);
     m = m.eq('client_id', o.clientId);
     j = j.eq('enrollment.client_id', o.clientId);
   }
-  const [ra, ma, ja] = await Promise.all([r, m, j]);
+  const [ra, ma, ja, aa] = await Promise.all([r, m, j, al]);
+  type A = {
+    response_id: string;
+    client_id: string;
+    created_at: string;
+    hits: AlertHit[];
+    client: { display_name: string } | null;
+    instrument: { name: string } | null;
+  };
+  const alerts = (aa.data ?? []) as unknown as A[];
+  // Aynı doldurma hem ölçek uyarı puanını hem bir program kuralını tetiklediyse tek uyarı.
+  const alerted = new Set(alerts.map((x) => x.response_id));
   type N = { display_name: string } | null;
   const out: ActivityItem[] = [
     ...(
@@ -113,15 +135,28 @@ export async function loadActivity(o: {
       (ja.data ?? []) as unknown as {
         id: number;
         at: string;
+        payload: { responseId?: string };
         enrollment: { client_id: string; client: N };
       }[]
-    ).map((x) => ({
-      key: `j${x.id}`,
+    )
+      .filter((x) => !x.payload.responseId || !alerted.has(x.payload.responseId))
+      .map((x) => ({
+        key: `j${x.id}`,
+        kind: 'alert' as const,
+        at: x.at,
+        clientId: x.enrollment.client_id,
+        clientName: x.enrollment.client?.display_name || 'Danışan',
+        title: 'Ölçek sonucu bir uyarı kuralını tetikledi',
+        ...(x.payload.responseId ? { responseId: x.payload.responseId } : {}),
+      })),
+    ...alerts.map((x) => ({
+      key: `a${x.response_id}`,
       kind: 'alert' as const,
-      at: x.at,
-      clientId: x.enrollment.client_id,
-      clientName: x.enrollment.client?.display_name || 'Danışan',
-      title: 'Ölçek sonucu bir uyarı kuralını tetikledi',
+      at: x.created_at,
+      clientId: x.client_id,
+      clientName: x.client?.display_name || 'Danışan',
+      title: `${x.instrument?.name ?? 'Ölçek'}: ${describeHits(x.hits)}`,
+      responseId: x.response_id,
     })),
   ];
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, lim);

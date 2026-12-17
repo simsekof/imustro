@@ -1,9 +1,15 @@
 import {
+  ALERT_OP_LABEL,
+  type AlertOp,
+  type AlertRules,
   AnswerError,
   type Answers,
   InstrumentDefinition,
   type InstrumentItem,
+  scaleRange,
+  scoredScales,
   scoreResponse,
+  validateAlertRules,
 } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -130,6 +136,15 @@ export function InstrumentEditorPage() {
 
   const editing = canEdit && draft && draftVersion;
   const shown = editing ? draft : viewDef;
+  // Uyarı puanı: bu kliniğin personeli, kütüphane ölçeğinde de kendi sınırını girer.
+  // Yayındaki tanıma göre (yoksa taslağa göre) alt ölçekler ve olası aralık.
+  const isStaff = roles.some((r) => r !== 'client');
+  const alertSource = viewDef ?? draft;
+  const parsedAlertDef = alertSource ? InstrumentDefinition.safeParse(alertSource) : null;
+  const alertDef =
+    isStaff && parsedAlertDef?.success && scoredScales(parsedAlertDef.data).length > 0
+      ? parsedAlertDef.data
+      : null;
 
   return (
     <section className="stack">
@@ -193,6 +208,10 @@ export function InstrumentEditorPage() {
             </div>
           </fieldset>
         </>
+      )}
+
+      {alertDef && current && id && (
+        <AlertEditor workspaceId={current.id} instrumentId={id} def={alertDef} />
       )}
 
       {!editing && shown && <ReadOnlyItems def={shown} />}
@@ -592,8 +611,8 @@ function ScoringEditor({ draft, onChange }: { draft: Draft; onChange: (d: Draft)
 
       <strong>Yorum aralıkları</strong>
       <p className="muted">
-        Puan bir aralığa düşerse etiketi gösterilir (ör. 0–9 Hafif). Düzey 0 olağandır; büyüdükçe
-        dikkat gerektirir ve uzman uyarısı için kullanılır.
+        Puan bir aralığa düşerse etiketi gösterilir (ör. 0–9 Hafif). Uzmanın ne zaman uyarılacağı
+        aşağıdaki “Uyarı puanı” bölümünden ayrıca girilir.
       </p>
       {bands.map((b, i) => (
         <div
@@ -628,19 +647,6 @@ function ScoringEditor({ draft, onChange }: { draft: Draft; onChange: (d: Draft)
             placeholder="Etiket"
             onChange={(e) => setBand(i, { ...b, label: e.target.value })}
           />
-          <label className="check">
-            Düzey
-            <select
-              value={b.level}
-              onChange={(e) => setBand(i, { ...b, level: Number(e.target.value) })}
-            >
-              {[0, 1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
           <button
             type="button"
             className="link danger"
@@ -833,6 +839,126 @@ function ImportWarnings({ instrumentId }: { instrumentId: string }) {
         >
           Kontrol ettim, gizle
         </button>
+      </div>
+    </fieldset>
+  );
+}
+
+type AlertForm = Record<string, { op: AlertOp; value: string }>;
+
+/**
+ * Ölçeğe özel uyarı puanı: toplam ve her alt ölçek için "… ve üstü / ve altı".
+ * Uygulama değer önermez; boş = uyarı yok. Yayındaki sürümü değiştirmez.
+ */
+function AlertEditor({
+  workspaceId,
+  instrumentId,
+  def,
+}: {
+  workspaceId: string;
+  instrumentId: string;
+  def: InstrumentDefinition;
+}) {
+  const scales = scoredScales(def);
+  const [form, setForm] = useState<AlertForm>({});
+  const [saved, setSaved] = useState('{}');
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void supabase
+      .from('instrument_alerts')
+      .select('rules')
+      .eq('workspace_id', workspaceId)
+      .eq('instrument_id', instrumentId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const r = ((data as { rules?: AlertRules } | null)?.rules ?? {}) as AlertRules;
+        const f: AlertForm = {};
+        for (const [k, v] of Object.entries(r)) f[k] = { op: v.op, value: String(v.value) };
+        setForm(f);
+        setSaved(JSON.stringify(f));
+      });
+  }, [workspaceId, instrumentId]);
+
+  const rulesOf = (f: AlertForm): AlertRules | string => {
+    const out: AlertRules = {};
+    for (const [k, v] of Object.entries(f)) {
+      const t = v.value.trim().replace(',', '.');
+      if (t === '') continue;
+      const n = Number(t);
+      if (!Number.isFinite(n)) return 'Uyarı puanı bir sayı olmalı';
+      out[k] = { op: v.op, value: n };
+    }
+    return out;
+  };
+
+  async function save() {
+    const rules = rulesOf(form);
+    if (typeof rules === 'string') return setMsg({ kind: 'error', text: rules });
+    const problems = validateAlertRules(def, rules);
+    if (problems.length) return setMsg({ kind: 'error', text: problems.join(' ') });
+    setBusy(true);
+    const { error } = await supabase.rpc('set_instrument_alerts', {
+      p_workspace_id: workspaceId,
+      p_instrument_id: instrumentId,
+      p_rules: rules,
+    });
+    setBusy(false);
+    if (error) return setMsg({ kind: 'error', text: error.message });
+    setSaved(JSON.stringify(form));
+    setMsg({ kind: 'ok', text: 'Kaydedildi. Bundan sonraki doldurmalarda geçerli.' });
+  }
+
+  return (
+    <fieldset className="card stack">
+      <legend>Uyarı puanı</legend>
+      <p className="muted">
+        Danışanın puanı bu sınıra ulaşırsa uzmanın “İlgilenmen gerekenler” listesinde kırmızı uyarı
+        görünür. Ölçeğin kılavuzundaki kesme puanına göre girin; boş bırakılırsa uyarı çıkmaz.
+        Danışan bunu görmez. Yeni sürüm gerekmez; yalnız sonraki doldurmaları etkiler.
+      </p>
+      {scales.map((sc) => {
+        const range = scaleRange(def, sc.code);
+        const v = form[sc.code] ?? { op: 'gte' as AlertOp, value: '' };
+        const set = (next: { op: AlertOp; value: string }) => setForm({ ...form, [sc.code]: next });
+        return (
+          <div key={sc.code} className="row">
+            <span style={{ minWidth: 160 }}>{sc.name}</span>
+            <input
+              className="narrow"
+              inputMode="decimal"
+              aria-label={`${sc.name} uyarı puanı`}
+              placeholder="boş"
+              value={v.value}
+              onChange={(e) => set({ ...v, value: e.target.value })}
+            />
+            <select
+              aria-label="Yön"
+              value={v.op}
+              onChange={(e) => set({ ...v, op: e.target.value as AlertOp })}
+            >
+              {(['gte', 'lte'] as const).map((op) => (
+                <option key={op} value={op}>
+                  {ALERT_OP_LABEL[op]}
+                </option>
+              ))}
+            </select>
+            <small className="muted">
+              olası puan: {range.min}–{range.max}
+            </small>
+          </div>
+        );
+      })}
+      <div className="row">
+        <button
+          type="button"
+          disabled={busy || JSON.stringify(form) === saved}
+          onClick={() => void save()}
+        >
+          Kaydet
+        </button>
+        {msg && <span className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</span>}
       </div>
     </fieldset>
   );

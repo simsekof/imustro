@@ -338,18 +338,6 @@ export const SETTINGS = {
     default: true,
     scopes: ['expert', 'workspace', 'global'],
   },
-  'assessments.alert_level': {
-    type: 'int',
-    category: 'assessments',
-    label: 'Ölçek uyarı eşiği',
-    description:
-      'Bir ölçek sonucunun aralık düzeyi bu değere eşit ya da yüksekse uzmana uyarı gider (0 = olağan).',
-    unit: 'none',
-    default: 2,
-    min: 1,
-    max: 5,
-    scopes: ['program', 'workspace', 'global'],
-  },
   'assessments.show_scores_to_client': {
     type: 'boolean',
     category: 'assessments',
