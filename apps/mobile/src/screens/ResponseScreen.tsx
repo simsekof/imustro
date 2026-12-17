@@ -1,4 +1,11 @@
-import { compareAnswers, type InstrumentDefinition, type Scores } from '@imustro/shared';
+import {
+  compareAnswers,
+  diffText,
+  type InstrumentDefinition,
+  isMeanScale,
+  type Scores,
+  scoreSummary,
+} from '@imustro/shared';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -62,7 +69,8 @@ export function ResponseScreen() {
         prev?.version ? { def: prev.version.definition, answers: prev.answers } : null,
       )
     : [];
-  const total = (r: Row | null) => (typeof r?.scores.total === 'number' ? r.scores.total : null);
+  const def = cur?.version?.definition;
+  const lines = cur && def ? scoreSummary(def, cur.scores, prev ? prev.scores : null) : [];
   return (
     <ScrollView
       style={{ backgroundColor: t.bg }}
@@ -74,10 +82,37 @@ export function ResponseScreen() {
       {cur && (
         <Text style={{ color: t.muted }}>
           {fmtDay(cur.submitted_at)}
-          {total(cur) !== null && ` · toplam ${total(cur)}`}
-          {prev && total(prev) !== null && ` (önceki ${fmtDay(prev.submitted_at)}: ${total(prev)})`}
+          {prev && ` · önceki doldurma ${fmtDay(prev.submitted_at)}`}
         </Text>
       )}
+      {def &&
+        lines.map((l) => {
+          const d = diffText(l);
+          const main = l.code === 'total';
+          return (
+            <Card key={l.code} t={t} highlight={main}>
+              <Text style={{ color: t.muted, fontSize: 12 }}>
+                {isMeanScale(def, l.code) ? `${l.name} (ortalama)` : l.name}
+              </Text>
+              <View style={[ui.row, { alignItems: 'baseline', gap: 8 }]}>
+                <Text style={{ color: t.text, fontSize: main ? 30 : 22, fontWeight: '800' }}>
+                  {l.value ?? '—'}
+                  <Text style={{ color: t.muted, fontSize: 14, fontWeight: '400' }}>
+                    {' '}
+                    / {l.max}
+                  </Text>
+                </Text>
+                {l.band && <Text style={{ color: t.accent, fontWeight: '700' }}>{l.band}</Text>}
+              </View>
+              {l.min !== 0 && (
+                <Text style={{ color: t.muted, fontSize: 12 }}>
+                  {l.min}–{l.max} arası
+                </Text>
+              )}
+              {d && <Text style={{ color: t.muted, fontSize: 12 }}>{d}</Text>}
+            </Card>
+          );
+        })}
       {cur && !prev && (
         <Text style={{ color: t.muted }}>Karşılaştırılacak önceki bir doldurma yok.</Text>
       )}
@@ -87,12 +122,19 @@ export function ResponseScreen() {
           <View style={[ui.row, { alignItems: 'flex-start' }]}>
             <View style={{ flex: 1 }}>
               <Text style={{ color: t.muted, fontSize: 11 }}>Bu doldurma</Text>
-              <Text style={{ color: t.text, fontWeight: '700' }}>{r.now}</Text>
+              <Text style={{ color: t.text, fontWeight: '700' }}>
+                {r.now}
+                {r.nowPoints !== null && ` · ${r.nowPoints} puan`}
+                {r.reverse && ' (ters madde)'}
+              </Text>
             </View>
             {prev && (
               <View style={{ flex: 1 }}>
                 <Text style={{ color: t.muted, fontSize: 11 }}>Önceki</Text>
-                <Text style={{ color: t.muted }}>{r.before ?? '—'}</Text>
+                <Text style={{ color: t.muted }}>
+                  {r.before ?? '—'}
+                  {typeof r.beforePoints === 'number' && ` · ${r.beforePoints} puan`}
+                </Text>
               </View>
             )}
           </View>

@@ -1,4 +1,12 @@
-import { compareAnswers, type InstrumentDefinition, type Scores } from '@imustro/shared';
+import {
+  compareAnswers,
+  diffText,
+  type InstrumentDefinition,
+  isMeanScale,
+  type ScoreLine,
+  type Scores,
+  scoreSummary,
+} from '@imustro/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { fmtDate } from '../lib/labels';
@@ -63,6 +71,9 @@ export function ResponsePage() {
           prev?.version ? { def: prev.version.definition, answers: prev.answers } : null,
         )
       : [];
+  const lines = cur && def ? scoreSummary(def, cur.scores, prev ? prev.scores : null) : [];
+  const isMean = (code: string) => (def ? isMeanScale(def, code) : false);
+  const hasPoints = rows.some((r) => r.scored);
   return (
     <section className="stack">
       <p>
@@ -73,18 +84,23 @@ export function ResponsePage() {
       {cur && (
         <p className="muted">
           {fmtDate(cur.submitted_at)}
-          {typeof cur.scores.total === 'number' && ` · toplam ${cur.scores.total}`}
-          {prev &&
-            typeof prev.scores.total === 'number' &&
-            ` (önceki ${fmtDate(prev.submitted_at)}: ${prev.scores.total})`}
+          {prev && ` · önceki doldurma ${fmtDate(prev.submitted_at)}`}
         </p>
+      )}
+      {lines.length > 0 && (
+        <div className="score-box">
+          {lines.map((l) => (
+            <ScoreCard key={l.code} l={l} mean={isMean(l.code)} main={l.code === 'total'} />
+          ))}
+        </div>
       )}
       {rows.length > 0 && (
         <table className="table">
           <thead>
             <tr>
               <th>Madde</th>
-              <th>Bu doldurma</th>
+              <th>Yanıt</th>
+              {hasPoints && <th className="num">Puan</th>}
               {prev && <th>Önceki ({fmtDate(prev.submitted_at)})</th>}
             </tr>
           </thead>
@@ -92,16 +108,65 @@ export function ResponsePage() {
             {rows.map((r) => (
               <tr key={r.id} className={r.changed ? 'changed' : undefined}>
                 <td>{r.text}</td>
-                <td className="pre-line">
-                  <strong>{r.now}</strong>
-                </td>
-                {prev && <td className="pre-line muted">{r.before ?? '—'}</td>}
+                <td className="pre-line">{r.now}</td>
+                {hasPoints && (
+                  <td className="num">
+                    <strong>{r.nowPoints ?? '—'}</strong>
+                    {r.reverse && <small className="muted"> (ters madde)</small>}
+                  </td>
+                )}
+                {prev && (
+                  <td className="pre-line muted">
+                    {r.before ?? '—'}
+                    {typeof r.beforePoints === 'number' && ` · ${r.beforePoints} puan`}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
+          {lines[0]?.code === 'total' && typeof lines[0].value === 'number' && (
+            <tfoot>
+              <tr>
+                <td>
+                  <strong>{isMean('total') ? 'Ortalama' : 'Toplam'}</strong>
+                </td>
+                <td />
+                <td className="num">
+                  <strong>
+                    {lines[0].value} / {lines[0].max}
+                  </strong>
+                </td>
+                {prev && (
+                  <td className="muted">
+                    {typeof lines[0].before === 'number' ? lines[0].before : '—'}
+                  </td>
+                )}
+              </tr>
+            </tfoot>
+          )}
         </table>
       )}
       {cur && !prev && <p className="muted">Karşılaştırılacak önceki bir doldurma yok.</p>}
     </section>
+  );
+}
+
+function ScoreCard({ l, mean, main }: { l: ScoreLine; mean: boolean; main: boolean }) {
+  const d = diffText(l);
+  return (
+    <div className={main ? 'score-card main' : 'score-card'}>
+      <span className="muted small">{mean ? `${l.name} (ortalama)` : l.name}</span>
+      <span className="score-value">
+        {l.value ?? '—'}
+        <small className="muted"> / {l.max}</small>
+        {l.band && <span className="pill ok-pill">{l.band}</span>}
+      </span>
+      {l.min !== 0 && (
+        <span className="muted small">
+          {l.min}–{l.max} arası
+        </span>
+      )}
+      {d && <span className="muted small">{d}</span>}
+    </div>
   );
 }

@@ -1585,3 +1585,32 @@ a.conv {
 .error-box {
   border-left: 4px solid #b3261e;
 }
+.score-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.score-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  min-width: 160px;
+}
+.score-card .score-value {
+  font-size: 1.4rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.score-card.main .score-value {
+  font-size: 2rem;
+}
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+}
