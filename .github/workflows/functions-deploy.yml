@@ -5,6 +5,8 @@ name: Sunucu fonksiyonlarını yayınla
 #   ANTHROPIC_API_KEY      Claude Console → API Keys (Word içe aktarma için)
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL
 #                          Cloudflare R2 (medya yükleme; yoksa medya kapalı kalır)
+#   LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET
+#                          LiveKit (görüntülü görüşme; yoksa görüşme kapalı kalır)
 # Anthropic anahtarı GitHub'dan doğrudan Supabase sırlarına aktarılır; kodda ve
 # günlüklerde görünmez.
 on:
@@ -58,3 +60,17 @@ jobs:
             R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" R2_BUCKET="$R2_BUCKET" R2_PUBLIC_URL="$R2_PUBLIC_URL"
       - name: media fonksiyonunu yayınla
         run: supabase functions deploy media --remote="$PROJECT_REF" --no-verify-jwt --yes
+      - name: LiveKit ayarlarını Supabase sırlarına yaz (varsa)
+        env:
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+        run: |
+          if [ -z "$LIVEKIT_URL" ] || [ -z "$LIVEKIT_API_KEY" ] || [ -z "$LIVEKIT_API_SECRET" ]; then
+            echo "::notice::LiveKit gizli ayarları eksik; görüntülü görüşme kapalı kalır"; exit 0
+          fi
+          supabase secrets set --remote="$PROJECT_REF" --yes \
+            LIVEKIT_URL="$LIVEKIT_URL" LIVEKIT_API_KEY="$LIVEKIT_API_KEY" LIVEKIT_API_SECRET="$LIVEKIT_API_SECRET"
+      # Kullanıcı oturumu gerekmez: tek kullanımlık kod/sır veritabanında denetlenir.
+      - name: call fonksiyonunu yayınla
+        run: supabase functions deploy call --remote="$PROJECT_REF" --no-verify-jwt --yes

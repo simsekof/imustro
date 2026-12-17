@@ -6,6 +6,7 @@ import { isConfigured } from './lib/supabase';
 import { NAV, PANEL_ROLES } from './nav';
 import { BrandPage } from './pages/BrandPage';
 import { CalendarPage } from './pages/CalendarPage';
+import { CallPage } from './pages/CallPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
@@ -70,6 +71,7 @@ function Gate() {
           <>
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />
+            <Route path="/gorusme/:id" element={<CallPage />} />
             <Route path="/danisanlar/:id/yanit/:responseId" element={<ResponsePage />} />
             <Route path="/kutuphane/form/:id" element={<ExerciseFormEditorPage />} />
             <Route path="/kutuphane/:id" element={<ProgramDetailPage />} />

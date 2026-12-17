@@ -10,6 +10,8 @@ export interface Appt {
   starts_at: string;
   duration_min: number;
   status: ApptStatus;
+  /** Yüz yüze randevuda görüntülü görüşme düğmesi çıkmaz. */
+  mode: 'online' | 'in_person';
   client: { display_name: string } | null;
   expert: { display_name: string } | null;
   events: ApptEvent[];
@@ -25,7 +27,7 @@ export interface ApptEvent {
 }
 
 export const APPT_COLUMNS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at)';
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at)';
 
 export const STATUS_LABEL: Record<ApptStatus, string> = {
   scheduled: 'Planlandı',

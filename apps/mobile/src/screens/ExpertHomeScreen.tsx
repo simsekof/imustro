@@ -3,8 +3,10 @@ import { isValidElement, useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, G, Tag } from '../components/Agenda';
+import { JoinButton } from '../components/CallCard';
 import { type ActivityItem, loadActivity, loadOverdue } from '../lib/activity';
 import { type Appt, agoText, fmtTime, loadAppointments, untilText } from '../lib/appointments';
+import { callSoon } from '../lib/call';
 import { useMode } from '../lib/mode';
 import { type Theme, useTheme } from '../theme';
 
@@ -183,14 +185,15 @@ export function ExpertHomeScreen() {
               ))}
             </View>
           )}
+          <JoinButton appt={next} />
           <Pressable
             accessibilityRole="button"
             onPress={() =>
               router.push({ pathname: '/danisan/[id]', params: { id: next.client_id } })
             }
-            style={st.whiteBtn}
+            style={callSoon(next) ? st.ghostBtn : st.whiteBtn}
           >
-            <Text style={{ color: G, fontWeight: '700', fontSize: 16 }}>
+            <Text style={{ color: callSoon(next) ? '#fff' : G, fontWeight: '700', fontSize: 16 }}>
               Görüşmeden önce göz at
             </Text>
           </Pressable>
@@ -315,6 +318,14 @@ const st = StyleSheet.create({
     padding: 10,
     alignItems: 'center',
     marginTop: 11,
+  },
+  ghostBtn: {
+    borderColor: '#ffffff80',
+    borderWidth: 1,
+    borderRadius: 13,
+    padding: 10,
+    alignItems: 'center',
+    marginTop: 8,
   },
   item: {
     flexDirection: 'row',

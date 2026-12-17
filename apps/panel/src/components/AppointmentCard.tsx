@@ -36,6 +36,12 @@ export function AppointmentCard({
   const [error, setError] = useState<string | null>(null);
   const future = new Date(a.starts_at) > new Date();
   const started = new Date(a.starts_at) <= new Date();
+  // Kesin pencereyi sunucu denetler (ayar: kaç dakika önce); burada geniş tutulur.
+  const joinable =
+    a.mode === 'online' &&
+    a.expert_id === me &&
+    Date.now() > new Date(a.starts_at).getTime() - 60 * 60_000 &&
+    Date.now() < endsAt(a).getTime() + 2 * 60 * 60_000;
 
   async function run(fn: () => PromiseLike<{ error: { message: string } | null }>) {
     setBusy(true);
@@ -68,7 +74,10 @@ export function AppointmentCard({
           )}
           {a.expert_id !== me && <span className="muted"> · Uzman: {a.expert?.display_name}</span>}
         </div>
-        <span className={`pill pill-${a.status}`}>{STATUS_LABEL[a.status]}</span>
+        <span className="row">
+          {a.mode === 'in_person' && <span className="pill">Yüz yüze</span>}
+          <span className={`pill pill-${a.status}`}>{STATUS_LABEL[a.status]}</span>
+        </span>
       </div>
       {notes.map((e) => (
         <small key={e.created_at} className="muted">
@@ -78,6 +87,28 @@ export function AppointmentCard({
       ))}
       {a.status === 'scheduled' && (
         <div className="row">
+          {joinable && (
+            <Link className="button" to={`/gorusme/${a.id}`}>
+              Görüşmeye katıl
+            </Link>
+          )}
+          {future && a.expert_id === me && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  supabase.rpc('set_appointment_mode', {
+                    p_id: a.id,
+                    p_mode: a.mode === 'online' ? 'in_person' : 'online',
+                  }),
+                )
+              }
+            >
+              {a.mode === 'online' ? 'Yüz yüze yap' : 'Çevrim içi yap'}
+            </button>
+          )}
           {future && (
             <>
               <button

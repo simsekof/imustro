@@ -887,4 +887,53 @@ select t.as_user(:C2);
 select t.ok((select count(*) from public.assignments a where a.id = :RA) = 0, 'başka danışan atamayı görmez');
 rollback;
 
+-- ===================== Görüntülü görüşme =====================
+begin; select t.as_user(:E);
+select public.book_appointment(:WA, :C1, now() + interval '5 minutes', 20) as vap \gset
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '3 days', 20) as vfar \gset
+select t.as_user(:C1);
+select t.ok((select can_join from public.call_state(:'vap')), 'danışan: 10 dk önce katılabilir');
+select t.ok(not (select can_join from public.call_state(:'vfar')), 'uzak randevuya henüz girilemez');
+select t.throws($$select public.create_call_code((select id from public.appointments where starts_at > now() + interval '2 days' order by starts_at limit 1))$$, 'erken giriş kodu verilmez');
+select public.create_call_code(:'vap') as ccode \gset
+select t.as_user(:OA);
+select t.throws(format('select public.create_call_code(%L)', :'vap'), 'kurum yöneticisi görüşmeye giremez');
+select t.as_user(:C2);
+select t.throws(format('select public.create_call_code(%L)', :'vap'), 'başka danışan giremez');
+select t.as_anon();
+select public.redeem_call_code(:'ccode') as cj \gset
+select t.ok((:'cj'::jsonb ->> 'role') = 'client' and (:'cj'::jsonb ->> 'identity') = :C1, 'kod görüşme sırrına çevrilir (danışan)');
+select t.throws(format('select public.redeem_call_code(%L)', :'ccode'), 'kod ikinci kez kullanılamaz');
+select t.throws($$select public.redeem_call_code('yanlis-kod')$$, 'yanlış kod reddedilir');
+select t.ok((public.call_event(:'cj'::jsonb ->> 'secret', 'refresh') ->> 'role') = 'client', 'sırla yeniden jeton alınır');
+select t.throws(format('select public.call_event(%L, %L)', :'cj'::jsonb ->> 'secret', 'start'), 'danışan görüşmeyi başlatamaz');
+-- Uzman
+select t.as_user(:E);
+select public.create_call_code(:'vap') as ecode \gset
+select t.as_anon();
+select public.redeem_call_code(:'ecode') as ej \gset
+select public.call_event(:'ej'::jsonb ->> 'secret', 'start');
+select t.as_user(:C1);
+select t.ok((select started_at is not null and client_joined_at is not null from public.call_sessions where appointment_id = :'vap'), 'başlama ve giriş zamanı kaydedilir');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.call_sessions) = 0, 'başka danışan görüşme kaydını görmez');
+-- Süresi dolmuş kod
+select t.as_user(:C1);
+select public.create_call_code(:'vap') as oldcode \gset
+reset role;
+update internal.call_codes set expires_at = now() - interval '1 second' where code_hash = internal.hash_secret(:'oldcode');
+select t.as_anon();
+select t.throws(format('select public.redeem_call_code(%L)', :'oldcode'), 'süresi dolmuş kod reddedilir');
+-- Erteleme sırları geçersiz kılar; yüz yüze randevuya görüşme yok
+select t.as_user(:E);
+select public.reschedule_appointment(:'vap', now() + interval '8 minutes');
+select t.as_anon();
+select t.throws(format('select public.call_event(%L, %L)', :'cj'::jsonb ->> 'secret', 'refresh'), 'ertelenince eski görüşme sırrı geçersiz');
+select t.as_user(:E);
+select public.set_appointment_mode(:'vap', 'in_person');
+select t.throws(format('select public.create_call_code(%L)', :'vap'), 'yüz yüze randevuda görüşme kodu yok');
+select t.as_user(:C1);
+select t.throws(format('select public.set_appointment_mode(%L, %L)', :'vap', 'online'), 'danışan randevu türünü değiştiremez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

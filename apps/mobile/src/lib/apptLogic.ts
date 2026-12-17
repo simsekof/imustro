@@ -17,6 +17,8 @@ export interface Appt {
   starts_at: string;
   duration_min: number;
   status: ApptStatus;
+  /** Yüz yüze randevuda görüntülü görüşme yok. */
+  mode?: 'online' | 'in_person';
   client: { display_name: string } | null;
   expert: { display_name: string } | null;
   events: ApptEvent[];

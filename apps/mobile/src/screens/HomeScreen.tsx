@@ -13,9 +13,20 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { G } from '../components/Agenda';
+import { JoinButton } from '../components/CallCard';
 import { MoodSheet } from '../components/MoodSheet';
-import { type Appt, fmtShort, fmtWhen, loadAppointments, nextScheduled } from '../lib/appointments';
+import {
+  type Appt,
+  fmtShort,
+  fmtTime,
+  fmtWhen,
+  loadAppointments,
+  nextScheduled,
+  untilText,
+} from '../lib/appointments';
 import { refreshApptReminders } from '../lib/apptReminders';
+import { callSoon } from '../lib/call';
 import {
   loadMe,
   loadSettings,
@@ -194,7 +205,24 @@ export function HomeScreen() {
 
         {error && <Text style={{ color: t.error }}>{error}</Text>}
 
-        {s?.next && (
+        {s?.next && callSoon(s.next) && (
+          <View style={[styles.card, { backgroundColor: G, borderColor: G }]}>
+            <View style={styles.cardHead}>
+              <Text style={{ color: '#dbe9e1', fontSize: 14 }}>
+                {untilText(s.next.starts_at) === 'şimdi'
+                  ? 'Görüşmen başladı'
+                  : `Görüşmen ${untilText(s.next.starts_at)}`}
+              </Text>
+              <Text style={{ color: '#dbe9e1', fontSize: 14 }}>{s.next.duration_min} dk</Text>
+            </View>
+            <Text style={{ color: '#fff', fontSize: 21, fontWeight: '700' }}>
+              {fmtTime(s.next.starts_at)}
+              {s.next.expert?.display_name ? ` · ${s.next.expert.display_name}` : ''}
+            </Text>
+            <JoinButton appt={s.next} />
+          </View>
+        )}
+        {s?.next && !callSoon(s.next) && (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push('/randevu')}

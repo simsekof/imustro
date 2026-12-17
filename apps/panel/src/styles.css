@@ -1614,3 +1614,15 @@ a.conv {
   text-align: right;
   white-space: nowrap;
 }
+.call-page {
+  height: calc(100dvh - 80px);
+  min-height: 560px;
+}
+a.button {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+}

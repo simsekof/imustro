@@ -1,0 +1,289 @@
+/* Görüşme ekranı (onaylı tasarım: yeşil #2f5a48, beyaz kartlar). Önek: ic- */
+.ic-pre {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  background: #f7f7f5;
+  color: #161a18;
+  font:
+    15px / 1.4 system-ui,
+    "Segoe UI",
+    sans-serif;
+}
+.ic-pre h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+}
+.ic-mut {
+  color: #5f6663;
+  font-size: 14px;
+  display: block;
+}
+.ic-err {
+  background: #fde8e6;
+  border: 1px solid #f3bcb7;
+  color: #a3201a;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0;
+}
+.ic-preview {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #222;
+}
+.ic-preview video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ic-mirror {
+  transform: scaleX(-1);
+}
+.ic-off {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: #222;
+}
+.ic-card {
+  background: #fff;
+  border: 1px solid #e2e4e1;
+  border-radius: 15px;
+  padding: 2px 14px;
+}
+.ic-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 0;
+  border-top: 1px solid #e2e4e1;
+}
+.ic-row:first-child {
+  border: 0;
+}
+.ic-row b {
+  display: block;
+  font-size: 15.5px;
+}
+.ic-bt {
+  background: #2f5a48;
+  color: #fff;
+  border: 0;
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  border-radius: 13px;
+  padding: 13px 22px;
+  cursor: pointer;
+}
+.ic-bt:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ic-ico {
+  width: 25px;
+  height: 25px;
+  fill: none;
+  stroke: #2f5a48;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  display: block;
+  flex: none;
+}
+.ic-sm {
+  width: 16px;
+  height: 16px;
+  stroke: #fff;
+}
+.ic-ct {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ic-btn {
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 13px;
+  width: 66px;
+  text-align: center;
+  cursor: pointer;
+  color: inherit;
+  padding: 0;
+}
+.ic-btn span {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 5px;
+  background: #fff;
+  border: 1px solid #e2e4e1;
+}
+.ic-offb span {
+  background: #5f6663;
+  border-color: #5f6663;
+}
+.ic-offb .ic-ico {
+  stroke: #fff;
+}
+.ic-x span {
+  background: #c8372d !important;
+  border: 0;
+}
+.ic-x .ic-ico {
+  stroke: #fff;
+}
+.ic-stage {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  background: #16241d;
+  font:
+    15px / 1.4 system-ui,
+    "Segoe UI",
+    sans-serif;
+}
+.ic-win .ic-stage {
+  height: 100%;
+}
+.ic-video {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #222;
+}
+.ic-remote {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ic-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+.ic-dark {
+  background: #222;
+  color: #fff;
+}
+.ic-dark .ic-bt {
+  background: #fff;
+  color: #2f5a48;
+}
+.ic-pill {
+  position: absolute;
+  background: #12201acc;
+  color: #fff;
+  border-radius: 99px;
+  padding: 6px 13px;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.ic-tl {
+  top: 18px;
+  left: 16px;
+}
+.ic-tr {
+  top: 18px;
+  right: 16px;
+}
+.ic-tc {
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.ic-red {
+  background: #c8372d;
+}
+.ic-yel {
+  background: #fff0cf;
+  color: #6b4700;
+}
+.ic-me {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 26%;
+  max-width: 190px;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  border: 2px solid #fff;
+  overflow: hidden;
+  background: #333;
+}
+.ic-me video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ic-bar {
+  padding: 15px 8px 18px;
+  color: #fff;
+}
+.ic-bar .ic-btn span {
+  background: #ffffff24;
+  border: 0;
+}
+.ic-bar .ic-ico {
+  stroke: #fff;
+}
+.ic-win {
+  display: grid;
+  grid-template-columns: 1fr 310px;
+  height: 100%;
+  min-height: 560px;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid #e2e4e1;
+}
+.ic-side {
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: #f7f7f5;
+  overflow-y: auto;
+}
+@media (min-width: 800px) {
+  .ic-me {
+    aspect-ratio: 3 / 2;
+  }
+}
+@media (max-width: 800px) {
+  .ic-win {
+    grid-template-columns: 1fr;
+  }
+  .ic-win .ic-stage {
+    height: 70dvh;
+  }
+}

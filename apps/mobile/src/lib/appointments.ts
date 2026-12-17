@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 export * from './apptLogic';
 
 const COLS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, created_at)';
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, created_at)';
 
 /** Kendi randevuları (danışan ya da uzman olarak); RLS süzer. */
 export async function loadAppointments(o: {
