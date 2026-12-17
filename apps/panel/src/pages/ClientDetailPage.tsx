@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, loadAppointments } from '../lib/appointments';
@@ -185,7 +186,9 @@ export function ClientDetailPage() {
               ? `Son görüşmeden (${fmtDate(sinceDate.toISOString())}) bu yana gelenler`
               : 'Son 30 günde gelenler'}
           </legend>
-          <ActivityList items={since} showClient={false} />
+          <ErrorBoundary>
+            <ActivityList items={since} showClient={false} />
+          </ErrorBoundary>
         </fieldset>
       )}
 
@@ -214,49 +217,65 @@ export function ClientDetailPage() {
         </fieldset>
       )}
 
-      {wsId && clientId && <ClientProgram workspaceId={wsId} clientId={clientId} />}
+      {wsId && clientId && (
+        <ErrorBoundary label="Program">
+          <ClientProgram workspaceId={wsId} clientId={clientId} />
+        </ErrorBoundary>
+      )}
 
-      {wsId && clientId && <MoodLog workspaceId={wsId} clientId={clientId} />}
+      {wsId && clientId && (
+        <ErrorBoundary label="Duygu notları">
+          <MoodLog workspaceId={wsId} clientId={clientId} />
+        </ErrorBoundary>
+      )}
 
       {wsId && clientId && me && messaging && (
         <fieldset className="card stack" id="mesajlar">
           <legend>Mesajlar</legend>
-          <MessageThread workspaceId={wsId} clientId={clientId} me={me} />
+          <ErrorBoundary>
+            <MessageThread workspaceId={wsId} clientId={clientId} me={me} />
+          </ErrorBoundary>
         </fieldset>
       )}
 
       {wsId && clientId && (
-        <ExerciseLog
-          workspaceId={wsId}
-          clientId={clientId}
-          assignments={exerciseAssignments}
-          onChanged={load}
-        />
+        <ErrorBoundary label="Egzersizler">
+          <ExerciseLog
+            workspaceId={wsId}
+            clientId={clientId}
+            assignments={exerciseAssignments}
+            onChanged={load}
+          />
+        </ErrorBoundary>
       )}
 
       <fieldset className="card stack">
         <legend>Gelişim</legend>
-        {byInstrument.size === 0 ? (
-          <p className="muted">Henüz doldurulmuş ölçek yok.</p>
-        ) : (
-          [...byInstrument.entries()].map(([instId, rows]) => (
-            <ProgressBlock
-              key={instId}
-              name={instrumentName(instId)}
-              rows={rows}
-              bands={instruments.find((i) => i.instrumentId === instId)?.bands}
-            />
-          ))
-        )}
+        <ErrorBoundary>
+          {byInstrument.size === 0 ? (
+            <p className="muted">Henüz doldurulmuş ölçek yok.</p>
+          ) : (
+            [...byInstrument.entries()].map(([instId, rows]) => (
+              <ProgressBlock
+                key={instId}
+                name={instrumentName(instId)}
+                rows={rows}
+                bands={instruments.find((i) => i.instrumentId === instId)?.bands}
+              />
+            ))
+          )}
+        </ErrorBoundary>
       </fieldset>
 
       {wsId && clientId && (
-        <AssignForm
-          workspaceId={wsId}
-          clientId={clientId}
-          instruments={instruments}
-          onCreated={load}
-        />
+        <ErrorBoundary label="Ölçek ata">
+          <AssignForm
+            workspaceId={wsId}
+            clientId={clientId}
+            instruments={instruments}
+            onCreated={load}
+          />
+        </ErrorBoundary>
       )}
 
       <fieldset className="card stack">

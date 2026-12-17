@@ -1580,3 +1580,8 @@ a.conv {
   border-color: #e3a6a1;
   border-left: 4px solid #a3201a;
 }
+
+/* Hata sınırı kutusu */
+.error-box {
+  border-left: 4px solid #b3261e;
+}

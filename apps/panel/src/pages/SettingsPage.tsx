@@ -219,7 +219,9 @@ function SettingRow({
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setRaw(toInput(def, resolved.value)), [def, resolved.value]);
+  useEffect(() => {
+    setRaw(toInput(def, resolved.value));
+  }, [def, resolved.value]);
 
   async function save() {
     const parsed = parseInput(def, raw);
@@ -342,7 +344,9 @@ function IntListEditor({
   const units = listUnits(def);
   const [rows, setRows] = useState<ListRow[]>(() => toRows(def, initial));
   // Kayıttan sonra (ya da kapsam değişince) gelen değerle yeniden başla.
-  useEffect(() => setRows(toRows(def, initial)), [def, initial]);
+  useEffect(() => {
+    setRows(toRows(def, initial));
+  }, [def, initial]);
   const update = (next: ListRow[]) => {
     setRows(next);
     onChange(rowsToInput(next));

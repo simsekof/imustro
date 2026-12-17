@@ -51,8 +51,12 @@ export function MessageThread({
   useEffect(() => {
     void load();
   }, [load]);
+  // Süslü parantez şart: yeni tarayıcılarda scrollIntoView bir Promise döndürür; effect
+  // onu döndürürse React temizlik fonksiyonu sanıp sayfayı çökertir.
   // biome-ignore lint/correctness/useExhaustiveDependencies: yeni mesaj gelince aşağı kaydır
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [msgs]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' });
+  }, [msgs]);
 
   async function send() {
     if (!text.trim()) return;

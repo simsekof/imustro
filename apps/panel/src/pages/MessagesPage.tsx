@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ErrorBoundary } from '../components/ErrorBoundary';
+import { MessageThread } from '../components/MessageThread';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
+import { useMyClients } from '../lib/useMyClients';
 import { useSetting } from '../lib/useSetting';
 
 interface Conv {
@@ -23,6 +26,10 @@ export function MessagesPage() {
     expertId: me,
   });
   const [convs, setConvs] = useState<Conv[]>([]);
+  const open = !!clinic && !!mine;
+  const clients = useMyClients(open ? (current?.id ?? null) : null);
+  const [writing, setWriting] = useState(false);
+  const [to, setTo] = useState('');
 
   useEffect(() => {
     if (!me) return;
@@ -69,9 +76,47 @@ export function MessagesPage() {
         </p>
       )}
       <p className="muted">
-        Yazışmayı açmak için danışana tıklayın. Yeni yazışma danışanın sayfasından başlar. Mesajlar
-        yalnız siz ve danışan arasındadır; kurum yöneticisi içeriği göremez.
+        Yazışmayı açmak için danışana tıklayın. Mesajlar yalnız siz ve danışan arasındadır; kurum
+        yöneticisi içeriği göremez.
       </p>
+      {open &&
+        (writing ? (
+          <fieldset className="card stack">
+            <legend>Yeni mesaj</legend>
+            <label className="row">
+              Danışan
+              <select value={to} onChange={(e) => setTo(e.target.value)}>
+                <option value="">Seçin…</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setWriting(false);
+                  setTo('');
+                }}
+              >
+                Kapat
+              </button>
+            </label>
+            {to && current && (
+              <ErrorBoundary key={to}>
+                <MessageThread workspaceId={current.id} clientId={to} me={me} />
+              </ErrorBoundary>
+            )}
+          </fieldset>
+        ) : (
+          <div>
+            <button type="button" onClick={() => setWriting(true)}>
+              + Yeni mesaj
+            </button>
+          </div>
+        ))}
       {convs.length === 0 && <p className="muted">Henüz yazışma yok.</p>}
       {convs.map((c) => (
         <Link

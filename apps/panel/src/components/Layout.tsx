@@ -1,10 +1,12 @@
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { navFor } from '../nav';
+import { ErrorBoundary } from './ErrorBoundary';
 
 export function Layout() {
   const { roles, session, signOut, workspaces, current, selectWorkspace } = useAuth();
   const items = navFor(roles);
+  const { pathname } = useLocation();
   const staffSpaces = workspaces.filter((w) => w.roles.some((r) => r !== 'client'));
   return (
     <div className="shell">
@@ -36,7 +38,10 @@ export function Layout() {
         ))}
       </nav>
       <main className="content">
-        <Outlet />
+        {/* Sayfa düzeyinde koruma; başka sayfaya geçince sıfırlanır. */}
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   );
