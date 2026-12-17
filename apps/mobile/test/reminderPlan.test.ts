@@ -110,3 +110,19 @@ describe('sessiz saatler', () => {
     expect(plan[0]?.body).toBe('Yeni hafta açıldı.');
   });
 });
+
+describe('uzak tek seferlik hatırlatma', () => {
+  const now = new Date('2026-12-17T10:00:00');
+  it('14 günün ötesindeki ölçek gününü kurar, 90 günü aşanı kurmaz', () => {
+    const out = planReminders([], {
+      now,
+      maxPerDay: 1,
+      extra: [
+        { at: new Date('2027-01-20T20:00:00'), body: 'a', far: true },
+        { at: new Date('2027-06-01T20:00:00'), body: 'b', far: true },
+        { at: new Date('2027-01-25T20:00:00'), body: 'c' },
+      ],
+    });
+    expect(out.map((o) => o.day)).toEqual(['2027-01-20']);
+  });
+});

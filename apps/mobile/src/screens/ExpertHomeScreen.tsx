@@ -3,7 +3,7 @@ import { isValidElement, useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, G, Tag } from '../components/Agenda';
-import { type ActivityItem, loadActivity } from '../lib/activity';
+import { type ActivityItem, loadActivity, loadOverdue } from '../lib/activity';
 import { type Appt, agoText, fmtTime, loadAppointments, untilText } from '../lib/appointments';
 import { useMode } from '../lib/mode';
 import { type Theme, useTheme } from '../theme';
@@ -37,7 +37,7 @@ export function ExpertHomeScreen() {
       const now = new Date();
       const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const d1 = new Date(d0.getTime() + 86_400_000);
-      const [appts, acts] = await Promise.all([
+      const [appts, acts, late] = await Promise.all([
         loadAppointments({
           as: 'expert',
           me,
@@ -50,6 +50,7 @@ export function ExpertHomeScreen() {
           since: new Date(now.getTime() - 7 * 86_400_000),
           limit: 30,
         }),
+        loadOverdue(staffWs),
       ]);
       const live = appts.filter((a) => a.status !== 'cancelled');
       setTodayCount(
@@ -94,6 +95,14 @@ export function ExpertHomeScreen() {
               );
             },
           })),
+        ...late.map((x) => ({
+          key: `g${x.assignmentId}`,
+          name: x.clientName,
+          detail: `${x.instrumentName} ${x.daysLate} gündür doldurulmadı`,
+          tag: 'Gecikti',
+          kind: 'warn' as const,
+          go: () => router.push({ pathname: '/danisan/[id]', params: { id: x.clientId } }),
+        })),
         ...unclosed.map((a) => ({
           key: a.id,
           name: a.client?.display_name || 'Danışan',

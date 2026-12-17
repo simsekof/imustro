@@ -30,6 +30,8 @@ export interface PlanInput {
 export interface OneOff {
   at: Date;
   body: string;
+  /** Plan ufkunun (14 gün) ötesinde de kurulur (en çok `farDays` gün; ör. tekrarlı ölçeğin günü). */
+  far?: boolean;
 }
 
 export interface PlannedNotification {
@@ -55,6 +57,8 @@ export function planReminders(
     /** Sessiz saatler ('SS:DD'); denk gelen hatırlatma bu aralığın dışına alınır. */
     quiet?: { start: string; end: string };
     extra?: readonly OneOff[];
+    /** `far` bildirimleri için üst sınır (gün). */
+    farDays?: number;
   },
 ): PlannedNotification[] {
   if (opts.maxPerDay <= 0) return [];
@@ -114,6 +118,26 @@ export function planReminders(
             ? `Bugün için ${count} kısa egzersizin var. Birkaç dakikan olduğunda bakabilirsin.`
             : 'Bugünkü kısa egzersizin seni bekliyor. Birkaç dakikan olduğunda bakabilirsin.',
       });
+  }
+  // Ufuk ötesindeki uzak tek seferlikler: günde en çok bir tane.
+  const farEnd = daysLater(opts.now, opts.farDays ?? 90, '23:59');
+  const horizonEnd = new Date(
+    opts.now.getFullYear(),
+    opts.now.getMonth(),
+    opts.now.getDate() + horizon,
+  );
+  const seen = new Set(out.map((o) => o.day));
+  for (const e of [...(opts.extra ?? [])].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    if (!e.far || e.at < horizonEnd || e.at > farEnd) continue;
+    const key = dayKey(e.at);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      day: key,
+      at: atTime(e.at, quietShift(hhmm(e.at), opts.quiet)),
+      title: 'Küçük bir hatırlatma',
+      body: e.body,
+    });
   }
   return out;
 }

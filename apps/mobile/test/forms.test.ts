@@ -1,6 +1,6 @@
 import type { InstrumentDefinition } from '@imustro/shared';
 import { describe, expect, it } from 'vitest';
-import { entrySummary, missingRequired, relativeDay, toPayload } from '../src/lib/forms';
+import { entrySummary, isTaskDue, missingRequired, relativeDay, toPayload } from '../src/lib/forms';
 
 const def: InstrumentDefinition = {
   instructions: 'Yaz',
@@ -39,5 +39,13 @@ describe('form doldurma', () => {
     const now = new Date('2026-12-13T18:00:00');
     expect(relativeDay('2026-12-13T08:00:00', now)).toBe('bugün');
     expect(relativeDay('2026-12-12T23:00:00', now)).toBe('dün');
+  });
+});
+
+describe('ölçeğin sırası', () => {
+  it('egzersiz hep açık, ölçek günü gelince açık', () => {
+    expect(isTaskDue({ purpose: 'exercise', nextDue: '2099-01-01' }, '2026-12-17')).toBe(true);
+    expect(isTaskDue({ purpose: 'assessment', nextDue: '2026-12-18' }, '2026-12-17')).toBe(false);
+    expect(isTaskDue({ purpose: 'assessment', nextDue: '2026-12-17' }, '2026-12-17')).toBe(true);
   });
 });

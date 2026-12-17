@@ -843,4 +843,48 @@ reset role;
 select t.throws($$update public.assessment_alerts set hits = '[]'$$, 'uyarı kaydı sonradan değiştirilemez');
 rollback;
 
+-- ===================== Tekrarlı ölçek takvimi =====================
+-- Aynı örnekler packages/shared/test/schedule.test.ts içinde.
+select t.ok(internal.next_due_day('{"type":"recurring","everyDays":14,"times":3}', '2026-12-01', null, 0) = '2026-12-01', 'takvim: ilk ölçüm atandığı gün açık');
+select t.ok(internal.next_due_day('{"type":"recurring","everyDays":14,"times":3}', '2026-12-01', '2026-12-20', 1) = '2027-01-03', 'takvim: sonraki tarih son doldurmadan sayılır');
+select t.ok(internal.next_due_day('{"type":"recurring","everyDays":14,"times":3}', '2026-12-01', '2027-01-03', 3) is null, 'takvim: seri bitince tarih yok');
+select t.ok(internal.next_due_day('{"type":"once"}', '2026-12-01', null, 0) = '2026-12-01', 'takvim: tek seferlik');
+
+begin; select t.as_user(:E);
+insert into public.assignments (id, workspace_id, client_id, expert_id, instrument_version_id, schedule)
+values ('00000000-0000-4000-c000-0000000000f1', :WA, :C1, :E, :IV, '{"type":"recurring","everyDays":14,"times":3}');
+\set RA '''00000000-0000-4000-c000-0000000000f1'''
+select t.as_user(:C1);
+select t.ok((select a.next_due = internal.user_today(:C1) and a.done_count = 0 from public.assignments a where a.id = :RA), 'ilk ölçüm hemen açık, danışan tarihi okur');
+select public.submit_assessment(:IV, :ANS::jsonb, :RA);
+select t.ok((select a.next_due = internal.user_today(:C1) + 14 and a.done_count = 1 from public.assignments a where a.id = :RA), 'doldurunca sonraki tarih 14 gün sonra');
+select t.throws($$select public.submit_assessment('00000000-0000-4000-f000-000000000011', '{"q1":2,"q2":1,"q3":[1,4],"q4":7,"q5":"iyi"}', '00000000-0000-4000-c000-0000000000f1')$$, 'günü gelmeden ikinci doldurma reddedilir (çift gönderim de)');
+select t.ok((select count(*) from public.my_assessment_history()) = 1, 'reddedilen gönderim kayıt oluşturmaz');
+-- Geç doldurma: ilk ölçüm 20 gün önceymiş gibi
+reset role;
+set session_replication_role = replica;
+update public.assessment_responses set submitted_at = now() - interval '20 days' where assignment_id = :RA;
+set session_replication_role = origin;
+select t.as_user(:E);
+select t.ok((select days_late from public.overdue_assessments(:WA) where assignment_id = :RA) = 6, 'uzman: 6 gün geciken ölçek listede');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.overdue_assessments(:WA)) = 0, 'danışan gecikme listesini göremez');
+select public.submit_assessment(:IV, :ANS::jsonb, :RA);
+select t.ok((select a.next_due = internal.user_today(:C1) + 14 from public.assignments a where a.id = :RA), 'geç doldurmadan sonra tarih bugünden sayılır');
+select t.as_user(:E);
+select t.ok((select count(*) from public.overdue_assessments(:WA) where assignment_id = :RA) = 0, 'doldurulunca gecikme listesinden kalkar');
+-- Gecikme sınırı: 2 gün gecikme (varsayılan sınır 3) listede yok
+reset role;
+set session_replication_role = replica;
+update public.assessment_responses set submitted_at = now() - interval '16 days' where assignment_id = :RA;
+set session_replication_role = origin;
+select t.as_user(:E);
+select t.ok((select count(*) from public.overdue_assessments(:WA) where assignment_id = :RA) = 0, '2 gün gecikme sınırın (3) altında: listede yok');
+select t.as_user(:C1);
+select public.submit_assessment(:IV, :ANS::jsonb, :RA);
+select t.ok((select a.status = 'completed' and a.next_due is null and a.done_count = 3 from public.assignments a where a.id = :RA), 'son ölçümde seri tamamlanır');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.assignments a where a.id = :RA) = 0, 'başka danışan atamayı görmez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

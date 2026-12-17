@@ -2,7 +2,7 @@
  * Ana ekran ve widget'ın saf mantığı (React Native'den bağımsız, testli).
  * Widget'a yalnız sayılar gider: duygu, not, uzman adı ya da içerik adı yok.
  */
-import type { Task } from './forms';
+import { isTaskDue, localDay, type Task } from './forms';
 
 export type TileKind = 'program' | 'exercise' | 'homework' | 'scale';
 
@@ -45,7 +45,10 @@ export function homeCounts(
       t.purpose === 'exercise' &&
       !(last[t.assignmentId] && sameDay(new Date(last[t.assignmentId] as string), now)),
   ).length;
-  const scales = tasks.filter((t) => t.purpose === 'assessment').length;
+  // Ölçek yalnız sırası geldiyse bekliyor sayılır (tekrarlıda doldurulunca düşer).
+  const scales = tasks.filter(
+    (t) => t.purpose === 'assessment' && isTaskDue(t, localDay(now)),
+  ).length;
   const exercises = week?.open ? week.practices.length : 0;
   const next: TileKind | null =
     programLeft > 0

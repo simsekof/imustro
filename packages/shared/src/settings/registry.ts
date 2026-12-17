@@ -338,6 +338,18 @@ export const SETTINGS = {
     default: true,
     scopes: ['expert', 'workspace', 'global'],
   },
+  'assessments.overdue_days': {
+    type: 'int',
+    category: 'assessments',
+    label: 'Ölçek kaç gün gecikince uzmana gösterilsin',
+    description:
+      'Tekrarlı ya da tek seferlik bir ölçeğin günü geldikten bu kadar gün sonra hâlâ doldurulmadıysa uzmanın "İlgilenmen gerekenler" listesinde görünür.',
+    unit: 'day',
+    default: 3,
+    min: 1,
+    max: 30,
+    scopes: ['expert', 'workspace', 'global'],
+  },
   'assessments.show_scores_to_client': {
     type: 'boolean',
     category: 'assessments',

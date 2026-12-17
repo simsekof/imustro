@@ -10,7 +10,7 @@ import {
   type SettingValue,
   typeDefaultReminder,
 } from '@imustro/shared';
-import { type AssignmentRow, type Task, toTasks } from './forms';
+import { type AssignmentRow, isTaskDue, localDay, type Task, toTasks } from './forms';
 import { syncReminders } from './notifications';
 import { daysLater, type OneOff, type PlanInput, planReminders } from './reminderPlan';
 import { supabase } from './supabase';
@@ -126,7 +126,7 @@ export async function loadTasks(): Promise<{
     supabase
       .from('assignments')
       .select(
-        'id, workspace_id, reminder, share_with_expert, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
+        'id, workspace_id, reminder, share_with_expert, schedule, next_due, done_count, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
       )
       .eq('status', 'active')
       .eq('client_id', u.user?.id ?? '')
@@ -190,13 +190,29 @@ export async function refreshReminders(
   const get = await loadSettings(t.workspaceId);
   const now = new Date();
   const anchor = w?.open ? w.openedAt : null;
-  const inputs: PlanInput[] = t.tasks.map((k) => ({
-    assignmentId: k.assignmentId,
-    reminder:
-      k.reminder ?? typeDefaultReminder(k.purpose === 'exercise' ? 'form' : 'assessment', get),
-    lastEntry: t.last[k.assignmentId] ?? null,
-    anchor,
-  }));
+  const today = localDay(now);
+  const extra: OneOff[] = [];
+  // Tekrarlı ölçek: sırası gelmemişse günlük hatırlatma yok, yalnız sıra günü tek hatırlatma.
+  for (const k of t.tasks)
+    if (!isTaskDue(k, today) && k.nextDue) {
+      const [y, m, d] = k.nextDue.split('-').map(Number);
+      const time =
+        k.reminder && 'time' in k.reminder ? k.reminder.time : get('reminders.assessment_time');
+      extra.push({
+        at: daysLater(new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1), 0, time),
+        body: 'Bugün sırası gelen bir ölçeğin var. Birkaç dakikanı alır.',
+        far: true,
+      });
+    }
+  const inputs: PlanInput[] = t.tasks
+    .filter((k) => isTaskDue(k, today))
+    .map((k) => ({
+      assignmentId: k.assignmentId,
+      reminder:
+        k.reminder ?? typeDefaultReminder(k.purpose === 'exercise' ? 'form' : 'assessment', get),
+      lastEntry: t.last[k.assignmentId] ?? null,
+      anchor,
+    }));
   for (const p of w?.practices ?? [])
     inputs.push({
       assignmentId: `egzersiz-${p.versionId}`,
@@ -204,7 +220,6 @@ export async function refreshReminders(
       lastEntry: null,
       anchor,
     });
-  const extra: OneOff[] = [];
   if (w?.open) {
     const time = w.progReminders.time ?? get('reminders.program_time');
     const newWeek = w.progReminders.newWeek ?? get('reminders.program_new_week');

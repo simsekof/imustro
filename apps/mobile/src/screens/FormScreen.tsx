@@ -13,11 +13,15 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { resetReminderThrottle } from '../lib/clientData';
 import {
   type AnswerMap,
   type AssignmentRow,
   entrySummary,
+  fmtDueDay,
   isCheckbox,
+  isTaskDue,
+  localDay,
   missingRequired,
   relativeDay,
   showsChips,
@@ -30,7 +34,7 @@ import { type Theme, useTheme } from '../theme';
 import { ReminderEditor } from './ReminderEditor';
 
 export const TASK_SELECT =
-  'id, reminder, share_with_expert, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))';
+  'id, reminder, share_with_expert, schedule, next_due, done_count, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))';
 
 interface Entry {
   id: string;
@@ -69,6 +73,10 @@ export function FormScreen({ assignmentId }: { assignmentId: string }) {
         .maybeSingle();
       const tk = data ? toTasks([data as unknown as AssignmentRow])[0] : undefined;
       if (e || !tk) return setError('Bu form artık açık değil.');
+      if (!isTaskDue(tk, localDay(new Date())))
+        return setError(
+          `Bu ölçeğin sırası ${fmtDueDay(tk.nextDue as string)} tarihinde gelecek. O gün sana hatırlatacağız.`,
+        );
       setTask(tk);
       if (tk.purpose === 'exercise') await loadEntries(tk.instrumentId);
     })();
@@ -109,9 +117,16 @@ export function FormScreen({ assignmentId }: { assignmentId: string }) {
       p_assignment_id: task.assignmentId,
     });
     setBusy(false);
-    if (e) return setError('Kaydedilemedi. Bağlantını kontrol edip yeniden dene.');
+    if (e)
+      return setError(
+        e.message?.includes('sırası')
+          ? e.message
+          : 'Kaydedilemedi. Bağlantını kontrol edip yeniden dene.',
+      );
     const r = data as { scoresVisible?: boolean; scores?: { total?: number | null } } | null;
     setAnswers({});
+    // Sonraki ölçüm günü değişti: ana ekrana dönünce hatırlatmalar yeniden kurulsun.
+    resetReminderThrottle();
     setDone(
       isExercise
         ? 'Kaydedildi. İstediğin zaman yeniden doldurabilirsin.'

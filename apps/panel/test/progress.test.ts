@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartGeometry, nextDue } from '../src/lib/progress';
+import { chartGeometry } from '../src/lib/progress';
 
 describe('gelişim grafiği', () => {
   const box = { width: 100, height: 60, pad: 10 };
@@ -23,18 +23,5 @@ describe('gelişim grafiği', () => {
   });
   it('boş veride grafik yok', () => {
     expect(chartGeometry([], box)).toBeNull();
-  });
-});
-
-describe('sıradaki ölçüm', () => {
-  const created = '2026-12-01T09:00:00Z';
-  it('tekrarlı atamada yapılan sayısına göre ilerler, bitince null', () => {
-    const s = { type: 'recurring', everyDays: 14, times: 3 } as const;
-    expect(nextDue(created, s, 1)?.toISOString()).toBe('2026-12-15T09:00:00.000Z');
-    expect(nextDue(created, s, 3)).toBeNull();
-  });
-  it('tek seferlikte yapılınca null', () => {
-    expect(nextDue(created, { type: 'once' }, 0)?.toISOString()).toBe('2026-12-01T09:00:00.000Z');
-    expect(nextDue(created, { type: 'once' }, 1)).toBeNull();
   });
 });

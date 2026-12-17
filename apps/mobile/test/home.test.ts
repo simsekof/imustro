@@ -8,7 +8,7 @@ import {
   widgetSnapshot,
 } from '../src/lib/home';
 
-const task = (id: string, purpose: Task['purpose']): Task => ({
+const task = (id: string, purpose: Task['purpose'], nextDue: string | null = null): Task => ({
   assignmentId: id,
   versionId: `v${id}`,
   instrumentId: `i${id}`,
@@ -17,6 +17,9 @@ const task = (id: string, purpose: Task['purpose']): Task => ({
   reminder: null,
   shared: true,
   definition: { items: [] } as unknown as Task['definition'],
+  nextDue,
+  done: 0,
+  times: null,
 });
 const now = new Date('2026-12-16T10:00:00');
 const week = {
@@ -103,5 +106,17 @@ describe('widget', () => {
 
   it('klinik duygu kartını kapattıysa widgetta da yok', () => {
     expect(widgetSnapshot(DEFAULT_WIDGET_PREFS, moods, null, false).moods).toEqual([]);
+  });
+});
+
+describe('tekrarlı ölçek', () => {
+  it('sırası gelmemiş ölçek bekleyen sayısına girmez', () => {
+    const c = homeCounts(
+      null,
+      [task('1', 'assessment', '2026-12-20'), task('2', 'assessment', '2026-12-16')],
+      {},
+      now,
+    );
+    expect(c.scales).toBe(1);
   });
 });

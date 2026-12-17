@@ -17,12 +17,20 @@ export interface Task {
   reminder: Reminder | null;
   shared: boolean;
   definition: InstrumentDefinition;
+  /** Ölçek: sonraki ölçüm günü ('YYYY-MM-DD', sunucu hesaplar); egzersizde null. */
+  nextDue: string | null;
+  /** Yapılan ölçüm sayısı ve tekrarlıysa toplam (ör. 2/6). */
+  done: number;
+  times: number | null;
 }
 
 export interface AssignmentRow {
   id: string;
   reminder: Reminder | null;
   share_with_expert: boolean;
+  schedule?: { type: 'once' } | { type: 'recurring'; everyDays: number; times: number } | null;
+  next_due?: string | null;
+  done_count?: number | null;
   instrument_version: {
     id: string;
     definition: InstrumentDefinition;
@@ -44,6 +52,9 @@ export function toTasks(rows: readonly AssignmentRow[]): Task[] {
       reminder: r.reminder,
       shared: r.share_with_expert,
       definition: v.definition,
+      nextDue: r.next_due ?? null,
+      done: r.done_count ?? 0,
+      times: r.schedule?.type === 'recurring' ? r.schedule.times : null,
     });
   }
   // Egzersiz formları üstte (günlük iş), ölçekler sonra.
@@ -55,6 +66,20 @@ export function toTasks(rows: readonly AssignmentRow[]): Task[] {
         : 1,
   );
 }
+
+/** Telefonun yerel takvim günü ('YYYY-MM-DD'). */
+export const localDay = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Ölçeğin sırası geldi mi? (egzersiz/form her zaman açık) */
+export const isTaskDue = (t: Pick<Task, 'purpose' | 'nextDue'>, today: string) =>
+  t.purpose !== 'assessment' || t.nextDue === null || t.nextDue <= today;
+
+/** "31 Ara" gibi kısa gün. */
+export const fmtDueDay = (day: string) =>
+  new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(
+    new Date(`${day}T12:00:00`),
+  );
 
 const isEmpty = (a: Answer) =>
   a === undefined || (typeof a === 'string' && !a.trim()) || (Array.isArray(a) && a.length === 0);

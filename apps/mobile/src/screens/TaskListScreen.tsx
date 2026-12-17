@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { loadTasks, loadWeek } from '../lib/clientData';
-import { relativeDay } from '../lib/forms';
+import { fmtDueDay, isTaskDue, localDay, relativeDay } from '../lib/forms';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
 
@@ -25,6 +25,8 @@ interface Item {
   title: string;
   sub: string;
   href: `/egzersiz/${string}` | `/form/${string}`;
+  /** Sırası gelmemiş ölçek: açılmaz, soluk görünür. */
+  waiting?: boolean;
 }
 
 /** Ana ekrandaki kutulardan açılan tür listesi. */
@@ -61,18 +63,34 @@ export function TaskListScreen({ kind }: { kind: ListKind }) {
     } else {
       const { tasks, last } = await loadTasks();
       const purpose = kind === 'odev' ? 'exercise' : 'assessment';
-      setItems(
-        tasks
-          .filter((k) => k.purpose === purpose)
-          .map((k) => ({
+      const today = localDay(new Date());
+      const count = (k: (typeof tasks)[number]) => (k.times ? ` · ${k.done + 1}/${k.times}` : '');
+      const list = tasks
+        .filter((k) => k.purpose === purpose)
+        .map((k): Item => {
+          const href = `/form/${k.assignmentId}` as const;
+          if (purpose === 'assessment' && !isTaskDue(k, today))
+            return {
+              id: k.assignmentId,
+              title: k.name,
+              sub: `Sonraki: ${fmtDueDay(k.nextDue as string)}${count(k)}`,
+              href,
+              waiting: true,
+            };
+          return {
             id: k.assignmentId,
             title: k.name,
-            sub: last[k.assignmentId]
-              ? `Son kayıt ${relativeDay(last[k.assignmentId] as string)}`
-              : 'Henüz doldurulmadı',
-            href: `/form/${k.assignmentId}`,
-          })),
-      );
+            sub:
+              purpose === 'assessment'
+                ? `Sırası geldi${count(k)}`
+                : last[k.assignmentId]
+                  ? `Son kayıt ${relativeDay(last[k.assignmentId] as string)}`
+                  : 'Henüz doldurulmadı',
+            href,
+          };
+        });
+      // Sırası gelenler üstte.
+      setItems([...list.filter((i) => !i.waiting), ...list.filter((i) => i.waiting)]);
     }
     setLoaded(true);
   }, [kind]);
@@ -104,13 +122,16 @@ export function TaskListScreen({ kind }: { kind: ListKind }) {
       renderItem={({ item, index }) => (
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ disabled: !!item.waiting }}
+          disabled={item.waiting}
           onPress={() => router.push(item.href)}
           style={[
             styles.card,
             {
               backgroundColor: t.surface,
-              borderColor: index === 0 ? t.accent : t.line,
-              borderWidth: index === 0 ? 2 : 1,
+              borderColor: index === 0 && !item.waiting ? t.accent : t.line,
+              borderWidth: index === 0 && !item.waiting ? 2 : 1,
+              opacity: item.waiting ? 0.6 : 1,
             },
           ]}
         >

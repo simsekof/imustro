@@ -161,3 +161,31 @@ export async function loadActivity(o: {
   ];
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, lim);
 }
+
+export interface OverdueItem {
+  assignmentId: string;
+  clientId: string;
+  clientName: string;
+  instrumentName: string;
+  daysLate: number;
+}
+
+/** Uzmanın sırası geçmiş ölçekleri (gecikme eşiği ayarlardan: assessments.overdue_days). */
+export async function loadOverdue(workspaceId: string): Promise<OverdueItem[]> {
+  const { data } = await supabase.rpc('overdue_assessments', { p_workspace_id: workspaceId });
+  return (
+    (data ?? []) as {
+      assignment_id: string;
+      client_id: string;
+      client_name: string;
+      instrument_name: string;
+      days_late: number;
+    }[]
+  ).map((x) => ({
+    assignmentId: x.assignment_id,
+    clientId: x.client_id,
+    clientName: x.client_name || 'Danışan',
+    instrumentName: x.instrument_name,
+    daysLate: x.days_late,
+  }));
+}

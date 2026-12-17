@@ -9,7 +9,7 @@ import { MessageThread } from '../components/MessageThread';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, loadAppointments } from '../lib/appointments';
 import { fmtDate } from '../lib/labels';
-import { chartGeometry, nextDue, type Schedule } from '../lib/progress';
+import { chartGeometry, type Schedule } from '../lib/progress';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
 import { ClientProgram } from './ClientProgram';
@@ -20,6 +20,9 @@ interface AssignmentRow {
   id: string;
   expert_id: string | null;
   schedule: Schedule;
+  /** Sunucu hesaplar (danışanın gününe göre); ölçek bittiyse null. */
+  next_due: string | null;
+  done_count: number;
   status: 'active' | 'completed' | 'cancelled';
   show_scores: boolean;
   note: string;
@@ -49,7 +52,7 @@ interface InstrumentOption {
 }
 
 const ASSIGNMENT_COLUMNS =
-  'id, expert_id, schedule, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))';
+  'id, expert_id, schedule, next_due, done_count, status, show_scores, note, created_at, instrument_version:instrument_versions(id, version, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))';
 
 const STATUS_LABEL = { active: 'Sürüyor', completed: 'Tamamlandı', cancelled: 'İptal' } as const;
 
@@ -283,7 +286,7 @@ export function ClientDetailPage() {
         {assignments.length === 0 ? (
           <p className="muted">Bu danışana henüz ölçek atanmadı.</p>
         ) : (
-          <AssignmentTable rows={assignments} responses={responses} onChanged={load} />
+          <AssignmentTable rows={assignments} onChanged={load} />
         )}
       </fieldset>
     </section>
@@ -554,15 +557,7 @@ function AssignForm({
   );
 }
 
-function AssignmentTable({
-  rows,
-  responses,
-  onChanged,
-}: {
-  rows: AssignmentRow[];
-  responses: ResponseRow[];
-  onChanged: () => void;
-}) {
+function AssignmentTable({ rows, onChanged }: { rows: AssignmentRow[]; onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   async function update(id: string, patch: Partial<Pick<AssignmentRow, 'status' | 'show_scores'>>) {
     const { error: e } = await supabase.from('assignments').update(patch).eq('id', id);
@@ -585,8 +580,8 @@ function AssignmentTable({
         </thead>
         <tbody>
           {rows.map((a) => {
-            const done = responses.filter((r) => r.assignment_id === a.id).length;
-            const due = a.status === 'active' ? nextDue(a.created_at, a.schedule, done) : null;
+            const done = a.done_count;
+            const due = a.status === 'active' ? a.next_due : null;
             return (
               <tr key={a.id} className={a.status === 'cancelled' ? 'muted' : ''}>
                 <td>
@@ -599,7 +594,7 @@ function AssignmentTable({
                 </td>
                 <td>{scheduleText(a.schedule)}</td>
                 <td>{done}</td>
-                <td>{due ? fmtDate(due.toISOString()) : '—'}</td>
+                <td>{due ? fmtDate(`${due}T12:00:00`) : '—'}</td>
                 <td>
                   <label className="check">
                     <input

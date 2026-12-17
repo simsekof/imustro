@@ -53,10 +53,3 @@ export function chartGeometry(
 }
 
 export type Schedule = { type: 'once' } | { type: 'recurring'; everyDays: number; times: number };
-
-/** Atamanın bir sonraki ölçüm günü (tamamlandıysa null). */
-export function nextDue(createdAt: string, schedule: Schedule, done: number): Date | null {
-  if (schedule.type === 'once') return done >= 1 ? null : new Date(createdAt);
-  if (done >= schedule.times) return null;
-  return new Date(Date.parse(createdAt) + done * schedule.everyDays * 86_400_000);
-}
