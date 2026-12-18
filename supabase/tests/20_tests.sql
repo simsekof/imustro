@@ -1065,4 +1065,46 @@ select t.as_user(:C1);
 select t.ok((select provider = 'imustro' and external_url is null from public.call_state(:'dap')), 'kurum kapatınca dış bağlantı kullanılmaz');
 rollback;
 
+-- ===== Görüşme notları (yalnız yazan uzman) =====
+begin;
+select t.as_user(:E);
+reset role;
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min)
+values (:WA, :E, :C1, now() - interval '1 hour', 50) returning id as nap \gset
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min)
+values (:WA, :OA, :C2, now() - interval '2 hour', 50) returning id as oap \gset
+select t.as_user(:E);
+select public.save_session_note(:'nap', 'İlk not') as nid \gset
+select public.save_session_note(:'nap', 'Düzeltilmiş not');
+select t.ok((select count(*) = 1 and max(body) = 'Düzeltilmiş not' from public.session_notes), 'uzman notunu yazar ve günceller (randevu başına tek not)');
+select t.throws(format('select public.save_session_note(%L, %L)', :'oap', 'x'), 'başka uzmanın randevusuna not yazılamaz');
+select t.throws(format('select public.save_session_note(%L, %L)', :'nap', repeat('a', 20001)), 'not uzunluk sınırı');
+select t.throws(format('select public.set_session_note_audio(%L, %L, 60)', :'nid', 'baska/yol/a.webm'), 'ses yolu uzman/not ile başlamalı');
+select t.throws(format('select public.set_session_note_audio(%L, %L, 400)', :'nid', :E || '/' || :'nid' || '/a.webm'), 'sesli not süre sınırı (5 dk)');
+select t.ok(public.set_session_note_audio(:'nid', :E || '/' || :'nid' || '/a.webm', 120) is null, 'sesli not bağlanır');
+select t.ok(public.set_session_note_audio(:'nid', :E || '/' || :'nid' || '/b.webm', 90) = :E || '/' || :'nid' || '/a.webm', 'yeniden kayıtta eski dosya yolu silinmek üzere döner');
+insert into storage.objects (bucket_id, name) values ('session-notes', :E || '/' || :'nid' || '/b.webm');
+select t.ok((select count(*) from storage.objects) = 1, 'uzman kendi ses dosyasını görür');
+select t.throws(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'session-notes', :E || '/' || gen_random_uuid() || '/x.webm'), 'notu olmayan yola dosya yüklenemez');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.session_notes) = 0, 'danışan notu göremez');
+select t.ok((select count(*) from storage.objects) = 0, 'danışan ses dosyasını göremez');
+select t.throws(format('select public.delete_session_note(%L)', :'nid'), 'danışan notu silemez');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.session_notes) = 0, 'klinik sahibi uzmanın notunu göremez');
+select t.ok((select count(*) from storage.objects) = 0, 'klinik sahibi ses dosyasını göremez');
+select t.throws(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'session-notes', :E || '/' || :'nid' || '/y.webm'), 'başkası uzmanın klasörüne dosya koyamaz');
+select t.throws(format('select public.set_session_note_audio(%L, null, null)', :'nid'), 'başkası sesi değiştiremez');
+select t.as_user(:AA);
+select t.ok((select count(*) from public.session_notes) = 0, 'klinik yöneticisi notu göremez');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.session_notes) = 0, 'başka klinik notu göremez');
+reset role;
+insert into public.settings (key, scope, workspace_id, value, valid_from) values ('sessions.voice_notes_enabled', 'workspace', :WA, 'false', clock_timestamp());
+select t.as_user(:E);
+select t.throws(format('select public.set_session_note_audio(%L, %L, 30)', :'nid', :E || '/' || :'nid' || '/c.webm'), 'klinik kapatınca sesli not eklenemez');
+select t.ok(public.delete_session_note(:'nid') = :E || '/' || :'nid' || '/b.webm', 'not silinince ses dosyası yolu döner');
+select t.ok((select count(*) from public.session_notes) = 0, 'not silinir');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

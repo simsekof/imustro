@@ -14,10 +14,14 @@ const KIND_ICON: Record<ActivityItem['kind'], { icon: IconName; tone: string; ch
 export function ActivityList({
   items,
   showClient,
+  newTab = false,
 }: {
   items: ActivityItem[];
   showClient: boolean;
+  /** Görüşme sırasında: bağlantılar yeni sekmede açılır, görüşmeden çıkılmaz. */
+  newTab?: boolean;
 }) {
+  const tab = newTab ? { target: '_blank', rel: 'noreferrer' } : {};
   if (items.length === 0) return <p className="muted">Yeni bir şey yok.</p>;
   return (
     <div>
@@ -32,7 +36,7 @@ export function ActivityList({
             )}
             <div>
               {showClient ? (
-                <Link to={`/danisanlar/${i.clientId}`}>
+                <Link to={`/danisanlar/${i.clientId}`} {...tab}>
                   <b>{i.clientName}</b>
                 </Link>
               ) : (
@@ -45,7 +49,7 @@ export function ActivityList({
               {i.detail ? <div className="pre-line muted">{i.detail}</div> : null}
             </div>
             {i.href ? (
-              <Link to={i.href} className="chip">
+              <Link to={i.href} className="chip" {...tab}>
                 {ACTIVITY_LABEL[i.kind]} ›
               </Link>
             ) : (

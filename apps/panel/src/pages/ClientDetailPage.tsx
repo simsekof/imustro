@@ -6,6 +6,7 @@ import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
+import { SessionNotesTab } from '../components/SessionNotesTab';
 import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
@@ -68,6 +69,7 @@ const TABS = [
   'odevler',
   'duygular',
   'randevular',
+  'notlar',
   'mesajlar',
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -204,6 +206,8 @@ export function ClientDetailPage() {
     { key: 'odevler', label: 'Ödevler', show: true },
     { key: 'duygular', label: 'Duygular', show: true },
     { key: 'randevular', label: 'Randevular', show: true },
+    // Yalnız bu danışanla görüşmesi olan uzmana (notları sunucu da yalnız yazana gösterir).
+    { key: 'notlar', label: 'Görüşme notları', show: appts.some((a) => a.expert_id === me) },
     { key: 'mesajlar', label: 'Mesajlar', show: messaging },
   ];
   const go = (t: Tab) => {
@@ -404,6 +408,12 @@ export function ClientDetailPage() {
             </button>
           </div>
         </fieldset>
+      )}
+
+      {wsId && clientId && me && tab === 'notlar' && (
+        <ErrorBoundary label="Görüşme notları">
+          <SessionNotesTab workspaceId={wsId} clientId={clientId} me={me} appts={appts} />
+        </ErrorBoundary>
       )}
 
       {wsId && clientId && me && messaging && tab === 'mesajlar' && (

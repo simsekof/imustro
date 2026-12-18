@@ -23,6 +23,9 @@ const PATHS = {
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.1',
   lock: 'M6 11h12v9H6zM9 11V8a3 3 0 016 0v3',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM16 16l5 5',
+  mic: 'M12 15a3.5 3.5 0 003.5-3.5v-5a3.5 3.5 0 00-7 0v5A3.5 3.5 0 0012 15zM5.5 11.5a6.5 6.5 0 0013 0M12 18v3',
+  play: 'M8 5l11 7-11 7z',
+  trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 } as const;
 export type IconName = keyof typeof PATHS;
 

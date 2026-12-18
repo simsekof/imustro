@@ -2107,6 +2107,11 @@ a.button {
   text-decoration: none;
   font-weight: 600;
 }
+a.button.secondary {
+  background: #fff;
+  color: var(--accent);
+  border: 1.5px solid color-mix(in srgb, var(--brand) 35%, #fff);
+}
 .warn-box {
   margin: 0;
   background: #fff6e0;
@@ -2185,5 +2190,139 @@ details.manage > summary {
 .lock-row {
   gap: 10px;
   align-items: center;
+  flex-wrap: wrap;
+}
+
+/* Görüşme notları */
+.note-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.note-state {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.note-state.saved {
+  color: var(--brand);
+}
+.note-state.error,
+.note-state.error button.link {
+  color: #a3201a;
+}
+.note-box textarea {
+  min-height: 130px;
+  resize: vertical;
+  line-height: 1.5;
+}
+.note-grow {
+  flex: 1;
+  min-height: 200px;
+}
+.note-grow textarea {
+  flex: 1;
+  resize: none;
+}
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.voice-row b,
+.voice-row .muted {
+  display: block;
+}
+.rec-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: #c8372d;
+  color: #fff;
+  flex: none;
+}
+.rec-btn .ico {
+  stroke: #fff;
+}
+.rec-stop {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: #fff;
+}
+.rec-wave {
+  flex: 1;
+  min-width: 80px;
+  height: 26px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(90deg, var(--brand) 0 3px, transparent 3px 7px);
+  opacity: 0.55;
+  animation: recpulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes recpulse {
+  to {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-wave {
+    animation: none;
+  }
+}
+.play-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  background: #f1f5f2;
+  color: var(--brand);
+  border: 1px solid var(--line);
+}
+.play-btn .ico {
+  width: 16px;
+  height: 16px;
+}
+.note-audio {
+  width: min(100%, 360px);
+  height: 40px;
+}
+.lock-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  background: #ebf2ee;
+  color: var(--brand);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.lock-chip .ico {
+  width: 15px;
+  height: 15px;
+}
+.after-call {
+  max-width: 760px;
+}
+.ext-call {
+  padding: 24px;
+  align-content: start;
+}
+.note-card .note-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
 }
