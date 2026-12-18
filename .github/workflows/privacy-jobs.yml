@@ -6,7 +6,7 @@ name: privacy-jobs
 
 on:
   schedule:
-    - cron: '0 0 * * *' # her gün 03:00 (Türkiye)
+    - cron: "0 0 * * *" # her gün 03:00 (Türkiye)
   workflow_dispatch:
 
 permissions:
