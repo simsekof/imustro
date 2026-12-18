@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioFileType, audioPath, fmtSeconds, pickAudioMime } from '../lib/noteLogic';
 import {
   addAudio,
   audioUrl,
+  deleteNote,
+  NOTE_COLUMNS,
   type NoteAudio,
   type NoteDraft,
+  type NoteRow,
+  newDraft,
   removeAudio,
   type SaveState,
-  type useSessionNote,
+  useSessionNote,
 } from '../lib/sessionNotes';
+import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
 import { Icon } from './ui';
 
@@ -281,5 +286,136 @@ export function AudioPlayer({ path, seconds }: { path: string; seconds: number }
     >
       <Icon name="play" /> {err ? 'Açılamadı, yeniden dene' : `Dinle · ${fmtSeconds(seconds)}`}
     </button>
+  );
+}
+
+/** Bir randevunun notunu düzenleme (yazılı + sesli). Kapanırken bekleyen yazı kaydedilir. */
+export function NoteEditor({
+  appointmentId,
+  workspaceId,
+  me,
+  onClose,
+}: {
+  appointmentId: string;
+  workspaceId: string;
+  me: string;
+  onClose: () => void;
+}) {
+  const draft = useMemo(() => newDraft(appointmentId), [appointmentId]);
+  const note = useSessionNote(draft);
+  return (
+    <div className="stack">
+      <NoteBox note={note} title="Yazılı not" autoFocus />
+      <VoiceNote workspaceId={workspaceId} me={me} draft={draft} ensureId={note.ensureId} />
+      <div className="row">
+        <button type="button" onClick={() => void note.flush().then(onClose)}>
+          Bitti
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export const noteHasContent = (n: { body: string; audios: unknown[] } | null | undefined) =>
+  !!n && (n.body.trim() !== '' || n.audios.length > 0);
+
+/**
+ * Bir randevunun görüşme notu (Ajanda kartı ve danışan sayfası Randevular).
+ * Yalnız randevunun uzmanına gösterilmeli; sunucu da yalnız yazan uzmana açar.
+ * `initial` verilmezse kart açılınca tek sorguyla yüklenir; ses yalnız "Dinle"de iner.
+ */
+export function AppointmentNote({
+  appointmentId,
+  workspaceId,
+  me,
+  initial,
+  onChanged,
+}: {
+  appointmentId: string;
+  workspaceId: string;
+  me: string;
+  initial?: NoteRow | null;
+  onChanged?: (hasContent: boolean) => void;
+}) {
+  const [note, setNote] = useState<NoteRow | null | undefined>(initial);
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase
+      .from('session_notes')
+      .select(NOTE_COLUMNS)
+      .eq('appointment_id', appointmentId)
+      .maybeSingle();
+    const n = (data as unknown as NoteRow | null) ?? null;
+    setNote(n);
+    return n;
+  }, [appointmentId]);
+  useEffect(() => {
+    if (initial === undefined) void load();
+    else setNote(initial);
+  }, [initial, load]);
+
+  async function remove() {
+    if (!note) return;
+    try {
+      await deleteNote(note);
+      setNote(null);
+      setConfirm(false);
+      onChanged?.(false);
+    } catch {
+      setError('Not silinemedi. Yeniden dene.');
+    }
+  }
+
+  if (editing)
+    return (
+      <NoteEditor
+        appointmentId={appointmentId}
+        workspaceId={workspaceId}
+        me={me}
+        onClose={() => {
+          setEditing(false);
+          void load().then((n) => onChanged?.(noteHasContent(n)));
+        }}
+      />
+    );
+  if (note === undefined) return <p className="muted">Not yükleniyor…</p>;
+  const audios = [...(note?.audios ?? [])].sort((x, y) => x.created_at.localeCompare(y.created_at));
+  return (
+    <div className="appt-note">
+      <div className="note-meta">
+        <b>
+          <Icon name="pen" /> Görüşme notu
+        </b>
+        <span className="row tight">
+          <button type="button" className="link" onClick={() => setEditing(true)}>
+            {noteHasContent(note) ? 'Düzenle' : '+ Not ekle'}
+          </button>
+          {note &&
+            (confirm ? (
+              <>
+                <button type="button" className="link danger" onClick={() => void remove()}>
+                  Evet, sil
+                </button>
+                <button type="button" className="link" onClick={() => setConfirm(false)}>
+                  Vazgeç
+                </button>
+              </>
+            ) : (
+              <button type="button" className="link danger" onClick={() => setConfirm(true)}>
+                Sil
+              </button>
+            ))}
+        </span>
+      </div>
+      {note?.body && <div className="pre-line">{note.body}</div>}
+      {audios.map((a) => (
+        <AudioPlayer key={a.id} path={a.path} seconds={a.seconds} />
+      ))}
+      {!noteHasContent(note) && <span className="muted">Yalnız sen görürsün.</span>}
+      {error && <p className="error">{error}</p>}
+    </div>
   );
 }

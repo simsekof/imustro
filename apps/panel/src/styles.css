@@ -2319,10 +2319,33 @@ details.manage > summary {
   padding: 24px;
   align-content: start;
 }
-.note-card .note-meta {
+.note-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+.appt-note {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 4px;
+}
+.appt-note .note-meta b {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.appt-note .ico {
+  width: 16px;
+  height: 16px;
+}
+.agenda-appt .has-note {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 11px;
 }

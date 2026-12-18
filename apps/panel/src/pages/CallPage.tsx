@@ -109,7 +109,7 @@ function AfterCall({ appt, draft, me }: { appt: ApptRow; draft: NoteDraft; me: s
             {status === 'completed'
               ? 'Görüşme tamamlandı olarak kapatıldı.'
               : 'Bu randevu zaten kapatılmış.'}{' '}
-            <Link to={`/danisanlar/${appt.client_id}#notlar`}>Danışan sayfası</Link>
+            <Link to={`/danisanlar/${appt.client_id}#randevular`}>Danışan sayfası</Link>
           </span>
         )}
       </div>

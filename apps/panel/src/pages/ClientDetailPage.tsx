@@ -6,7 +6,7 @@ import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
-import { SessionNotesTab } from '../components/SessionNotesTab';
+import { PastAppointments } from '../components/PastAppointments';
 import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
@@ -69,7 +69,6 @@ const TABS = [
   'odevler',
   'duygular',
   'randevular',
-  'notlar',
   'mesajlar',
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -94,7 +93,9 @@ export function ClientDetailPage() {
   const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(() => {
-    const h = window.location.hash.slice(1) as Tab;
+    const raw = window.location.hash.slice(1);
+    // Eski "#notlar" adresi: notlar artık Randevular'da, görüşmenin altında.
+    const h = (raw === 'notlar' ? 'randevular' : raw) as Tab;
     return TABS.includes(h) ? h : 'ozet';
   });
 
@@ -193,8 +194,9 @@ export function ClientDetailPage() {
       ?.instrument_version?.instrument?.name ??
     'Ölçek';
 
+  // Bitmemiş görüşmeler; bitenler aşağıda "Geçmiş görüşmeler"de, notlarıyla.
   const upcoming = appts.filter(
-    (a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000,
+    (a) => new Date(a.starts_at).getTime() + a.duration_min * 60_000 > Date.now(),
   );
   const nextAppt = appts.find(
     (a) => a.status === 'scheduled' && new Date(a.starts_at).getTime() > Date.now() - 3_600_000,
@@ -206,8 +208,6 @@ export function ClientDetailPage() {
     { key: 'odevler', label: 'Ödevler', show: true },
     { key: 'duygular', label: 'Duygular', show: true },
     { key: 'randevular', label: 'Randevular', show: true },
-    // Yalnız bu danışanla görüşmesi olan uzmana (notları sunucu da yalnız yazana gösterir).
-    { key: 'notlar', label: 'Görüşme notları', show: appts.some((a) => a.expert_id === me) },
     { key: 'mesajlar', label: 'Mesajlar', show: messaging },
   ];
   const go = (t: Tab) => {
@@ -390,7 +390,7 @@ export function ClientDetailPage() {
 
       {wsId && clientId && tab === 'randevular' && (
         <fieldset className="card stack">
-          <legend>Randevular</legend>
+          <legend>Yaklaşan görüşmeler</legend>
           {upcoming.length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
           {upcoming.map((a) => (
             <AppointmentCard
@@ -398,6 +398,7 @@ export function ClientDetailPage() {
               a={a}
               me={me}
               showClient={false}
+              withNote
               onChanged={load}
               onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
             />
@@ -409,10 +410,15 @@ export function ClientDetailPage() {
           </div>
         </fieldset>
       )}
-
-      {wsId && clientId && me && tab === 'notlar' && (
-        <ErrorBoundary label="Görüşme notları">
-          <SessionNotesTab workspaceId={wsId} clientId={clientId} me={me} appts={appts} />
+      {wsId && clientId && me && tab === 'randevular' && (
+        <ErrorBoundary label="Geçmiş görüşmeler">
+          <PastAppointments
+            workspaceId={wsId}
+            clientId={clientId}
+            me={me}
+            appts={appts}
+            onChanged={load}
+          />
         </ErrorBoundary>
       )}
 

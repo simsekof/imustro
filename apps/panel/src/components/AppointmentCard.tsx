@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { type Appt, endsAt, fmtWhen, localInput, STATUS_LABEL } from '../lib/appointments';
+import type { NoteRow } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
+import { AppointmentNote } from './SessionNote';
 
 const EVENT_LABEL = {
   created: 'Randevu verildi',
@@ -21,6 +23,9 @@ export function AppointmentCard({
   showClient = true,
   onChanged,
   onMove,
+  withNote = false,
+  sessionNote,
+  onNoteChanged,
 }: {
   a: Appt;
   me: string;
@@ -28,6 +33,11 @@ export function AppointmentCard({
   onChanged: () => void;
   /** Verilirse "Ertele" ajandada boş yer seçtirir. */
   onMove?: (a: Appt) => void;
+  /** Görüşme notu bölümü (yalnız randevunun uzmanına, iptal edilmemişse). */
+  withNote?: boolean;
+  /** Önceden yüklenmiş not (yoksa kart açılınca yüklenir). */
+  sessionNote?: NoteRow | null;
+  onNoteChanged?: (appointmentId: string, hasContent: boolean) => void;
 }) {
   const [mode, setMode] = useState<null | 'move' | 'cancel' | 'link'>(null);
   const [link, setLink] = useState('');
@@ -236,6 +246,16 @@ export function AppointmentCard({
         </div>
       )}
       {error && <p className="error">{error}</p>}
+      {withNote && a.expert_id === me && a.status !== 'cancelled' && (
+        <AppointmentNote
+          key={a.id}
+          appointmentId={a.id}
+          workspaceId={a.workspace_id}
+          me={me}
+          {...(sessionNote !== undefined ? { initial: sessionNote } : {})}
+          onChanged={(has) => onNoteChanged?.(a.id, has)}
+        />
+      )}
     </div>
   );
 }

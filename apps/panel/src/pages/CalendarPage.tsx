@@ -12,6 +12,7 @@ import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { noteHasContent } from '../components/SessionNote';
 import { WeekAgenda } from '../components/WeekAgenda';
 import { APPT_COLUMNS, type Appt, loadAppointments } from '../lib/appointments';
 import { supabase } from '../lib/supabase';
@@ -84,6 +85,35 @@ export function CalendarPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Notu olan görüşmeler (yalnız kendi notların; gövde değil yalnız var/yok için tek sorgu).
+  const [noted, setNoted] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const ids = appts
+      .filter((a) => a.expert_id === me && a.status !== 'cancelled')
+      .map((a) => a.id);
+    if (!ids.length) return setNoted(new Set());
+    void supabase
+      .from('session_notes')
+      .select('appointment_id, body, audios:session_note_audio(id)')
+      .in('appointment_id', ids)
+      .then(({ data }) =>
+        setNoted(
+          new Set(
+            ((data ?? []) as { appointment_id: string; body: string; audios: unknown[] }[])
+              .filter((n) => noteHasContent(n))
+              .map((n) => n.appointment_id),
+          ),
+        ),
+      );
+  }, [appts, me]);
+  const onNoteChanged = (id: string, has: boolean) =>
+    setNoted((s) => {
+      const n = new Set(s);
+      if (has) n.add(id);
+      else n.delete(id);
+      return n;
+    });
 
   const loadAvail = useCallback(() => {
     if (!ws || !me) return;
@@ -300,6 +330,8 @@ export function CalendarPage() {
         <AppointmentCard
           a={open}
           me={me}
+          withNote
+          onNoteChanged={onNoteChanged}
           onChanged={() => {
             setOpen(null);
             void load();
@@ -321,6 +353,7 @@ export function CalendarPage() {
         pickedLabel={clientName}
         {...(dur ? { duration: dur } : {})}
         hideId={move?.id ?? null}
+        noted={noted}
         selectedId={open?.id ?? null}
         onPick={setPicked}
         {...(active ? {} : { onOpen: (a: Appt) => setOpen(open?.id === a.id ? null : a) })}
@@ -365,7 +398,7 @@ function PastList({ ws, me, all, title }: { ws: string; me: string; all: boolean
       <div className="stack">
         {rows?.length === 0 && <p className="muted">Kayıt yok.</p>}
         {rows?.map((a) => (
-          <AppointmentCard key={a.id} a={a} me={me} onChanged={() => void load()} />
+          <AppointmentCard key={a.id} a={a} me={me} withNote onChanged={() => void load()} />
         ))}
       </div>
     </details>

@@ -24,6 +24,7 @@ export function WeekAgenda({
   appts,
   avail,
   free,
+  noted,
   picked,
   pickedLabel,
   duration,
@@ -37,6 +38,8 @@ export function WeekAgenda({
   appts: readonly Appt[];
   avail: readonly AvailRow[];
   free?: ReadonlyMap<string, FreeRange[]>;
+  /** Notu olan randevular (yalnız uzmanın kendi notları). */
+  noted?: ReadonlySet<string>;
   picked?: string | null;
   pickedLabel?: string;
   duration?: number;
@@ -132,6 +135,11 @@ export function WeekAgenda({
                   title={`${a.client?.display_name ?? 'Danışan'} · ${a.duration_min} dk`}
                 >
                   <b>{a.client?.display_name || 'Danışan'}</b>
+                  {noted?.has(a.id) && (
+                    <span className="has-note" role="img" aria-label="Notu var" title="Notu var">
+                      ✎
+                    </span>
+                  )}
                   <span>
                     {new Date(a.starts_at).toLocaleTimeString('tr-TR', {
                       hour: '2-digit',
