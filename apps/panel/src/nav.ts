@@ -66,6 +66,13 @@ export const NAV: readonly NavItem[] = [
   },
   { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], icon: 'palette', group: 'Klinik' },
   {
+    path: '/onam-metinleri',
+    label: 'Onam metinleri',
+    roles: ['owner', 'admin'],
+    icon: 'lock',
+    group: 'Klinik',
+  },
+  {
     path: '/projeler',
     label: 'Projeler',
     roles: ['owner', 'admin'],

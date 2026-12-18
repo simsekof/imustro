@@ -42,7 +42,8 @@ interface BaseDef<T> {
     | 'team'
     | 'ai'
     | 'media'
-    | 'client_app';
+    | 'client_app'
+    | 'privacy';
   label: string;
   description: string;
   unit: SettingUnit;
@@ -791,6 +792,62 @@ export const SETTINGS = {
       'Danışanın ana ekranında Duygu Kartları gösterilsin mi? Kapalıyken danışan duygu notu yazamaz.',
     unit: 'none',
     default: true,
+    scopes: ['workspace', 'global'],
+  },
+  'privacy.consent_kinds': {
+    type: 'enum_list',
+    category: 'privacy',
+    group: 'Onaylar',
+    label: 'Danışandan istenen onaylar',
+    description:
+      'Danışan uygulamayı kullanmadan önce bu metinleri okuyup onaylar. Metin değişince yeniden sorulur.',
+    unit: 'none',
+    default: ['kvkk', 'informed', 'telehealth'],
+    options: ['kvkk', 'informed', 'telehealth'],
+    optionLabels: {
+      kvkk: 'KVKK aydınlatma metni',
+      informed: 'Bilgilendirilmiş onam',
+      telehealth: 'Uzaktan görüşme onayı',
+    },
+    minItems: 1,
+    maxItems: 3,
+    scopes: ['workspace', 'global'],
+  },
+  'privacy.retention_years': {
+    type: 'int',
+    category: 'privacy',
+    group: 'Saklama ve silme',
+    label: 'Silinen hesabın klinik kayıtlarının saklanma süresi (yıl)',
+    description:
+      'Hesabını silen danışanın randevu, ölçek ve not kayıtları bu süre dolunca tamamen silinir. 0 = kendiliğinden silinmez (süreyi avukatınıza sorun).',
+    unit: 'count',
+    default: 0,
+    min: 0,
+    max: 30,
+    scopes: ['workspace', 'global'],
+  },
+  'privacy.deletion_grace_days': {
+    type: 'int',
+    category: 'privacy',
+    group: 'Saklama ve silme',
+    label: 'Hesap silmede vazgeçme süresi',
+    description:
+      'Silme talebinden sonra hesabın kapanmasına kadar geçen süre; bu sürede vazgeçilebilir.',
+    unit: 'day',
+    default: 14,
+    min: 0,
+    max: 60,
+    scopes: ['global'],
+  },
+  'security.staff_mfa_required': {
+    type: 'boolean',
+    category: 'privacy',
+    group: 'Giriş güvenliği',
+    label: 'Personel için iki adımlı giriş zorunlu',
+    description:
+      'Açıksa uzman, yönetici ve sekreterler panele girmeden önce doğrulama uygulamasını kurmak zorundadır.',
+    unit: 'none',
+    default: false,
     scopes: ['workspace', 'global'],
   },
   'client_app.moods': {

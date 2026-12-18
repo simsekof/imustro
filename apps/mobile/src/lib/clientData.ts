@@ -164,7 +164,7 @@ export async function loadSettingsFor(
     .from('settings')
     .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
     .or(
-      'key.like.reminders.%,key.like.notifications.%,key.like.client_app.%,key.like.sessions.%,key.like.messages.%,key.eq.team.expert_locked',
+      'key.like.reminders.%,key.like.notifications.%,key.like.client_app.%,key.like.sessions.%,key.like.messages.%,key.like.security.%,key.eq.team.expert_locked',
     );
   const records: SettingRecord[] = (
     (data ?? []) as {

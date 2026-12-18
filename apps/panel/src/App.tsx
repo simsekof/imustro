@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { Layout } from './components/Layout';
+import { MfaChallengePage, MfaRequiredPage } from './components/Mfa';
 import { isConfigured } from './lib/supabase';
+import { useSetting } from './lib/useSetting';
 import { isStaff, NAV, PANEL_ROLES } from './nav';
 import { BoardPage } from './pages/BoardPage';
 import { BrandPage } from './pages/BrandPage';
@@ -11,6 +13,7 @@ import { CallPage } from './pages/CallPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
+import { ConsentDocsPage } from './pages/ConsentDocsPage';
 import { DeskClientsPage } from './pages/DeskClientsPage';
 import { DeskRequestsPage } from './pages/DeskRequestsPage';
 import { ExerciseFormEditorPage } from './pages/ExerciseFormEditorPage';
@@ -25,6 +28,7 @@ import { MySettingsPage } from './pages/MySettingsPage';
 import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ResponsePage } from './pages/ResponsePage';
 import { RoomsPage } from './pages/RoomsPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -47,12 +51,28 @@ const PAGES: Record<string, ReactNode> = {
   '/istekler': <DeskRequestsPage />,
   '/danisan-listesi': <DeskClientsPage />,
   '/odalar': <RoomsPage />,
+  '/onam-metinleri': <ConsentDocsPage />,
 };
 
 function Gate() {
-  const { loading, session, roles } = useAuth();
+  const { loading, session, roles, current, aal, recovery } = useAuth();
   const { pathname } = useLocation();
+  const mfaRequired = useSetting('security.staff_mfa_required', {
+    workspaceId: current?.roles.some((r) => r !== 'client') ? current.id : null,
+  });
+  if (recovery) return <ResetPasswordPage />;
   if (loading) return <main className="center muted">Yükleniyor…</main>;
+  // İki adımlı giriş açık hesap: şifreden sonra kod.
+  if (session && aal?.next === 'aal2' && aal.current !== 'aal2') return <MfaChallengePage />;
+  // Klinik zorunlu tuttu, kişide henüz kurulu değil (danışan rolü hariç).
+  if (
+    session &&
+    mfaRequired === true &&
+    aal?.next === 'aal1' &&
+    roles.some((r) => r !== 'client')
+  ) {
+    return <MfaRequiredPage />;
+  }
   // Davet bağlantısı herkese açık: kayıt, giriş ve katılım burada.
   if (pathname === '/katil' || (session && roles.length === 0)) return <JoinPage />;
   if (!session) return <LoginPage />;

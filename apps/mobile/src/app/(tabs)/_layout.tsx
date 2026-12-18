@@ -1,11 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/tabs';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { useAuth } from '../../auth/AuthProvider';
+import { loadSettings } from '../../lib/clientData';
 import { useMode } from '../../lib/mode';
+import { loadPendingConsents, type PendingConsent } from '../../lib/privacy';
 import { isConfigured } from '../../lib/supabase';
+import { ConsentScreen } from '../../screens/ConsentScreen';
 import { DeskOnlyScreen } from '../../screens/DeskOnlyScreen';
 import { LoginScreen } from '../../screens/LoginScreen';
+import { MfaChallengeScreen, MfaRequiredScreen } from '../../screens/MfaScreens';
 import { useTheme } from '../../theme';
 
 /**
@@ -18,8 +23,37 @@ type IconBase = 'home' | 'document-text' | 'people' | 'calendar' | 'chatbubble' 
 
 export default function TabsLayout() {
   const t = useTheme();
-  const { loading, session } = useAuth();
-  const { mode, unread, messagesOn, deskOnly } = useMode();
+  const { loading, session, aal } = useAuth();
+  const { mode, unread, messagesOn, deskOnly, clientWs, staffWs } = useMode();
+  // Danışan: klinikteki onaylanmamış metinler (açılışta tek RPC).
+  const [pending, setPending] = useState<PendingConsent[] | null>(null);
+  const [consentVersion, setConsentVersion] = useState(0);
+  const signedIn = !!session;
+  useEffect(() => {
+    void consentVersion;
+    if (!signedIn || !clientWs || mode !== 'client') {
+      setPending(null);
+      return;
+    }
+    let alive = true;
+    loadPendingConsents(clientWs)
+      .then((p) => alive && setPending(p))
+      .catch(() => alive && setPending([]));
+    return () => {
+      alive = false;
+    };
+  }, [signedIn, clientWs, mode, consentVersion]);
+  // Uzman: klinik iki adımlı girişi zorunlu tuttu mu?
+  const [mfaRequired, setMfaRequired] = useState(false);
+  useEffect(() => {
+    if (!signedIn || !staffWs) {
+      setMfaRequired(false);
+      return;
+    }
+    void loadSettings(staffWs).then((get) =>
+      setMfaRequired(get('security.staff_mfa_required') === true),
+    );
+  }, [signedIn, staffWs]);
   if (!isConfigured) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
@@ -37,7 +71,18 @@ export default function TabsLayout() {
     );
   }
   if (!session) return <LoginScreen />;
+  if (aal?.next === 'aal2' && aal.current !== 'aal2') return <MfaChallengeScreen />;
   if (deskOnly) return <DeskOnlyScreen />;
+  if (mode === 'expert' && mfaRequired && aal?.next === 'aal1') return <MfaRequiredScreen />;
+  if (mode === 'client' && clientWs && pending && pending.length > 0) {
+    return (
+      <ConsentScreen
+        workspaceId={clientWs}
+        docs={pending}
+        onDone={() => setConsentVersion((v) => v + 1)}
+      />
+    );
+  }
   const expert = mode === 'expert';
   // Çizgi simgeler (Ionicons, Expo Go'da hazır); seçili sekmede dolu hâli.
   const icon = (name: IconBase) => ({

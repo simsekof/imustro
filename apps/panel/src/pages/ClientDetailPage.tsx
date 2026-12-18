@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
+import { ClientPrivacyCard } from '../components/ClientPrivacyCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
 import { PastAppointments } from '../components/PastAppointments';
@@ -314,6 +315,9 @@ export function ClientDetailPage() {
           <div className="stack" style={{ gap: 22 }}>
             <ErrorBoundary label="Program">
               <ClientProgram workspaceId={wsId} clientId={clientId} />
+            </ErrorBoundary>
+            <ErrorBoundary label="Onaylar">
+              <ClientPrivacyCard workspaceId={wsId} clientId={clientId} />
             </ErrorBoundary>
             <div className="card">
               <div className="card-head">

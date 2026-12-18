@@ -1355,4 +1355,69 @@ select t.as_user(:SE);
 select t.throws(format('select public.create_client_invite(%L)', :WA), 'klinik kapatınca sekreter danışan ekleyemez');
 rollback;
 
+-- ===================== Gizlilik ve güvenlik (KVKK) =====================
+begin;
+select t.as_user(:C1);
+select id as oldkv from public.consent_documents where workspace_id is null and kind = 'kvkk' \gset
+select t.ok((select count(*) = 3 from public.my_pending_consents(:WA)), 'danışandan üç ayrı onay istenir');
+select t.ok((select bool_and(is_sample) from public.my_pending_consents(:WA)), 'klinik metin yazmadıysa platformun örnek metni geçerli');
+select t.ok(public.accept_consents(:WA, array(select document_id from public.my_pending_consents(:WA))) = 3, 'danışan üç metni onaylar');
+select t.ok((select count(*) = 0 from public.my_pending_consents(:WA)), 'onaydan sonra bekleyen metin kalmaz');
+select t.ok((select count(*) = 3 from public.consents where accepted_at is not null), 'kim, hangi sürüm, ne zaman kaydedilir');
+select t.throws(format('insert into public.consents (user_id, workspace_id, document_id, kind) values (%L, %L, %L, ''kvkk'')', :C1, :WA, :'oldkv'), 'onay tabloya doğrudan yazılamaz');
+select t.as_user(:E);
+select t.ok((select bool_and(x ->> 'accepted_at' is not null) from jsonb_array_elements(public.client_privacy(:WA, :C1) -> 'consents') x), 'uzman danışanın onay durumunu görür');
+select t.throws(format('select public.save_consent_document(%L, ''kvkk'', ''x'', ''y'')', :WA), 'uzman onam metni yazamaz');
+select t.as_user(:OA);
+select public.save_consent_document(:WA, 'kvkk', 'Klinik A Aydınlatma Metni', 'Klinik A''nın metni') as kv2 \gset
+select t.ok((select version = 1 and not is_sample from public.consent_documents where id = :'kv2'), 'klinik kendi metnini yayımlar');
+select t.as_user(:C1);
+select t.ok((select count(*) = 1 and bool_and(renewed) from public.my_pending_consents(:WA)), 'metin değişince yeniden sorulur');
+select t.throws(format('select public.accept_consents(%L, array[%L]::uuid[])', :WA, :'oldkv'), 'eski sürüm onaylanamaz');
+select public.accept_consents(:WA, array[:'kv2']::uuid[]);
+select public.withdraw_consent(:WA, 'telehealth');
+select t.ok((select count(*) = 1 from public.my_pending_consents(:WA) where kind = 'telehealth'), 'geri çekilen onay yeniden istenir');
+select t.ok((select count(*) = 1 from public.my_consents(:WA) where withdrawn_at is not null), 'geri çekme kaydı kalır');
+select t.as_user(:C3);
+select t.ok((select count(*) = 0 from public.my_pending_consents(:WA)), 'üyesi olmadığı klinik onay istemez');
+select t.throws(format('select public.client_privacy(%L, %L)', :WA, :C1), 'başka biri onay durumunu göremez');
+select t.as_user(:P);
+select public.save_consent_document('00000000-0000-4000-d000-000000000000', 'informed', 'Yeni onam', 'Platform metni') as inf2 \gset
+select t.ok((select workspace_id is null and version = 2 from public.consent_documents where id = :'inf2'), 'platform metni tüm kliniklerin varsayılanı olur');
+select t.as_user(:OB);
+select t.throws('select public.save_consent_document(''00000000-0000-4000-d000-000000000000'', ''kvkk'', ''x'', ''y'')', 'klinik platform metnini değiştiremez');
+rollback;
+
+begin;
+select t.as_user(:C1);
+insert into public.mood_entries (workspace_id, mood) values (:WA, 'happy');
+select t.ok((public.export_my_data() -> 'hesap' ->> 'e_posta') is not null, 'verilerimi indir hesabı içerir');
+select t.ok(jsonb_array_length(public.export_my_data() -> 'duygu_kartlari') >= 1, 'verilerimi indir duygu kartlarını içerir');
+select t.ok(public.request_account_deletion() > now() + interval '13 days', 'silme talebi 14 gün sonraya planlanır');
+select t.ok(public.cancel_account_deletion(), 'danışan bekleme süresinde vazgeçer');
+select public.request_account_deletion();
+select t.throws('select public.run_privacy_jobs()', 'zamanlanmış işi kullanıcı çalıştıramaz');
+select t.as_user(:OA);
+select t.throws('select public.request_account_deletion()', 'klinik sahibi hesabını silemez');
+reset role;
+update public.account_deletions set scheduled_for = now() - interval '1 minute' where user_id = :C1;
+set local role service_role;
+select t.ok((public.run_privacy_jobs() ->> 'closed')::int = 1, 'süresi dolan talep hesabı kapatır');
+reset role;
+select t.ok((select deleted_at is not null and display_name = 'Silinmiş kullanıcı' from public.profiles where id = :C1), 'ad silinir');
+select t.ok((select banned_until = 'infinity' and email like 'silindi-%' from auth.users where id = :C1), 'giriş engellenir, e-posta silinir');
+select t.ok((select count(*) = 0 from public.mood_entries where client_id = :C1), 'duygu kayıtları silinir');
+select t.ok((select count(*) = 1 from public.workspace_members where user_id = :C1 and role = 'client'), 'klinik kaydı saklama süresince kalır');
+set local role service_role;
+select t.ok((public.run_privacy_jobs() ->> 'purged')::int = 0, 'saklama süresi 0 iken hiçbir şey kendiliğinden silinmez');
+reset role;
+insert into public.settings (key, scope, workspace_id, value) values ('privacy.retention_years', 'workspace', :WA, '1');
+update public.account_deletions set processed_at = now() - interval '2 years' where user_id = :C1;
+set local role service_role;
+select public.run_privacy_jobs() as pj \gset
+select t.ok((:'pj'::jsonb ->> 'purged')::int = 1, 'saklama süresi dolunca hesap silinir');
+reset role;
+select t.ok((select count(*) = 0 from public.profiles where id = :C1), 'kayıtlar zincirle silinir');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

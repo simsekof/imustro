@@ -87,6 +87,7 @@ export const CATEGORY_LABEL: Record<SettingDef['category'], string> = {
   ai: 'Yapay zekâ',
   media: 'Medya dosyaları',
   client_app: 'Danışan uygulaması',
+  privacy: 'Gizlilik ve güvenlik',
 };
 
 // ── Sayı listesi (int_list) satır düzenleyicisi ─────────────────────────────

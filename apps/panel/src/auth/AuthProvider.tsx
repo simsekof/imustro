@@ -26,6 +26,12 @@ interface AuthState {
   /** Üyelik ve marka bilgisini yeniden okur (ör. marka kaydedildikten sonra). */
   reload: () => void;
   signOut: () => Promise<void>;
+  /** İki adımlı giriş: şu anki ve ulaşılabilecek en yüksek doğrulama düzeyi. */
+  aal: { current: string | null; next: string | null } | null;
+  refreshAal: () => void;
+  /** Şifre sıfırlama bağlantısıyla gelindi: yeni şifre ekranı gösterilir. */
+  recovery: boolean;
+  endRecovery: () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -53,13 +59,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [currentId, setCurrentId] = useState<string | null>(() => localStorage.getItem(LAST_WS));
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
+  const [aal, setAal] = useState<AuthState['aal']>(null);
+  const [aalVersion, setAalVersion] = useState(0);
+  const [recovery, setRecovery] = useState(
+    () =>
+      window.location.pathname === '/sifre-yenile' ||
+      window.location.hash.includes('type=recovery'),
+  );
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       if (!data.session) setLoading(false);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovery(true);
+      setSession(s);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -108,6 +124,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [userId, version]);
 
+  // Doğrulama düzeyi oturum başına bir kez (ağ isteği yok, jetondan okunur).
+  const token = session?.access_token;
+  useEffect(() => {
+    if (!token) {
+      setAal(null);
+      return;
+    }
+    void aalVersion;
+    void supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(({ data }) =>
+        setAal({ current: data?.currentLevel ?? null, next: data?.nextLevel ?? null }),
+      );
+  }, [token, aalVersion]);
+
   const current = useMemo(
     () =>
       workspaces.find((w) => w.id === currentId) ??
@@ -140,6 +171,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut: async () => {
       localStorage.removeItem(LAST_WS);
       await supabase.auth.signOut();
+    },
+    aal,
+    refreshAal: () => setAalVersion((v) => v + 1),
+    recovery,
+    endRecovery: () => {
+      setRecovery(false);
+      window.history.replaceState(null, '', '/');
     },
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

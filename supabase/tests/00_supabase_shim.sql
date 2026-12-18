@@ -18,6 +18,7 @@ alter default privileges for role app_owner in schema public grant all on functi
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated, service_role;
 create table if not exists auth.users (id uuid primary key, email text unique, raw_user_meta_data jsonb not null default '{}');
+alter table auth.users add column if not exists phone text, add column if not exists banned_until timestamptz;
 alter table auth.users owner to app_owner;
 grant all on schema auth to app_owner;
 create or replace function auth.uid() returns uuid language sql stable as $$

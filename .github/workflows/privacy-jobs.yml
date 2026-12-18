@@ -1,0 +1,25 @@
+# Günlük gizlilik işi: bekleme süresi dolan hesap silme taleplerini kapatır,
+# klinik saklama süresi dolan hesapları tamamen siler (public.run_privacy_jobs).
+# Saklama süresi 0 (varsayılan) iken hiçbir kayıt kendiliğinden silinmez.
+# Ücretsiz: GitHub Actions'ta günde bir kez, birkaç saniye.
+name: privacy-jobs
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # her gün 03:00 (Türkiye)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gizlilik işini çalıştır
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "SUPABASE_DB_URL tanımlı değil, atlandı."; exit 0; fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "select public.run_privacy_jobs()"

@@ -179,6 +179,7 @@ const CATEGORY_ORDER: SettingDef['category'][] = [
   'team',
   'media',
   'client_app',
+  'privacy',
   'ai',
   'payments',
 ];
@@ -193,6 +194,7 @@ const CATEGORY_HINT: Partial<Record<SettingDef['category'], string>> = {
   media: 'Dosya boyutları, kota',
   ai: 'Word/PDF içe aktarma',
   client_app: 'Ana ekran, duygu kartı',
+  privacy: 'Onaylar, saklama süresi, iki adımlı giriş',
   payments: 'Ödeme dönemi',
 };
 

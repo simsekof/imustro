@@ -6,13 +6,23 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [sent, setSent] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setError('E-posta veya şifre hatalı.');
+    if (forgot) {
+      // Hesap olsun olmasın aynı yanıt verilir (e-posta adresi yoklanamasın).
+      await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/sifre-yenile`,
+      });
+      setSent(true);
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) setError('E-posta veya şifre hatalı.');
+    }
     setBusy(false);
   }
 
@@ -51,19 +61,39 @@ export function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
             />
           </label>
-          <label>
-            Şifre
-            <input
-              type="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </label>
+          {!forgot && (
+            <label>
+              Şifre
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
           {error && <p className="error">{error}</p>}
-          <button type="submit" disabled={busy}>
-            {busy ? 'Giriş yapılıyor…' : 'Giriş yap'}
+          {sent ? (
+            <p className="ok">
+              Bu adresle bir hesap varsa şifre yenileme bağlantısı gönderildi. E-postanızı kontrol
+              edin.
+            </p>
+          ) : (
+            <button type="submit" disabled={busy}>
+              {busy ? 'Bekleyin…' : forgot ? 'Yenileme bağlantısı gönder' : 'Giriş yap'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setForgot(!forgot);
+              setSent(false);
+              setError(null);
+            }}
+          >
+            {forgot ? 'Girişe dön' : 'Şifremi unuttum'}
           </button>
         </form>
       </div>

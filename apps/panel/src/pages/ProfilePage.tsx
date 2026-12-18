@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { EXPERT_STATUS_LABEL, ExpertFields, useMyExpert } from '../components/ExpertFields';
+import { MfaSettings } from '../components/Mfa';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
 
@@ -11,6 +12,9 @@ export function ProfilePage() {
   const expert = useMyExpert(uid);
   const [name, setName] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const mfaRequired = useSetting('security.staff_mfa_required', {
+    workspaceId: current?.id ?? null,
+  });
 
   useEffect(() => {
     if (!uid) return;
@@ -44,6 +48,7 @@ export function ProfilePage() {
           {msg && <span className="ok">{msg}</span>}
         </div>
       </fieldset>
+      <MfaSettings required={mfaRequired === true} />
       {current && roles.some((r) => r === 'expert' || r === 'owner' || r === 'admin') && uid && (
         <>
           <MessagingToggle workspaceId={current.id} me={uid} />

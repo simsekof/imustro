@@ -83,6 +83,12 @@ export function MenuScreen() {
           />
         </>
       )}
+      <MenuItem
+        t={t}
+        label="Gizlilik ve güvenlik"
+        hint="Onaylarım, iki adımlı giriş, verilerimi indir, hesabımı sil"
+        onPress={() => router.push('/gizlilik')}
+      />
       <Pressable
         accessibilityRole="button"
         onPress={() => void supabase.auth.signOut()}

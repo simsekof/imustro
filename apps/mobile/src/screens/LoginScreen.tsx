@@ -9,12 +9,25 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [sent, setSent] = useState(false);
 
   async function submit() {
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) setError('E-posta veya şifre hatalı.');
+    if (forgot) {
+      // Bağlantı web'deki "Yeni şifre" sayfasını açar; adres tanımlı değilse
+      // Supabase'in Site URL'i kullanılır. Hesap olsun olmasın aynı yanıt verilir.
+      const base = process.env.EXPO_PUBLIC_PANEL_URL;
+      await supabase.auth.resetPasswordForEmail(
+        email.trim(),
+        base ? { redirectTo: `${base.replace(/\/$/, '')}/sifre-yenile` } : {},
+      );
+      setSent(true);
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) setError('E-posta veya şifre hatalı.');
+    }
     setBusy(false);
   }
 
@@ -32,23 +45,46 @@ export function LoginScreen() {
         value={email}
         onChangeText={setEmail}
       />
-      <TextInput
-        style={input}
-        placeholder="Şifre"
-        placeholderTextColor={t.muted}
-        secureTextEntry
-        autoComplete="current-password"
-        value={password}
-        onChangeText={setPassword}
-      />
+      {!forgot && (
+        <TextInput
+          style={input}
+          placeholder="Şifre"
+          placeholderTextColor={t.muted}
+          secureTextEntry
+          autoComplete="current-password"
+          value={password}
+          onChangeText={setPassword}
+        />
+      )}
       {error && <Text style={{ color: t.error }}>{error}</Text>}
+      {sent ? (
+        <Text style={{ color: t.text }}>
+          Bu adresle bir hesap varsa şifre yenileme bağlantısı gönderildi. E-postanı kontrol et.
+        </Text>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => void submit()}
+          style={[styles.button, { backgroundColor: t.accent, opacity: busy ? 0.5 : 1 }]}
+        >
+          <Text style={styles.buttonText}>
+            {busy ? 'Bekle…' : forgot ? 'Yenileme bağlantısı gönder' : 'Giriş yap'}
+          </Text>
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
-        disabled={busy}
-        onPress={() => void submit()}
-        style={[styles.button, { backgroundColor: t.accent, opacity: busy ? 0.5 : 1 }]}
+        onPress={() => {
+          setForgot(!forgot);
+          setSent(false);
+          setError(null);
+        }}
+        hitSlop={8}
       >
-        <Text style={styles.buttonText}>{busy ? 'Giriş yapılıyor…' : 'Giriş yap'}</Text>
+        <Text style={{ color: t.accent, textAlign: 'center', marginTop: 4 }}>
+          {forgot ? 'Girişe dön' : 'Şifremi unuttum'}
+        </Text>
       </Pressable>
     </View>
   );
