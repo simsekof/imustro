@@ -9,6 +9,7 @@ import {
   loadDeskClients,
 } from '../lib/secretary';
 import { supabase } from '../lib/supabase';
+import { bookSeries, type Repeat, SeriesFields } from './ApptExtras';
 
 export type BookTarget =
   | { kind: 'new' }
@@ -63,6 +64,8 @@ export function BookPanel({
   const [slots, setSlots] = useState<string[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [repeat, setRepeat] = useState<Repeat>({ every: 0, count: 6 });
+  const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,6 +130,25 @@ export function BookPanel({
   async function save() {
     if (!picked || !duration) return;
     setBusy(true);
+    if (target.kind === 'new' && repeat.every > 0) {
+      const r = await bookSeries({
+        ws,
+        clientId,
+        first: picked,
+        duration,
+        repeat,
+        expertId,
+        mode,
+        onsite: roomsOn ? onsite : null,
+        roomId: needsRoom && room ? room : null,
+        note: note.trim(),
+      });
+      setBusy(false);
+      if (r.error) return setError(r.error);
+      setSummary(r.summary);
+      if (r.firstId) onDone({ created: r.firstId, expertId, clientName, startsAt: picked });
+      return;
+    }
     const res =
       target.kind === 'move'
         ? await supabase.rpc('reschedule_appointment', {
@@ -304,6 +326,7 @@ export function BookPanel({
           </button>
         ))}
       </div>
+      {target.kind === 'new' && <SeriesFields value={repeat} onChange={setRepeat} />}
       <label className="check">
         <input type="checkbox" checked={any} onChange={(e) => setAny(e.target.checked)} />
         Uzmanın uygun saatleri dışındaki saatleri de göster
@@ -315,6 +338,7 @@ export function BookPanel({
         placeholder="Kısa not (isteğe bağlı, danışan görür)"
       />
       {error && <p className="error">{error}</p>}
+      {summary && <p className="muted">{summary}</p>}
       <button
         type="button"
         disabled={busy || !picked || (target.kind === 'new' && !clientId)}

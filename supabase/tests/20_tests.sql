@@ -1517,4 +1517,142 @@ select t.as_user(:C1);
 select t.throws('select public.storage_trash_batch(10)', 'kullanıcı silme kuyruğunu göremez');
 rollback;
 
+-- ===== Takvim ve Raporlar =====
+begin;
+select t.as_user(:OA);
+reset role;
+insert into auth.users (id, email) values (:E2, 'uzman2.t@test.invalid');
+insert into public.workspace_members (workspace_id, user_id, role) values (:WA, :E2, 'expert');
+insert into public.experts (user_id, title_code, status) values (:E2, 'clinical_psychologist', 'verified');
+select t.as_user(:E2);
+select public.set_availability(:WA, '[{"weekday":1,"start":"00:00","end":"23:45"},{"weekday":2,"start":"00:00","end":"23:45"},{"weekday":3,"start":"00:00","end":"23:45"},{"weekday":4,"start":"00:00","end":"23:45"},{"weekday":5,"start":"00:00","end":"23:45"},{"weekday":6,"start":"00:00","end":"23:45"},{"weekday":7,"start":"00:00","end":"23:45"}]');
+select t.as_user(:E);
+select public.set_availability(:WA, '[{"weekday":1,"start":"00:00","end":"23:45"},{"weekday":2,"start":"00:00","end":"23:45"},{"weekday":3,"start":"00:00","end":"23:45"},{"weekday":4,"start":"00:00","end":"23:45"},{"weekday":5,"start":"00:00","end":"23:45"},{"weekday":6,"start":"00:00","end":"23:45"},{"weekday":7,"start":"00:00","end":"23:45"}]');
+-- İzin günleri
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '3 days', 50) as ka1 \gset
+select (public.save_time_off(:WA, :E, date_trunc('hour', now()) + interval '2 days 23 hours', date_trunc('hour', now()) + interval '4 days', 'izin') ->> 'appointments')::int as offn \gset
+select t.ok(:offn = 1, 'izin eklenince aralıktaki randevu sayısı bildirilir');
+select t.ok((select status = 'scheduled' from public.appointments where id = :'ka1'), 'izin var olan randevuyu iptal etmez');
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c2', date_trunc('hour', now()) + interval '3 days 5 hours', 50)$$, 'izindeki saate randevu verilemez');
+select t.ok(not exists (select 1 from public.available_slots(:E, :WA, 50, (now() + interval '3 days')::date, 1) s
+                        where s >= date_trunc('hour', now()) + interval '3 days' and s < date_trunc('hour', now()) + interval '3 days 12 hours'), 'izindeki saatler boş görünmez');
+select t.as_user(:E2);
+select t.throws(format('select public.save_time_off(%L, %L, now() + interval ''20 days'', now() + interval ''21 days'')', :WA, :E), 'uzman başkasının iznini giremez');
+select t.throws(format('select public.save_time_off(%L, null, now() + interval ''20 days'', now() + interval ''21 days'')', :WA), 'kliniği uzman kapatamaz');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.time_off) = 0, 'danışan izin kayıtlarını görmez');
+select t.as_user(:OA);
+select (public.save_time_off(:WA, null, date_trunc('day', now()) + interval '40 days', date_trunc('day', now()) + interval '41 days', 'bayram') ->> 'id') as coff \gset
+select t.throws($$select public.book_appointment('00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000c2', date_trunc('day', now()) + interval '40 days 10 hours', 50, '', '00000000-0000-4000-a000-0000000000e2')$$, 'klinik kapalıyken kimseye randevu verilemez');
+select public.delete_time_off(:'coff');
+-- Tekrarlayan randevu
+select t.as_user(:E);
+select public.save_time_off(:WA, :E, date_trunc('hour', now()) + interval '16 days 20 hours', date_trunc('hour', now()) + interval '17 days 4 hours');
+select public.book_series(:WA, :C1, date_trunc('hour', now()) + interval '10 days', 50, 1, 4, null, 'online', null, null, '', true) as dry \gset
+select t.ok((select count(*) = 4 from jsonb_array_elements(:'dry'::jsonb -> 'items'))
+            and (:'dry'::jsonb ->> 'booked')::int = 3, 'deneme dört haftayı gösterir, izindeki hafta dolu');
+select t.ok((select count(*) = 0 from public.appointments where starts_at > now() + interval '9 days' and expert_id = :E), 'deneme hiçbir şey yazmaz');
+select public.book_series(:WA, :C1, date_trunc('hour', now()) + interval '10 days', 50, 1, 4) as ser \gset
+select t.ok((select count(*) = 3 from public.appointments where series_id = (:'ser'::jsonb ->> 'series_id')::uuid), 'seri: dolu hafta atlanır, diğerleri verilir');
+select t.throws(format('select public.book_series(%L, %L, now() + interval ''60 days'', 50, 1, 99)', :WA, :C1), 'ayardaki sınırdan uzun seri reddedilir');
+select t.ok(public.cancel_series((:'ser'::jsonb ->> 'series_id')::uuid) = 3, 'seri tek seferde iptal edilir');
+-- Takvim bağlantısı
+select public.create_calendar_feed(:WA) as tok \gset
+select t.ok(public.my_calendar_feed(:WA) is not null, 'bağlantı oluşturuldu');
+select t.as_anon();
+select t.ok((public.calendar_feed(:'tok') -> 'events') @> jsonb_build_array(jsonb_build_object('id', :'ka1')), 'takvim randevuyu içerir');
+select t.ok(public.calendar_feed(:'tok')::text not like '%Danışan%' and public.calendar_feed(repeat('a', 64)) is null, 'yanlış anahtar boş döner');
+select t.throws($$select count(*) from public.calendar_feeds$$, 'anonim bağlantı tablosunu okuyamaz');
+select t.as_user(:E);
+select public.create_calendar_feed(:WA) as tok2 \gset
+select t.as_anon();
+select t.ok(public.calendar_feed(:'tok') is null and public.calendar_feed(:'tok2') is not null, 'yenilenen bağlantı eskisini geçersiz kılar');
+-- WhatsApp hatırlatma
+select t.as_user(:OA);
+select public.set_client_phone(:WA, :C1, '0555 111 22 33');
+select t.as_user(:E);
+select public.appointment_reminder(:'ka1') as rem \gset
+select t.ok((:'rem'::jsonb ->> 'phone') = '0555 111 22 33' and (:'rem'::jsonb ->> 'text') like '%saat%', 'hatırlatma metni ve telefon gelir');
+select t.ok((select reminded_at is not null and reminded_by = :E from public.appointments where id = :'ka1'), 'hatırlatıldı işareti konur');
+select t.as_user(:C2);
+select t.throws(format('select public.appointment_reminder(%L)', :'ka1'), 'başkası hatırlatma metni alamaz');
+-- Ödeme
+select t.as_user(:E);
+select public.set_appointment_payment(:'ka1', 'pending', 150000, 'transfer');
+select public.set_appointment_payment(:'ka1', 'paid', 150000, 'transfer');
+select t.ok((select status = 'paid' and paid_at is not null from public.appointment_payments where appointment_id = :'ka1'), 'ödendi işaretlenir');
+select t.as_user(:C1);
+select t.ok((select count(*) from public.appointment_payments) = 0, 'danışan ödeme kayıtlarını görmez');
+select t.throws(format('select public.set_appointment_payment(%L, ''none'')', :'ka1'), 'danışan ödeme işaretleyemez');
+select t.ok(not internal.secretary_perm_default('payments') and internal.secretary_perm_default('cancel'), 'sekreterin ödeme yetkisi varsayılan kapalı');
+-- Raporlar
+select t.as_user(:E);
+reset role;
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min, status)
+values (:WA, :E, :C1, now() - interval '3 days', 50, 'completed') returning id as past1 \gset
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min, status)
+values (:WA, :E, :C2, now() - interval '2 days', 50, 'no_show');
+insert into public.session_notes (workspace_id, appointment_id, expert_id, client_id, body)
+values (:WA, :'past1', :E, :C1, 'devir notu') returning id as tnote \gset
+select t.as_user(:E);
+select public.report_summary(:WA, (now() - interval '10 days')::date, (now() + interval '10 days')::date) as rep \gset
+select t.ok((select (e ->> 'completed')::int = 1 and (e ->> 'no_show')::int = 1 and (e ->> 'paid_kurus')::int = 150000
+             and (e ->> 'available_min')::int > 0
+             from jsonb_array_elements(:'rep'::jsonb -> 'experts') e), 'uzman kendi raporunu görür');
+select t.ok(jsonb_array_length(:'rep'::jsonb -> 'experts') = 1, 'uzman yalnız kendini görür');
+select t.throws(format('select public.report_summary(%L, current_date, current_date, %L)', :WA, :E2), 'uzman başkasının raporunu göremez');
+select t.throws(format('select public.report_summary(%L, current_date - 400, current_date)', :WA), 'bir yıldan uzun aralık reddedilir');
+select t.as_user(:OA);
+select t.ok(jsonb_array_length(public.report_summary(:WA, current_date, current_date) -> 'experts') >= 2, 'yönetici tüm uzmanları görür');
+select t.as_user(:C1);
+select t.throws(format('select public.report_summary(%L, current_date, current_date)', :WA), 'danışan rapor göremez');
+-- Anonim ölçek eğilimi
+reset role;
+select instrument_id as rinst from public.instrument_versions where id = :IV \gset
+insert into public.assessment_responses (workspace_id, client_id, instrument_version_id, instrument_id, answers, scores, submitted_at)
+select :WA, c, :IV, :'rinst', '{}', jsonb_build_object('total', v), now() - make_interval(days => d)
+from (values (:C1::uuid, 20, 5), (:C1::uuid, 10, 1), (:C2::uuid, 18, 5), (:C2::uuid, 16, 1)) x(c, v, d);
+select t.as_user(:OA);
+select t.ok((select (i ->> 'hidden')::boolean from jsonb_array_elements(public.scale_report(:WA, current_date - 30, current_date) -> 'instruments') i
+             where i ->> 'instrument_id' = :'rinst'), 'küçük grup gizlenir');
+reset role;
+insert into public.assessment_responses (workspace_id, client_id, instrument_version_id, instrument_id, answers, scores, submitted_at)
+select :WA, :C4, :IV, :'rinst', '{}', jsonb_build_object('total', v), now() - make_interval(days => d)
+from (values (12, 5), (14, 1)) x(v, d);
+insert into public.settings (key, scope, workspace_id, value) values ('reports.min_group', 'workspace', :WA, '3');
+select t.as_user(:OA);
+select public.set_instrument_outcome(:WA, :'rinst', 'lower', 3);
+select t.ok((select (i ->> 'clients')::int = 3 and (i ->> 'improved')::int = 1 and (i ->> 'worsened')::int = 0
+             and i ->> 'first_avg' is not null
+             from jsonb_array_elements(public.scale_report(:WA, current_date - 30, current_date) -> 'instruments') i
+             where i ->> 'instrument_id' = :'rinst'), 'eşik geçilince ortalamalar ve iyileşme görünür');
+select t.ok(public.scale_report(:WA, current_date - 30, current_date)::text not like '%' || :C1 || '%', 'raporda danışan kimliği yok');
+-- Danışan devri
+select t.as_user(:E2);
+select t.throws(format('select public.transfer_client(%L, %L, %L, %L)', :WA, :C1, :E, :E2), 'başka uzman danışanı kendine çekemez');
+select t.as_user(:E);
+select t.ok((select jsonb_array_length(o -> 'from') = 1 and jsonb_array_length(o -> 'to') >= 2
+             from public.transfer_options(:WA, :C1) o), 'devir seçenekleri gelir');
+select public.transfer_client(:WA, :C1, :E, :E2, 'move', true) as tr \gset
+select t.ok((:'tr'::jsonb ->> 'moved')::int = 1, 'gelecek randevu yeni uzmana geçer');
+select t.ok(not internal.is_my_client(:WA, :C1), 'devreden uzman danışanı artık görmez');
+select t.ok((select count(*) from public.session_notes where client_id = :C1) = 1, 'devreden uzman kendi notunu görmeye devam eder');
+select t.as_user(:E2);
+select t.ok(internal.is_my_client(:WA, :C1), 'yeni uzman danışanı görür');
+select t.ok((select expert_id = :E2 from public.enrollments where client_id = :C1 and workspace_id = :WA), 'program kaydı yeni uzmana geçer');
+select t.ok((select count(*) = 1 from public.appointments where id = :'past1'), 'yeni uzman geçmiş randevuyu görür');
+select t.ok((select body = 'devir notu' from public.session_notes where id = :'tnote'), 'paylaşılan not okunur');
+select t.throws(format('select public.save_session_note(%L, ''x'')', :'past1'), 'yeni uzman eski nota yazamaz');
+select t.throws(format('select public.set_transfer_note_sharing(%L, false)', :'tr'::jsonb ->> 'id'), 'paylaşımı yalnız devreden uzman değiştirir');
+select t.as_user(:E);
+select public.set_transfer_note_sharing((:'tr'::jsonb ->> 'id')::uuid, false);
+select t.as_user(:E2);
+select t.ok((select count(*) from public.session_notes where id = :'tnote') = 0, 'paylaşım kapanınca not okunmaz');
+select t.as_user(:OA);
+select public.transfer_client(:WA, :C1, :E2, :E, 'cancel', true) as tr2 \gset
+select t.ok((select not share_notes from public.client_transfers where id = (:'tr2'::jsonb ->> 'id')::uuid), 'yönetici devrinde notlar paylaşılmaz');
+select t.as_user(:E);
+select t.ok(internal.is_my_client(:WA, :C1), 'geri devredilen danışan yeniden görünür');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

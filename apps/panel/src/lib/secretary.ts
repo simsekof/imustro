@@ -13,9 +13,10 @@ export const SECRETARY_PERMS = [
   'phone',
   'intake',
   'availability',
+  'payments',
 ] as const;
 export type SecretaryPerm = (typeof SECRETARY_PERMS)[number];
-/** Kapalı olanlar false; yazılmayan anahtar açık sayılır. */
+/** Kapalı olanlar false; yazılmayan anahtar açık sayılır (ödemeler hariç: varsayılan kapalı). */
 export type Perms = Partial<Record<SecretaryPerm, boolean>>;
 
 export const PERM_LABEL: Record<SecretaryPerm, { title: string; hint?: string }> = {
@@ -24,7 +25,8 @@ export const PERM_LABEL: Record<SecretaryPerm, { title: string; hint?: string }>
   clients: { title: 'Yeni danışan ekle ve davet et', hint: 'Telefon numarasını düzeltmek de' },
   phone: { title: 'Telefon numarasını gör' },
   intake: { title: 'Görüşme öncesi formu gönder', hint: 'Yanıtları göremez' },
-  availability: { title: 'Uzmanın uygun saatlerini düzenle' },
+  availability: { title: 'Uzmanın uygun saatlerini ve izin günlerini düzenle' },
+  payments: { title: 'Ödeme işaretle', hint: 'Tutar ve ödendi/bekliyor (varsayılan kapalı)' },
 };
 /** Uzmanın kendi randevuları için kapatabildikleri (danışan ekleme klinik düzeyinde). */
 export const EXPERT_LIMIT_PERMS: readonly SecretaryPerm[] = [
@@ -33,9 +35,13 @@ export const EXPERT_LIMIT_PERMS: readonly SecretaryPerm[] = [
   'phone',
   'intake',
   'availability',
+  'payments',
 ];
 
-export const can = (perms: Perms | undefined, p: SecretaryPerm) => perms?.[p] !== false;
+/** Sunucudaki internal.secretary_perm_default ile aynı: ödemeler varsayılan kapalı. */
+export const PERM_DEFAULT_OFF: readonly SecretaryPerm[] = ['payments'];
+export const can = (perms: Perms | undefined, p: SecretaryPerm) =>
+  perms?.[p] ?? !PERM_DEFAULT_OFF.includes(p);
 
 export interface Room {
   id: string;

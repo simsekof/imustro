@@ -8,6 +8,7 @@ import { ClientPrivacyCard } from '../components/ClientPrivacyCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
 import { PastAppointments } from '../components/PastAppointments';
+import { TransferCard } from '../components/StaffExtras';
 import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
@@ -319,6 +320,12 @@ export function ClientDetailPage() {
             <ErrorBoundary label="Onaylar">
               <ClientPrivacyCard workspaceId={wsId} clientId={clientId} />
             </ErrorBoundary>
+            <TransferCard
+              workspaceId={wsId}
+              clientId={clientId}
+              me={me}
+              onDone={() => void load()}
+            />
             <div className="card">
               <div className="card-head">
                 <h2>Sıradaki ölçümler</h2>

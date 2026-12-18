@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ReminderButton } from '../components/ApptExtras';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { BoardRequests } from '../components/BoardRequests';
 import { BookPanel, type BookTarget } from '../components/BookPanel';
 import { IntakeDialog } from '../components/IntakeDialog';
 import { SecretaryTerms } from '../components/SecretaryTerms';
+import { TimeOffEditor } from '../components/TimeOffEditor';
 import { Avatar } from '../components/ui';
 import { fmtWhen, STATUS_LABEL } from '../lib/appointments';
 import { fmtDate } from '../lib/labels';
@@ -381,6 +383,9 @@ function SelectedCard({
           <div className="muted">{placeText(a, roomName, roomsOn)}</div>
         </div>
       </div>
+      {a.phone && a.status === 'scheduled' && new Date(a.starts_at) > new Date() && (
+        <ReminderButton a={a} />
+      )}
       {a.phone ? (
         <a href={`tel:${a.phone.replace(/[^+0-9]/g, '')}`}>☎ {a.phone}</a>
       ) : (
@@ -530,6 +535,12 @@ function Availability({
         ))}
       </select>
       {expert && <AvailabilityEditor key={expert} workspaceId={ws} expertId={expert} />}
+      {expert && (
+        <>
+          <strong>İzin günleri</strong>
+          <TimeOffEditor key={`off-${expert}`} workspaceId={ws} expertId={expert} />
+        </>
+      )}
     </details>
   );
 }

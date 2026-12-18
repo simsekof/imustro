@@ -4,6 +4,7 @@ import { type Appt, endsAt, fmtWhen, localInput, STATUS_LABEL } from '../lib/app
 import type { IntakeStatus } from '../lib/intake';
 import type { NoteRow } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
+import { PaymentRow, ReminderButton, SharedNote } from './ApptExtras';
 import { AppointmentNote } from './SessionNote';
 
 const EVENT_LABEL = {
@@ -44,6 +45,7 @@ export function AppointmentCard({
   const [link, setLink] = useState('');
   const [when, setWhen] = useState(localInput(new Date(a.starts_at)));
   const [note, setNote] = useState('');
+  const [wholeSeries, setWholeSeries] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const future = new Date(a.starts_at) > new Date();
@@ -90,6 +92,7 @@ export function AppointmentCard({
           {a.mode === 'in_person' && <span className="pill">Yüz yüze</span>}
           {a.mode === 'online' && a.onsite === true && <span className="pill">Klinikten</span>}
           {a.room && <span className="pill">{a.room.name}</span>}
+          {a.series_id && <span className="pill">Tekrarlı</span>}
           <span className={`pill pill-${a.status}`}>{STATUS_LABEL[a.status]}</span>
         </span>
       </div>
@@ -138,6 +141,7 @@ export function AppointmentCard({
               Bu görüşmeye özel bağlantı
             </button>
           )}
+          {future && <ReminderButton a={a} onDone={onChanged} />}
           {future && (
             <>
               <button
@@ -221,6 +225,16 @@ export function AppointmentCard({
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
             </label>
           )}
+          {mode === 'cancel' && a.series_id && (
+            <label className="row tight">
+              <input
+                type="checkbox"
+                checked={wholeSeries}
+                onChange={(e) => setWholeSeries(e.target.checked)}
+              />
+              Serinin bundan sonraki randevularını da iptal et
+            </label>
+          )}
           <label>
             Not (danışan görür, isteğe bağlı)
             <input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
@@ -237,7 +251,13 @@ export function AppointmentCard({
                         p_starts_at: new Date(when).toISOString(),
                         p_note: note,
                       })
-                    : supabase.rpc('cancel_appointment', { p_id: a.id, p_note: note }),
+                    : wholeSeries && a.series_id
+                      ? supabase.rpc('cancel_series', {
+                          p_series_id: a.series_id,
+                          p_from: a.starts_at,
+                          p_note: note,
+                        })
+                      : supabase.rpc('cancel_appointment', { p_id: a.id, p_note: note }),
                 )
               }
             >
@@ -250,7 +270,11 @@ export function AppointmentCard({
         </div>
       )}
       {error && <p className="error">{error}</p>}
+      {a.status !== 'cancelled' && <PaymentRow a={a} onChanged={onChanged} />}
       {a.status !== 'cancelled' && <IntakeRows a={a} me={me} />}
+      {withNote && a.expert_id !== me && sessionNote && (
+        <SharedNote note={sessionNote} expertName={a.expert?.display_name} />
+      )}
       {withNote && a.expert_id === me && a.status !== 'cancelled' && (
         <AppointmentNote
           key={a.id}

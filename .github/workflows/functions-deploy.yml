@@ -74,3 +74,6 @@ jobs:
       # Kullanıcı oturumu gerekmez: tek kullanımlık kod/sır veritabanında denetlenir.
       - name: call fonksiyonunu yayınla
         run: supabase functions deploy call --remote="$PROJECT_REF" --no-verify-jwt --yes
+      # Takvim uygulamaları oturumsuz çeker: gizli anahtar veritabanında denetlenir.
+      - name: calendar fonksiyonunu yayınla
+        run: supabase functions deploy calendar --remote="$PROJECT_REF" --no-verify-jwt --yes

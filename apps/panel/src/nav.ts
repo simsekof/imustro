@@ -35,6 +35,7 @@ export const NAV: readonly NavItem[] = [
   },
   { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES, icon: 'users', group: 'Günlük' },
   { path: '/mesajlar', label: 'Mesajlar', roles: STAFF_ROLES, icon: 'message', group: 'Günlük' },
+  { path: '/raporlar', label: 'Raporlar', roles: STAFF_ROLES, icon: 'chart', group: 'Günlük' },
   {
     path: '/kutuphane',
     label: 'İçerik kütüphanesi',

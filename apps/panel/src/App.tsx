@@ -28,6 +28,7 @@ import { MySettingsPage } from './pages/MySettingsPage';
 import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ResponsePage } from './pages/ResponsePage';
 import { RoomsPage } from './pages/RoomsPage';
@@ -52,6 +53,7 @@ const PAGES: Record<string, ReactNode> = {
   '/danisan-listesi': <DeskClientsPage />,
   '/odalar': <RoomsPage />,
   '/onam-metinleri': <ConsentDocsPage />,
+  '/raporlar': <ReportsPage />,
 };
 
 function Gate() {

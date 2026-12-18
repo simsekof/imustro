@@ -11,9 +11,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
+import { bookSeries, type Repeat, SeriesFields } from '../components/ApptExtras';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { IntakeDialog } from '../components/IntakeDialog';
 import { RequestList } from '../components/RequestList';
+import { TimeOffEditor } from '../components/TimeOffEditor';
 import { WeekAgenda } from '../components/WeekAgenda';
 import { APPT_COLUMNS, type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
 import { type ApptRequest, REQUEST_COLUMNS } from '../lib/intake';
@@ -52,6 +54,8 @@ export function CalendarPage() {
   const [slots, setSlots] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const [repeat, setRepeat] = useState<Repeat>({ every: 0, count: 6 });
+  const [summary, setSummary] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Danışanın isteğine başka saat önerme: ?istek=<istek>
   const [proposal, setProposal] = useState<ApptRequest | null>(null);
@@ -234,6 +238,29 @@ export function CalendarPage() {
   async function save() {
     if (!ws || !picked || !dur) return;
     setBusy(true);
+    setSummary(null);
+    if (!move && !proposal && repeat.every > 0) {
+      const r = await bookSeries({
+        ws,
+        clientId: client,
+        first: picked,
+        duration: dur,
+        repeat,
+        mode: placeMode,
+        onsite: roomsOn ? placeOnsite : null,
+        roomId: roomsOn && placeOnsite && room ? room : null,
+        note: note.trim(),
+      });
+      setBusy(false);
+      if (r.error) return setError(r.error);
+      setSummary(r.summary);
+      if (r.firstId) setIntake({ id: r.firstId, name: clientName, when: fmtWhen(picked) });
+      stop();
+      setOpen(null);
+      setReqKey((k) => k + 1);
+      void load();
+      return;
+    }
     const { data, error } = proposal
       ? await supabase.rpc('propose_other_time', {
           p_id: proposal.id,
@@ -307,6 +334,7 @@ export function CalendarPage() {
         </div>
       </div>
 
+      {summary && <p className="card muted">{summary}</p>}
       {active && (
         <div className="card stack book-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -397,6 +425,7 @@ export function CalendarPage() {
               )}
             </div>
           )}
+          {!move && !proposal && <SeriesFields value={repeat} onChange={setRepeat} />}
           <p className="muted" style={{ margin: 0 }}>
             Gri olanlar diğer görüşmeler, kesikli alanlar boş saatler
             {roomsOn && placeOnsite && !move && !proposal ? ' (yalnız boş oda olan saatler)' : ''}.
@@ -486,6 +515,16 @@ export function CalendarPage() {
         <summary>Uygun saatlerim</summary>
         <AvailabilityEditor workspaceId={ws} expertId={me} onSaved={loadAvail} />
       </details>
+      <details className="card">
+        <summary>İzin günlerim</summary>
+        <TimeOffEditor workspaceId={ws} expertId={me} onSaved={() => void load()} />
+      </details>
+      {manager && (
+        <details className="card">
+          <summary>Kliniğin kapalı günleri (tatil, bayram)</summary>
+          <TimeOffEditor workspaceId={ws} expertId={null} onSaved={() => void load()} />
+        </details>
+      )}
       <PastList ws={ws} me={me} all={false} title="Geçmiş görüşmeler (60 gün)" />
       {manager && <PastList ws={ws} me={me} all title="Tüm uzmanların yaklaşan randevuları" />}
     </section>

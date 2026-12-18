@@ -28,8 +28,12 @@ export function PastAppointments({
     .sort((x, y) => y.starts_at.localeCompare(x.starts_at));
   const shown = past.slice(0, limit);
   // Yalnız görünen dilimin notları; "Daha eski görüşmeler" yalnız yeni dilimi çeker.
-  const { notes, has } = useNotesFor(noteTargetIds(shown, me));
-  const ready = (a: Appt) => has(a.id) || a.expert_id !== me || a.status === 'cancelled';
+  // Başka uzmanın görüşmeleri de sorulur: devreden uzman notunu paylaştıysa sunucu verir.
+  const { notes, has } = useNotesFor([
+    ...noteTargetIds(shown, me),
+    ...shown.filter((a) => a.expert_id !== me && a.status !== 'cancelled').map((a) => a.id),
+  ]);
+  const ready = (a: Appt) => has(a.id) || a.status === 'cancelled';
 
   return (
     <fieldset className="card stack">

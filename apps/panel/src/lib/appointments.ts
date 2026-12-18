@@ -22,7 +22,49 @@ export interface Appt {
   events: ApptEvent[];
   /** Görüşme öncesi gönderilen bilgi formları (randevuya bağlı atamalar). */
   intake?: IntakeStatus[];
+  /** Tekrarlayan randevunun serisi. */
+  series_id?: string | null;
+  /** WhatsApp ile hatırlatıldığı an. */
+  reminded_at?: string | null;
+  /** Ödeme işareti (yalnız uzmana, yöneticiye ve yetkili sekretere görünür). */
+  payment?: Payment | null;
 }
+
+export interface Payment {
+  price_kurus: number;
+  status: 'pending' | 'paid';
+  method: PayMethod | null;
+}
+export type PayMethod = 'cash' | 'transfer' | 'card' | 'link' | 'other';
+export const PAY_METHOD_LABEL: Record<PayMethod, string> = {
+  cash: 'Nakit',
+  transfer: 'Havale/EFT',
+  card: 'Kart',
+  link: 'Ödeme bağlantısı',
+  other: 'Diğer',
+};
+const tl = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
+export const fmtKurus = (k: number) => tl.format(k / 100);
+
+/**
+ * WhatsApp için numara: yalnız rakam, ülke koduyla (Türkiye varsayılan).
+ * "0555 111 22 33" → "905551112233", "+44 20…" → "4420…". Geçersizse null.
+ */
+export function waNumber(phone: string): string | null {
+  const plus = phone.trim().startsWith('+');
+  let d = phone.replace(/\D/g, '');
+  if (!plus) {
+    if (d.startsWith('00')) d = d.slice(2);
+    else if (d.startsWith('0')) d = `90${d.slice(1)}`;
+    else if (d.length === 10 && d.startsWith('5')) d = `90${d}`;
+  }
+  return d.length >= 10 && d.length <= 15 ? d : null;
+}
+
+export const waLink = (phone: string, text: string): string | null => {
+  const n = waNumber(phone);
+  return n ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : null;
+};
 
 export interface ApptEvent {
   kind: 'created' | 'rescheduled' | 'cancelled' | 'completed' | 'no_show';
@@ -34,7 +76,7 @@ export interface ApptEvent {
 }
 
 export const APPT_COLUMNS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, onsite, room_id, room:rooms(name), client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at), ' +
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, onsite, room_id, room:rooms(name), client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at), series_id, reminded_at, payment:appointment_payments(price_kurus, status, method), ' +
   INTAKE_EMBED;
 
 export const STATUS_LABEL: Record<ApptStatus, string> = {
