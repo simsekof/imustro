@@ -68,9 +68,9 @@ rollback;
 
 begin; select t.as_user(:E);
 select t.throws($$update public.experts set verified_at = now() where user_id = '00000000-0000-4000-a000-0000000000e1'$$, 'uzman doğrulama tarihini değiştiremez');
-insert into public.settings (key, scope, workspace_id, scope_ref, value)
-  values ('sessions.offers_intake', 'expert', :WA, :E, 'true');
+select public.set_my_setting(:WA, 'sessions.offers_intake', 'false');
 select t.ok((select count(*) from public.settings where scope = 'expert') = 1, 'uzman kendi tercihini ayarlar');
+select t.throws($$insert into public.settings (key, scope, workspace_id, scope_ref, value) values ('sessions.offers_intake', 'expert', '00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000e1', 'true')$$, 'uzman ayar tablosuna doğrudan yazamaz');
 select t.throws($$insert into public.settings (key, scope, workspace_id, value) values ('reminders.client_nudge_day', 'workspace', '00000000-0000-4000-d000-00000000000a', '2')$$, 'uzman klinik ayarını değiştiremez');
 select t.throws($$insert into public.settings (key, scope, workspace_id, scope_ref, value) values ('sessions.offers_intake', 'expert', '00000000-0000-4000-d000-00000000000a', '00000000-0000-4000-a000-0000000000a1', 'true')$$, 'uzman başkasının tercihini yazamaz');
 rollback;
@@ -720,6 +720,85 @@ select t.as_user(:C1);
 update public.mood_entries set shared = false;
 select t.as_user(:E);
 select t.ok((select count(*) from public.mood_entries) = 0, 'danışan paylaşımı geri alınca uzman göremez');
+rollback;
+
+-- ===================== Uzmanın kendi ayarları ve kurum kilidi =====================
+begin; select t.as_user(:E);
+select public.set_my_setting(:WA, 'sessions.expert_buffer_minutes', '25');
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', :E) = '25', 'uzmanın değeri geçerli olur');
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', null) = '10', 'başkası için klinik değeri kalır');
+select public.set_my_setting(:WA, 'sessions.expert_buffer_minutes', '30');
+select t.ok((select count(*) from public.settings where key = 'sessions.expert_buffer_minutes' and scope = 'expert') = 2, 'eski değer silinmez, kapanır');
+select t.ok((select count(*) from public.settings where key = 'sessions.expert_buffer_minutes' and scope = 'expert' and valid_to is null) = 1, 'tek geçerli değer kalır');
+select public.set_my_setting(:WA, 'sessions.durations', '[25,45]');
+select public.set_my_setting(:WA, 'reminders.form_time', '"19:30"');
+select public.set_my_setting(:WA, 'sessions.reminder_offsets_minutes', '[60]');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.client_change_min_hours', '5')$$, 'izinli olmayan anahtar reddedilir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.video_enabled', 'false')$$, 'görüntülü görüşmeyi uzman kapatamaz');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.expert_buffer_minutes', '99')$$, 'sınır dışı değer reddedilir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.expert_buffer_minutes', '"10"')$$, 'yanlış türde değer reddedilir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.durations', '[20,20]')$$, 'aynı süre iki kez girilemez');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.durations', '[]')$$, 'en az bir süre gerekir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'reminders.form_time', '"25:00"')$$, 'geçersiz saat reddedilir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'reminders.form_mode', '"weekly"')$$, 'listede olmayan seçenek reddedilir');
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000b', 'sessions.expert_buffer_minutes', '20')$$, 'başka klinikte ayar yazılamaz');
+select t.as_user(:C1);
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.expert_buffer_minutes', '20')$$, 'danışan uzman ayarı yazamaz');
+select t.as_user(:OA);
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.expert_buffer_minutes', '20')$$, 'uzman olmayan yönetici Ayarlarım kullanamaz');
+-- Kurum kilitler: uzmanın değeri silinmez ama yok sayılır
+insert into public.settings (key, scope, workspace_id, value) values ('team.expert_locked', 'workspace', :WA, '["sessions.expert_buffer_minutes"]');
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', :E) = '10', 'kilitliyken kurumun değeri geçerli');
+select t.ok(internal.ws_setting(:WA, 'sessions.durations', '[20,30,50]', :E) = '[25,45]', 'kilitsiz ayarda uzman değeri sürer');
+select t.ok((select count(*) from public.settings where key = 'sessions.expert_buffer_minutes' and scope = 'expert' and valid_to is null) = 1, 'kilit uzmanın değerini silmez');
+select t.as_user(:E);
+select t.throws($$select public.set_my_setting('00000000-0000-4000-d000-00000000000a', 'sessions.expert_buffer_minutes', '15')$$, 'kilitli ayar değiştirilemez');
+select t.as_user(:OA);
+insert into public.settings (key, scope, workspace_id, value, valid_from) values ('team.expert_locked', 'workspace', :WA, '[]', clock_timestamp());
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', :E) = '30', 'kilit açılınca uzmanın değeri geri gelir');
+-- Platform kilidi klinikten bağımsız
+reset role;
+insert into public.settings (key, scope, value) values ('team.expert_locked', 'global', '["sessions.durations"]');
+select t.ok(internal.ws_setting(:WA, 'sessions.durations', '[20,30,50]', :E) = '[20,30,50]', 'platform kilidini klinik açamaz');
+-- Kliniğin ayarına dönüş
+select t.as_user(:E);
+select public.set_my_setting(:WA, 'sessions.expert_buffer_minutes', null);
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', :E) = '10', 'kliniğin ayarına dönülür');
+select t.ok((select count(*) from public.settings where key = 'sessions.expert_buffer_minutes' and scope = 'expert' and valid_to is null) = 0, 'dönünce uzmanın geçerli değeri kalmaz');
+-- Uzmanın değeri olmayan ayar kliniğin sonraki değişikliğini izler
+select t.as_user(:OA);
+insert into public.settings (key, scope, workspace_id, value) values ('sessions.expert_buffer_minutes', 'workspace', :WA, '5');
+select t.ok(internal.ws_setting(:WA, 'sessions.expert_buffer_minutes', '10', :E) = '5', 'kendi değeri yoksa kliniğin yeni değeri geçerli');
+-- Eski, artık izinsiz bir uzman kaydı çözümlemede sayılmaz
+reset role;
+insert into public.settings (key, scope, workspace_id, scope_ref, value) values ('sessions.video_enabled', 'expert', :WA, :E, 'false');
+select t.ok(internal.ws_setting(:WA, 'sessions.video_enabled', 'true', :E) = 'true', 'izinsiz anahtardaki uzman kaydı yok sayılır');
+select t.ok(internal.ws_setting(:WA, 'reminders.form_time', '"18:00"', :E) = '"19:30"', 'hatırlatma saati uzmana özel olabilir');
+select t.ok(internal.ws_setting(:WA, 'sessions.reminder_offsets_minutes', '[1440,15]', :E) = '[60]', 'seans hatırlatması uzmana özel olabilir');
+rollback;
+
+-- ===================== Uzmanı olmayan danışanlar + randevulu uzmanın duygu notu =====================
+begin; select t.as_user(:OA);
+select t.ok((select count(*) from public.unassigned_clients(:WA) x where x = :C2) = 1, 'hiçbir uzmana bağlı olmayan danışan sayılır');
+select t.ok((select count(*) from public.unassigned_clients(:WA) x where x = :C1) = 0, 'programı olan danışan sayılmaz');
+select t.as_user(:E);
+select t.ok((select count(*) from public.unassigned_clients(:WA)) = 0, 'uzman bu listeyi göremez');
+select t.as_user(:C2);
+insert into public.mood_entries (mood, note, shared) values ('sad', 'c2 notu', true);
+select t.as_user(:E);
+select t.ok((select count(*) from public.mood_entries where client_id = :C2) = 0, 'bağı olmayan uzman notu göremez');
+reset role;
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min)
+  values (:WA, :E, :C2, now() + interval '4 days', 30) returning id as mapp \gset
+select t.as_user(:E);
+select t.ok((select count(*) from public.mood_entries where client_id = :C2) = 1, 'yalnız randevusu olan uzman paylaşılan notu görür');
+select t.as_user(:OA);
+select t.ok((select count(*) from public.unassigned_clients(:WA) x where x = :C2) = 0, 'randevusu olan danışan uzmansız sayılmaz');
+select t.ok((select count(*) from public.mood_entries where client_id = :C2) = 0, 'yönetici yine göremez');
+reset role;
+update public.appointments set status = 'cancelled' where id = :'mapp';
+select t.as_user(:E);
+select t.ok((select count(*) from public.mood_entries where client_id = :C2) = 0, 'iptal edilen randevu bağ sayılmaz');
 rollback;
 
 -- ===================== Randevular =====================

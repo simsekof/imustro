@@ -92,6 +92,36 @@ export const AI_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-
 
 /** Uzmanın kişisel tercihi olmayan, danışan sürecine ait ayarlar. */
 const PROCESS_SCOPES = ['project', 'program', 'track', 'workspace', 'global'] as const;
+/** Danışan sürecine ait ama uzmanın kendi varsayılanını seçebildiği ayarlar. */
+const EXPERT_PROCESS_SCOPES = ['expert', ...PROCESS_SCOPES] as const;
+
+/**
+ * Uzmanın "Ayarlarım" sayfasında kendisi için değiştirebildiği ayarlar.
+ * Klinik her birini "Uzmanlar değiştiremez" diye kilitleyebilir (team.expert_locked).
+ * Sunucu da aynı listeyi uygular (internal.expert_setting_rule, test eşitliği denetler).
+ */
+export const EXPERT_EDITABLE_KEYS = [
+  'sessions.durations',
+  'sessions.expert_buffer_minutes',
+  'sessions.offers_intake',
+  'sessions.intake_minutes',
+  'sessions.video_join_before_minutes',
+  'sessions.reminder_offsets_minutes',
+  'reminders.exercise_mode',
+  'reminders.exercise_after_days',
+  'reminders.exercise_time',
+  'reminders.form_mode',
+  'reminders.form_after_days',
+  'reminders.form_time',
+  'reminders.assessment_mode',
+  'reminders.assessment_after_days',
+  'reminders.assessment_time',
+  'assessments.show_scores_to_client',
+  'assessments.overdue_days',
+] as const;
+
+/** Uzmanın kendi kapsamında tuttuğu, kendine özel ekranı olan ayarlar (kilitlenmez). */
+export const EXPERT_OWNED_KEYS = ['messages.expert_open'] as const;
 
 /** İçerik türü başına hatırlatma varsayılanı (ne zaman, kaç gün sonra, saat). */
 export const REMINDER_MODE_LABELS = {
@@ -119,7 +149,7 @@ function reminderDefaults<T extends 'exercise' | 'form' | 'assessment'>(
       default: mode,
       options: ['none', 'daily', 'after_session'],
       optionLabels: REMINDER_MODE_LABELS,
-      scopes: PROCESS_SCOPES,
+      scopes: EXPERT_PROCESS_SCOPES,
     },
     [`reminders.${kind}_after_days`]: {
       type: 'int',
@@ -131,7 +161,7 @@ function reminderDefaults<T extends 'exercise' | 'form' | 'assessment'>(
       default: afterDays,
       min: 0,
       max: 14,
-      scopes: PROCESS_SCOPES,
+      scopes: EXPERT_PROCESS_SCOPES,
     },
     [`reminders.${kind}_time`]: {
       type: 'time',
@@ -141,7 +171,7 @@ function reminderDefaults<T extends 'exercise' | 'form' | 'assessment'>(
       description: 'Danışanın yerel saatiyle.',
       unit: 'none',
       default: time,
-      scopes: PROCESS_SCOPES,
+      scopes: EXPERT_PROCESS_SCOPES,
     },
   } as {
     [K in `reminders.${T}_mode`]: BaseDef<string> & {
@@ -259,7 +289,7 @@ export const SETTINGS = {
     maxItems: 4,
     itemLabel: 'Hatırlatma',
     itemSuffix: 'önce',
-    scopes: ['project', 'workspace', 'global'],
+    scopes: ['expert', 'project', 'workspace', 'global'],
   },
   'sessions.durations': {
     type: 'int_list',
@@ -282,7 +312,7 @@ export const SETTINGS = {
     description: 'Kapalıysa çevrim içi randevularda "Görüşmeye katıl" düğmesi çıkmaz.',
     unit: 'none',
     default: true,
-    scopes: ['expert', 'workspace', 'global'],
+    scopes: ['workspace', 'global'],
   },
   'sessions.video_join_before_minutes': {
     type: 'int',
@@ -304,7 +334,7 @@ export const SETTINGS = {
     default: 15,
     min: 0,
     max: 120,
-    scopes: ['expert', 'workspace', 'global'],
+    scopes: ['workspace', 'global'],
   },
   'sessions.video_max_quality': {
     type: 'enum',
@@ -314,7 +344,7 @@ export const SETTINGS = {
     unit: 'none',
     default: '720p',
     options: ['360p', '540p', '720p'],
-    scopes: ['expert', 'workspace', 'global'],
+    scopes: ['workspace', 'global'],
   },
   'sessions.video_desktop_code_minutes': {
     type: 'int',
@@ -409,7 +439,7 @@ export const SETTINGS = {
     description: 'Kapalıysa ön görüşme fiyat listesindeki "Ön görüşme" ücretine tabidir.',
     unit: 'none',
     default: true,
-    scopes: ['expert', 'workspace', 'global'],
+    scopes: ['workspace', 'global'],
   },
   'assessments.overdue_days': {
     type: 'int',
@@ -432,6 +462,19 @@ export const SETTINGS = {
     unit: 'none',
     default: false,
     scopes: ['expert', 'workspace', 'global'],
+  },
+  'team.expert_locked': {
+    type: 'enum_list',
+    category: 'team',
+    label: 'Uzmanların değiştiremeyeceği ayarlar',
+    description:
+      'Burada seçilen ayarlarda uzmanın kendi değeri yok sayılır, kurumun değeri geçerli olur. Ayarlar sayfasında her ayarın yanındaki "Uzmanlar değiştirebilir" anahtarıyla yönetilir.',
+    unit: 'none',
+    default: [],
+    options: EXPERT_EDITABLE_KEYS,
+    minItems: 0,
+    maxItems: EXPERT_EDITABLE_KEYS.length,
+    scopes: ['workspace', 'global'],
   },
   'team.invite_valid_days': {
     type: 'int',

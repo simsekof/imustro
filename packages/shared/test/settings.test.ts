@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   AI_MODELS,
   checkSettingInvariants,
+  EXPERT_EDITABLE_KEYS,
+  EXPERT_OWNED_KEYS,
+  expertLock,
   moodOptions,
   resolveAll,
   resolveSetting,
@@ -226,5 +229,87 @@ describe('duygular', () => {
     expect(sch.safeParse(['happy']).success).toBe(false);
     expect(sch.safeParse(['happy', 'happy']).success).toBe(false);
     expect(sch.safeParse(['happy', 'sad', 'calm']).success).toBe(true);
+  });
+});
+
+describe('uzmanın kendi ayarları ve kurum kilidi', () => {
+  const ctx = { at, workspaceId: W, expertId: 'e1' };
+  const ws = (key: string, value: unknown) => s(key, value, 'workspace');
+  const ex = (key: string, value: unknown) => s(key, value, 'expert', 'e1');
+  const glob = (key: string, value: unknown): SettingRecord => ({
+    ...g(key, value),
+    scope: 'global',
+  });
+
+  it('izinli ayarda uzmanın değeri geçerli', () => {
+    const r = [ws('sessions.expert_buffer_minutes', 5), ex('sessions.expert_buffer_minutes', 25)];
+    expect(resolveSetting('sessions.expert_buffer_minutes', r, ctx)).toEqual({
+      value: 25,
+      source: 'expert',
+    });
+    expect(
+      resolveSetting('sessions.expert_buffer_minutes', r, { ...ctx, expertId: 'e2' }).value,
+    ).toBe(5);
+  });
+
+  it('klinik kilitleyince uzmanın değeri yok sayılır, kilit açılınca döner', () => {
+    const r = [
+      ws('sessions.expert_buffer_minutes', 5),
+      ex('sessions.expert_buffer_minutes', 25),
+      ws('team.expert_locked', ['sessions.expert_buffer_minutes']),
+    ];
+    expect(resolveSetting('sessions.expert_buffer_minutes', r, ctx).value).toBe(5);
+    const open = [...r, { ...ws('team.expert_locked', []), validFrom: '2027-01-15T00:00:00Z' }];
+    expect(resolveSetting('sessions.expert_buffer_minutes', open, ctx).value).toBe(25);
+  });
+
+  it('platform kilidini klinik açamaz', () => {
+    const r = [
+      ex('sessions.durations', [25, 45]),
+      glob('team.expert_locked', ['sessions.durations']),
+      ws('team.expert_locked', []),
+    ];
+    expect(resolveSetting('sessions.durations', r, ctx).value).toEqual([20, 30, 50]);
+    expect(expertLock('sessions.durations', r, ctx)).toEqual({ platform: true, clinic: false });
+  });
+
+  it('izinsiz anahtardaki uzman kaydı sayılmaz', () => {
+    const r = [ex('sessions.video_enabled', false), ex('sessions.client_change_min_hours', 9)];
+    expect(resolveSetting('sessions.video_enabled', r, ctx).value).toBe(true);
+    expect(resolveSetting('sessions.client_change_min_hours', r, ctx).value).toBe(0);
+  });
+
+  it('hatırlatma varsayılanları uzmana özel olabilir', () => {
+    const r = [ws('reminders.form_time', '18:00'), ex('reminders.form_time', '19:30')];
+    expect(resolveSetting('reminders.form_time', r, ctx).value).toBe('19:30');
+  });
+
+  it('kayıt defteri tutarlı: uzman kapsamı yalnız izinli anahtarlarda', () => {
+    const allowed = new Set<string>([...EXPERT_EDITABLE_KEYS, ...EXPERT_OWNED_KEYS]);
+    for (const k of SETTING_KEYS)
+      expect((SETTINGS[k].scopes as readonly string[]).includes('expert'), k).toBe(allowed.has(k));
+  });
+
+  it('sunucudaki izinli liste ve kurallar kayıt defteriyle aynı', () => {
+    const sql = readFileSync(
+      fileURLToPath(
+        new URL('../../../supabase/migrations/20261218000300_expert_settings.sql', import.meta.url),
+      ),
+      'utf8',
+    );
+    const json = /select \('(\{[\s\S]*?\})'::jsonb\) -> p_key/.exec(sql)?.[1] ?? '{}';
+    const rules = JSON.parse(json) as Record<string, Record<string, unknown>>;
+    expect(Object.keys(rules)).toEqual([...EXPERT_EDITABLE_KEYS]);
+    for (const k of EXPERT_EDITABLE_KEYS) {
+      const d = SETTINGS[k] as unknown as Record<string, unknown>;
+      const r = rules[k] ?? {};
+      expect(r.type, k).toBe(d.type);
+      if (d.type === 'int' || d.type === 'int_list') {
+        expect([r.min, r.max], k).toEqual([d.min, d.max]);
+      }
+      if (d.type === 'int_list')
+        expect([r.minItems, r.maxItems], k).toEqual([d.minItems ?? 0, d.maxItems]);
+      if (d.type === 'enum') expect(r.options, k).toEqual(d.options);
+    }
   });
 });

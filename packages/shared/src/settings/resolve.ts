@@ -2,7 +2,7 @@
  * Ayar çözümleyici: veritabanından gelen tarihli, kapsamlı kayıtlardan
  * belirli bir an ve bağlam için geçerli değeri seçer.
  *
- * Öncelik: uzman > proje > program > seans türü (track) > çalışma alanı (klinik)
+ * Öncelik: uzman (izinliyse ve kurum kilitlememişse) > proje > program > seans türü (track) > çalışma alanı (klinik)
  * > genel (platform) > kayıt defteri varsayılanı.
  * Kayıtlar tek bir çalışma alanına aittir; başka alanın kaydı asla eşleşmez.
  * Aynı kapsamda birden çok kayıt geçerliyse en son başlayan kazanır.
@@ -11,6 +11,8 @@
  * fonksiyonlarında kullanılır; kural tek yerde yaşar.
  */
 import {
+  EXPERT_EDITABLE_KEYS,
+  EXPERT_OWNED_KEYS,
   SETTING_SCOPES,
   SETTINGS,
   type SettingDef,
@@ -83,6 +85,54 @@ function isActive(r: SettingRecord, at: number): boolean {
   return from <= at && at < to;
 }
 
+const EDITABLE: ReadonlySet<string> = new Set(EXPERT_EDITABLE_KEYS);
+const OWNED: ReadonlySet<string> = new Set(EXPERT_OWNED_KEYS);
+
+/** En son başlayan geçerli kayıt (aynı kapsam içinde). */
+function latest(
+  records: readonly SettingRecord[],
+  key: string,
+  scope: 'global' | 'workspace',
+  ctx: SettingContext,
+): SettingRecord | undefined {
+  const at = ctx.at.getTime();
+  let best: SettingRecord | undefined;
+  for (const r of records)
+    if (r.key === key && matches(r, scope, ctx) && isActive(r, at))
+      if (!best || Date.parse(r.validFrom) > Date.parse(best.validFrom)) best = r;
+  return best;
+}
+
+/**
+ * Kurum (klinik) ya da platform bu ayarı uzmanlara kilitlemiş mi?
+ * Kilit iki düzeyde birleşir: platform kilidini klinik açamaz.
+ * (SQL karşılığı: internal.expert_setting_locked.)
+ */
+export function expertLock(
+  key: string,
+  records: readonly SettingRecord[],
+  ctx: SettingContext,
+): { platform: boolean; clinic: boolean } {
+  const has = (r: SettingRecord | undefined) =>
+    !!r && Array.isArray(r.value) && (r.value as unknown[]).includes(key);
+  return {
+    platform: has(latest(records, 'team.expert_locked', 'global', ctx)),
+    clinic: has(latest(records, 'team.expert_locked', 'workspace', ctx)),
+  };
+}
+
+/** Uzmanın kendi değeri bu ayarda geçerli olabilir mi? (SQL: internal.expert_may_override.) */
+export function expertMayOverride(
+  key: string,
+  records: readonly SettingRecord[],
+  ctx: SettingContext,
+): boolean {
+  if (OWNED.has(key)) return true;
+  if (!EDITABLE.has(key)) return false;
+  const l = expertLock(key, records, ctx);
+  return !l.platform && !l.clinic;
+}
+
 export function resolveSetting<K extends SettingKey>(
   key: K,
   records: readonly SettingRecord[],
@@ -96,6 +146,8 @@ export function resolveSetting<K extends SettingKey>(
   const allowed: readonly SettingScope[] = def.scopes;
   for (const scope of SETTING_SCOPES) {
     if (!allowed.includes(scope)) continue;
+    // Uzmanın değeri yalnız izinli ve kilitsiz ayarlarda sayılır (kilitliyse silinmez, yok sayılır).
+    if (scope === 'expert' && !expertMayOverride(key, records, ctx)) continue;
     let best: SettingRecord | undefined;
     for (const r of records) {
       if (r.key !== key || !matches(r, scope, ctx)) continue;

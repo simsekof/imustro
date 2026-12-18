@@ -1,4 +1,4 @@
-import { type Role, STAFF_ROLES } from '@imustro/shared';
+import { type Role, STAFF_ROLES, type WorkspaceKind } from '@imustro/shared';
 import type { IconName } from './components/ui';
 
 export interface NavItem {
@@ -10,6 +10,8 @@ export interface NavItem {
   icon: IconName;
   /** Yan menüdeki bölüm başlığı. */
   group: 'Günlük' | 'İçerik' | 'Klinik' | 'Hesap';
+  /** Bu tür alanlarda gösterilmez (ör. tek kişilik alanda "Ayarlarım": Ayarlar yeter). */
+  hideIn?: readonly WorkspaceKind[];
 }
 
 /** Menü tek yerde: her rol, seçili klinikte yalnız kendi maddelerini görür. */
@@ -56,9 +58,17 @@ export const NAV: readonly NavItem[] = [
     group: 'Klinik',
   },
   { path: '/profil', label: 'Profilim', roles: STAFF_ROLES, icon: 'user', group: 'Hesap' },
+  {
+    path: '/ayarlarim',
+    label: 'Ayarlarım',
+    roles: ['expert'],
+    icon: 'settings',
+    group: 'Hesap',
+    hideIn: ['solo'],
+  },
 ];
 
-export const navFor = (roles: readonly Role[]): NavItem[] =>
-  NAV.filter((n) => n.roles.some((r) => roles.includes(r)));
+export const navFor = (roles: readonly Role[], kind?: WorkspaceKind | null): NavItem[] =>
+  NAV.filter((n) => n.roles.some((r) => roles.includes(r)) && !(kind && n.hideIn?.includes(kind)));
 
 export const PANEL_ROLES: readonly Role[] = STAFF_ROLES;

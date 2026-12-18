@@ -140,3 +140,28 @@ export function formatAmount(v: number, units: readonly ListUnit[]): string {
   const u = pickUnit(v, units);
   return `${v / u.mult}${u.label ? ` ${u.label}` : ''}`;
 }
+
+/** Bir ayar değerinin okunur hâli (ör. "Kliniğin ayarı: 24 saat, 15 dakika önce"). */
+export function formatSetting(def: SettingDef, value: unknown): string {
+  switch (def.type) {
+    case 'boolean':
+      return value ? 'Açık' : 'Kapalı';
+    case 'enum':
+      return def.optionLabels?.[String(value)] ?? String(value);
+    case 'int_list': {
+      const u = listUnits(def);
+      const list = (value as readonly number[]).map((v) => formatAmount(v, u));
+      return list.length
+        ? list.join(', ') + (def.itemSuffix ? ` ${def.itemSuffix}` : '')
+        : 'Hiç yok';
+    }
+    case 'enum_list':
+      return (value as readonly string[]).map((v) => def.optionLabels?.[v] ?? v).join(', ');
+    case 'int': {
+      const unit = unitLabel(def);
+      return unit ? `${value} ${unit}` : String(value);
+    }
+    default:
+      return String(value);
+  }
+}

@@ -412,7 +412,7 @@ function ClinicWeekView({ wsId, standalone }: { wsId: string; standalone: boolea
                   <p className="muted">Şu an bekleyen bir iş yok.</p>
                 )}
                 {w.unassigned > 0 && (
-                  <Link className="prow" to="/danisanlar">
+                  <Link className="prow" to="/danisanlar?uzmansiz=1">
                     <IconBadge name="users" tone="#fbe3cf" />
                     <div>
                       <b>{w.unassigned} danışanın uzmanı yok</b>

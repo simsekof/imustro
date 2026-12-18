@@ -18,6 +18,7 @@ import { JoinPage } from './pages/JoinPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
 import { MessagesPage } from './pages/MessagesPage';
+import { MySettingsPage } from './pages/MySettingsPage';
 import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
@@ -35,6 +36,7 @@ const PAGES: Record<string, ReactNode> = {
   '/danisanlar': <ClientsPage />,
   '/kutuphane': <LibraryPage />,
   '/profil': <ProfilePage />,
+  '/ayarlarim': <MySettingsPage />,
   '/takvim': <CalendarPage />,
   '/mesajlar': <MessagesPage />,
 };

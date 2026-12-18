@@ -30,6 +30,8 @@ export interface WeekState {
   unlock: { mode: 'session' | 'calendar'; everyDays?: number };
   /** Programa özel hatırlatma ayarları (program_versions.reminders). */
   progReminders: { newWeek?: boolean; inactivityDays?: number; time?: string };
+  /** Programdaki uzman: egzersiz hatırlatma varsayılanı onun ayarından. */
+  expertId: string | null;
   /** Bu haftadaki egzersiz kartları (programa özel hatırlatmalarıyla). */
   practices: { versionId: string; reminder: Reminder | null }[];
   /** Danışanın kliniği: uygulama içi markalama (tek uygulama, klinik adı ve rengi). */
@@ -50,7 +52,7 @@ export async function loadWeek(weekId?: string): Promise<WeekState | null> {
   let q = supabase
     .from('enrollment_weeks')
     .select(
-      'id, enrollment_id, seq, state, opened_at, enrollment:enrollments(program_version:program_versions(unlock, reminders), workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
+      'id, enrollment_id, seq, state, opened_at, enrollment:enrollments(expert_id, program_version:program_versions(unlock, reminders), workspace:workspaces(workspace_branding(display_name, primary_color))), week:weeks(title, pages(id, title, position, required, hidden_by_default, day:days(position, offset_days), blocks(type, position, props)))',
     );
   q = weekId
     ? q.eq('id', weekId)
@@ -79,6 +81,7 @@ export async function loadWeek(weekId?: string): Promise<WeekState | null> {
         .map((r) => String(r.payload.pageId)),
     );
   const en = data.enrollment as unknown as {
+    expert_id: string | null;
     workspace: { workspace_branding: Brand | null } | null;
     program_version: { unlock: WeekState['unlock']; reminders: WeekState['progReminders'] } | null;
   } | null;
@@ -111,6 +114,7 @@ export async function loadWeek(weekId?: string): Promise<WeekState | null> {
     openedAt: data.opened_at ? new Date(data.opened_at as string) : null,
     unlock: en?.program_version?.unlock ?? { mode: 'session' },
     progReminders: en?.program_version?.reminders ?? {},
+    expertId: en?.expert_id ?? null,
     practices: [...practices].map(([versionId, reminder]) => ({ versionId, reminder })),
   };
 }
@@ -120,13 +124,15 @@ export async function loadTasks(): Promise<{
   tasks: Task[];
   last: Record<string, string>;
   workspaceId: string | null;
+  /** Atamanın uzmanı: hatırlatma varsayılanı o uzmanın ayarından. */
+  expertOf: Record<string, string | null>;
 }> {
   const { data: u } = await supabase.auth.getUser();
   const [a, e] = await Promise.all([
     supabase
       .from('assignments')
       .select(
-        'id, workspace_id, reminder, share_with_expert, schedule, next_due, done_count, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
+        'id, workspace_id, expert_id, reminder, share_with_expert, schedule, next_due, done_count, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
       )
       .eq('status', 'active')
       .eq('client_id', u.user?.id ?? '')
@@ -138,21 +144,27 @@ export async function loadTasks(): Promise<{
   for (const r of (e.data ?? []) as { assignment_id: string | null; submitted_at: string }[])
     if (r.assignment_id && !last[r.assignment_id]) last[r.assignment_id] = r.submitted_at;
   const rows = (a.data ?? []) as unknown as (AssignmentRow & { workspace_id: string })[];
-  return { tasks: toTasks(rows), last, workspaceId: rows[0]?.workspace_id ?? null };
+  const expertOf: Record<string, string | null> = {};
+  for (const r of rows as unknown as { id: string; expert_id: string | null }[])
+    expertOf[r.id] = r.expert_id;
+  return { tasks: toTasks(rows), last, workspaceId: rows[0]?.workspace_id ?? null, expertOf };
 }
 
 export type Get = <K extends SettingKey>(k: K) => SettingValue<K>;
 
-/** Hatırlatma, bildirim ve uygulama ayarları (yönetici; genel > klinik) tek sorguda. */
-export async function loadSettings(
+/**
+ * Hatırlatma, bildirim ve uygulama ayarları (genel > klinik > ilgili uzman) tek sorguda.
+ * Dönen fonksiyon her uzman için ayrı okuyucu verir: danışanın birden çok uzmanı
+ * varsa her atama/randevu kendi uzmanının (izinli ve kurumca kilitlenmemiş) ayarını kullanır.
+ */
+export async function loadSettingsFor(
   workspaceId: string | null,
-  expertId: string | null = null,
-): Promise<Get> {
+): Promise<(expertId?: string | null) => Get> {
   const { data } = await supabase
     .from('settings')
     .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
     .or(
-      'key.like.reminders.%,key.like.notifications.%,key.like.client_app.%,key.like.sessions.%,key.like.messages.%',
+      'key.like.reminders.%,key.like.notifications.%,key.like.client_app.%,key.like.sessions.%,key.like.messages.%,key.eq.team.expert_locked',
     );
   const records: SettingRecord[] = (
     (data ?? []) as {
@@ -173,8 +185,18 @@ export async function loadSettings(
     validFrom: r.valid_from,
     validTo: r.valid_to,
   }));
-  const ctx = { at: new Date(), workspaceId, expertId };
-  return (k) => resolveSetting(k, records, ctx).value;
+  const at = new Date();
+  return (expertId = null) =>
+    (k) =>
+      resolveSetting(k, records, { at, workspaceId, expertId }).value;
+}
+
+/** Tek bağlam için okuyucu (uzman verilmezse yalnız klinik ve genel). */
+export async function loadSettings(
+  workspaceId: string | null,
+  expertId: string | null = null,
+): Promise<Get> {
+  return (await loadSettingsFor(workspaceId))(expertId);
 }
 
 /**
@@ -187,7 +209,8 @@ export async function refreshReminders(
   t: Awaited<ReturnType<typeof loadTasks>>,
   w: WeekState | null,
 ) {
-  const get = await loadSettings(t.workspaceId);
+  const getFor = await loadSettingsFor(t.workspaceId);
+  const get = getFor(w?.expertId ?? null);
   const now = new Date();
   const anchor = w?.open ? w.openedAt : null;
   const today = localDay(now);
@@ -197,7 +220,9 @@ export async function refreshReminders(
     if (!isTaskDue(k, today) && k.nextDue) {
       const [y, m, d] = k.nextDue.split('-').map(Number);
       const time =
-        k.reminder && 'time' in k.reminder ? k.reminder.time : get('reminders.assessment_time');
+        k.reminder && 'time' in k.reminder
+          ? k.reminder.time
+          : getFor(t.expertOf[k.assignmentId])('reminders.assessment_time');
       extra.push({
         at: daysLater(new Date(y ?? 2000, (m ?? 1) - 1, d ?? 1), 0, time),
         body: 'Bugün sırası gelen bir ölçeğin var. Birkaç dakikanı alır.',
@@ -209,7 +234,11 @@ export async function refreshReminders(
     .map((k) => ({
       assignmentId: k.assignmentId,
       reminder:
-        k.reminder ?? typeDefaultReminder(k.purpose === 'exercise' ? 'form' : 'assessment', get),
+        k.reminder ??
+        typeDefaultReminder(
+          k.purpose === 'exercise' ? 'form' : 'assessment',
+          getFor(t.expertOf[k.assignmentId]),
+        ),
       lastEntry: t.last[k.assignmentId] ?? null,
       anchor,
     }));

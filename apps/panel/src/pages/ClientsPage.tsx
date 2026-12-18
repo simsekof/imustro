@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Avatar, Icon, PageHead } from '../components/ui';
 import { fmtDate } from '../lib/labels';
@@ -22,6 +22,9 @@ export function ClientsPage() {
   const [rows, setRows] = useState<ClientRow[]>([]);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const onlyUnassigned = params.get('uzmansiz') === '1';
+  const [unassigned, setUnassigned] = useState<Set<string> | null>(null);
 
   useEffect(() => {
     if (!wsId) return;
@@ -38,12 +41,22 @@ export function ClientsPage() {
       });
   }, [wsId]);
 
+  // Genel bakıştaki "uzmanı yok" bağlantısı: yalnız yönetici (sunucu denetler).
+  useEffect(() => {
+    if (!wsId || !onlyUnassigned) return;
+    void supabase
+      .rpc('unassigned_clients', { p_workspace_id: wsId })
+      .then(({ data }) => setUnassigned(new Set((data ?? []) as string[])));
+  }, [wsId, onlyUnassigned]);
+
   const shown = useMemo(() => {
     const s = q.trim().toLocaleLowerCase('tr');
+    const base =
+      onlyUnassigned && unassigned ? rows.filter((r) => unassigned.has(r.user_id)) : rows;
     return s
-      ? rows.filter((r) => (r.profile?.display_name ?? '').toLocaleLowerCase('tr').includes(s))
-      : rows;
-  }, [rows, q]);
+      ? base.filter((r) => (r.profile?.display_name ?? '').toLocaleLowerCase('tr').includes(s))
+      : base;
+  }, [rows, q, onlyUnassigned, unassigned]);
 
   return (
     <section className="stack">
@@ -63,6 +76,17 @@ export function ClientsPage() {
         tıklayın.
       </p>
       {error && <p className="error">{error}</p>}
+      {onlyUnassigned && (
+        <div className="row warn-box">
+          <span>
+            Yalnız <b>hiçbir uzmana bağlı olmayan</b> danışanlar gösteriliyor. Bir uzmana atamak
+            için danışanın sayfasından programa kaydedebilir ya da randevu verebilirsin.
+          </span>
+          <button type="button" className="link" onClick={() => setParams({})}>
+            Tümünü göster
+          </button>
+        </div>
+      )}
       <fieldset className="card stack">
         <legend>Danışanlar ({shown.length})</legend>
         {shown.length === 0 ? (

@@ -2,6 +2,7 @@ import {
   type Reminder,
   type ReminderKind,
   resolveSetting,
+  SETTING_KEYS,
   type SettingKey,
   type SettingRecord,
   type SettingValue,
@@ -35,7 +36,8 @@ export function useSetting<K extends SettingKey>(
     let q = supabase
       .from('settings')
       .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
-      .eq('key', key);
+      // Kurum kilidi uzmanın değerini etkiler: kilit listesi de gelir.
+      .in('key', [key, 'team.expert_locked']);
     q = workspaceId
       ? q.or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
       : q.is('workspace_id', null);
@@ -73,7 +75,7 @@ export function useReminderDefaults(workspaceId: string | null): Record<Reminder
     let q = supabase
       .from('settings')
       .select('key, scope, workspace_id, scope_ref, value, valid_from, valid_to')
-      .like('key', 'reminders.%');
+      .in('key', [...SETTING_KEYS.filter((k) => k.startsWith('reminders.')), 'team.expert_locked']);
     q = workspaceId
       ? q.or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
       : q.is('workspace_id', null);

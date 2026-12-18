@@ -1,5 +1,7 @@
 import {
   checkSettingInvariants,
+  EXPERT_EDITABLE_KEYS,
+  expertLock,
   resolveAll,
   resolveSetting,
   SETTING_KEYS,
@@ -80,6 +82,8 @@ export function SettingsPage() {
   const groups = useMemo(() => {
     const m = new Map<SettingDef['category'], SettingKey[]>();
     for (const k of SETTING_KEYS) {
+      // Kilit listesi kendi satırında değil, her ayarın yanındaki anahtarla yönetilir.
+      if (k === 'team.expert_locked') continue;
       if (!(SETTINGS[k].scopes as readonly SettingScope[]).includes(target)) continue;
       const c = SETTINGS[k].category;
       m.set(c, [...(m.get(c) ?? []), k]);
@@ -250,59 +254,7 @@ function SettingRow({
         <span className="muted">{def.description}</span>
       </label>
       <div className="row">
-        {def.type === 'enum' ? (
-          <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
-            {def.options.map((o) => (
-              <option key={o} value={o}>
-                {def.optionLabels?.[o] ?? o}
-              </option>
-            ))}
-          </select>
-        ) : def.type === 'text' ? (
-          <textarea
-            id={id}
-            rows={3}
-            maxLength={def.maxLength}
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-          />
-        ) : def.type === 'enum_list' ? (
-          <span className="row">
-            {def.options.map((o) => {
-              const sel = raw === '' ? [] : raw.split(',');
-              return (
-                <label key={o} className="row">
-                  <input
-                    type="checkbox"
-                    checked={sel.includes(o)}
-                    onChange={(e) =>
-                      setRaw(
-                        (e.target.checked ? [...sel, o] : sel.filter((x) => x !== o)).join(','),
-                      )
-                    }
-                  />
-                  {def.optionLabels?.[o] ?? o}
-                </label>
-              );
-            })}
-          </span>
-        ) : def.type === 'time' ? (
-          <input id={id} type="time" value={raw} onChange={(e) => setRaw(e.target.value)} />
-        ) : def.type === 'boolean' ? (
-          <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
-            <option value="true">Açık</option>
-            <option value="false">Kapalı</option>
-          </select>
-        ) : def.type === 'int_list' ? (
-          <IntListEditor
-            id={id}
-            def={def}
-            initial={resolved.value as readonly number[]}
-            onChange={setRaw}
-          />
-        ) : (
-          <input id={id} inputMode="numeric" value={raw} onChange={(e) => setRaw(e.target.value)} />
-        )}
+        <SettingInput id={id} def={def} raw={raw} setRaw={setRaw} initial={resolved.value} />
         {unit && def.type !== 'int_list' && <span className="muted">{unit}</span>}
         <button
           type="button"
@@ -321,8 +273,160 @@ function SettingRow({
               : 'bu kliniğe özel'}
         </small>
       </div>
+      {(EXPERT_EDITABLE_KEYS as readonly string[]).includes(settingKey) && (
+        <ExpertLockToggle
+          settingKey={settingKey}
+          records={records}
+          target={target}
+          workspaceId={workspaceId}
+          onSaved={onSaved}
+        />
+      )}
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
     </div>
+  );
+}
+
+/**
+ * "Uzmanlar değiştirebilir": kapatılınca uzmanların kendi değeri yok sayılır
+ * (silinmez). Kilit listesi team.expert_locked; platform kilidini klinik açamaz.
+ */
+function ExpertLockToggle({
+  settingKey,
+  records,
+  target,
+  workspaceId,
+  onSaved,
+}: {
+  settingKey: SettingKey;
+  records: SettingRecord[];
+  target: SettingScope;
+  workspaceId: string | null;
+  onSaved: () => Promise<void>;
+}) {
+  const ctx = { at: new Date(), workspaceId };
+  const lock = expertLock(settingKey, records, ctx);
+  const mine = target === 'global' ? lock.platform : lock.clinic;
+  const byPlatform = target === 'workspace' && lock.platform;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function toggle(open: boolean) {
+    const list = resolveSetting('team.expert_locked', records, ctx).value;
+    // Çözümlenen değer platformunki olabilir; yalnız bu düzeyin kendi listesini yaz.
+    const own =
+      records
+        .filter(
+          (r) =>
+            r.key === 'team.expert_locked' &&
+            r.scope === target &&
+            (target === 'global' || r.workspaceId === workspaceId),
+        )
+        .sort((a, b) => b.validFrom.localeCompare(a.validFrom))[0]?.value ?? [];
+    const base = (Array.isArray(own) ? own : list) as string[];
+    const next = open
+      ? base.filter((k) => k !== settingKey)
+      : [...new Set([...base, settingKey])].filter((k) =>
+          (EXPERT_EDITABLE_KEYS as readonly string[]).includes(k),
+        );
+    setBusy(true);
+    const { error } = await supabase
+      .from('settings')
+      .insert({ key: 'team.expert_locked', scope: target, workspace_id: workspaceId, value: next });
+    setBusy(false);
+    if (error) return setErr(`Kaydedilemedi: ${error.message}`);
+    setErr(null);
+    await onSaved();
+  }
+
+  return (
+    <div className="row lock-row">
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={!mine && !byPlatform}
+          disabled={busy || byPlatform}
+          onChange={(e) => void toggle(e.target.checked)}
+        />
+        Uzmanlar kendileri için değiştirebilir
+      </label>
+      <small className="muted">
+        {byPlatform
+          ? 'Platform belirliyor'
+          : mine
+            ? 'Kilitli: uzmanların kendi değeri yok sayılır'
+            : 'Uzman kendi değerini girmezse bu değer geçerli'}
+      </small>
+      {err && <span className="error">{err}</span>}
+    </div>
+  );
+}
+
+/** Bir ayarın türüne göre giriş alanı (klinik Ayarlar ve uzmanın Ayarlarım sayfası ortak). */
+export function SettingInput({
+  id,
+  def,
+  raw,
+  setRaw,
+  initial,
+  disabled = false,
+}: {
+  id: string;
+  def: SettingDef;
+  raw: string;
+  setRaw: (v: string) => void;
+  initial: unknown;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="plain" disabled={disabled}>
+      {def.type === 'enum' ? (
+        <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
+          {def.options.map((o) => (
+            <option key={o} value={o}>
+              {def.optionLabels?.[o] ?? o}
+            </option>
+          ))}
+        </select>
+      ) : def.type === 'text' ? (
+        <textarea
+          id={id}
+          rows={3}
+          maxLength={def.maxLength}
+          value={raw}
+          onChange={(e) => setRaw(e.target.value)}
+        />
+      ) : def.type === 'enum_list' ? (
+        <span className="row">
+          {def.options.map((o) => {
+            const sel = raw === '' ? [] : raw.split(',');
+            return (
+              <label key={o} className="row">
+                <input
+                  type="checkbox"
+                  checked={sel.includes(o)}
+                  onChange={(e) =>
+                    setRaw((e.target.checked ? [...sel, o] : sel.filter((x) => x !== o)).join(','))
+                  }
+                />
+                {def.optionLabels?.[o] ?? o}
+              </label>
+            );
+          })}
+        </span>
+      ) : def.type === 'time' ? (
+        <input id={id} type="time" value={raw} onChange={(e) => setRaw(e.target.value)} />
+      ) : def.type === 'boolean' ? (
+        <select id={id} value={raw} onChange={(e) => setRaw(e.target.value)}>
+          <option value="true">Açık</option>
+          <option value="false">Kapalı</option>
+        </select>
+      ) : def.type === 'int_list' ? (
+        <IntListEditor id={id} def={def} initial={initial as readonly number[]} onChange={setRaw} />
+      ) : (
+        <input id={id} inputMode="numeric" value={raw} onChange={(e) => setRaw(e.target.value)} />
+      )}
+    </fieldset>
   );
 }
 

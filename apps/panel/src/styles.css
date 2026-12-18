@@ -2165,3 +2165,22 @@ details.manage > summary {
 .prow a:hover {
   color: var(--brand);
 }
+/* Ortak ayar girişi satırın içinde akar; kilitliyken tümü pasif. */
+.setting fieldset.plain {
+  display: contents;
+}
+.settings-list .setting > .lock-row {
+  grid-column: 1 / -1;
+}
+.lock-row label {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+.lock-row {
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}

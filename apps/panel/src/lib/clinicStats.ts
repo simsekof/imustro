@@ -39,7 +39,7 @@ const minutes = (t: string) => {
 
 /**
  * Klinik yöneticisinin haftalık özeti. Yalnız sayılar ve takvim kolonları çekilir
- * (not, mesaj, yanıt içeriği yok): beş küçük sorgu, paralel, tek ekranda.
+ * (not, mesaj, yanıt içeriği yok): altı küçük sorgu, paralel, tek ekranda.
  */
 export async function loadClinicWeek(workspaceId: string): Promise<ClinicWeek> {
   const { from, to } = weekBounds();
@@ -48,7 +48,7 @@ export async function loadClinicWeek(workspaceId: string): Promise<ClinicWeek> {
   const dayEnd = new Date(dayStart.getTime() + 86_400_000);
   const monthStart = new Date(dayStart.getFullYear(), dayStart.getMonth(), 1);
 
-  const [team, appts, avail, enr, inv] = await Promise.all([
+  const [team, appts, avail, enr, inv, una] = await Promise.all([
     supabase.rpc('team_overview', { p_workspace_id: workspaceId }),
     supabase
       .from('appointments')
@@ -74,8 +74,10 @@ export async function loadClinicWeek(workspaceId: string): Promise<ClinicWeek> {
       .select('uses, max_uses, expires_at')
       .eq('workspace_id', workspaceId)
       .limit(200),
+    // Hiçbir uzmana (kayıt, atama, randevu) bağlı olmayan etkin danışanlar: sunucuda sayılır.
+    supabase.rpc('unassigned_clients', { p_workspace_id: workspaceId }),
   ]);
-  const err = team.error ?? appts.error ?? avail.error ?? enr.error ?? inv.error;
+  const err = team.error ?? appts.error ?? avail.error ?? enr.error ?? inv.error ?? una.error;
   if (err) throw err;
 
   type Member = {
@@ -138,6 +140,6 @@ export async function loadClinicWeek(workspaceId: string): Promise<ClinicWeek> {
         (i.max_uses === null || i.uses < i.max_uses) &&
         i.uses === 0,
     ).length,
-    unassigned: new Set(enList.filter((e) => e.expert_id === null).map((e) => e.client_id)).size,
+    unassigned: ((una.data ?? []) as unknown[]).length,
   };
 }

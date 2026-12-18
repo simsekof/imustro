@@ -10,7 +10,7 @@ import { Avatar, Icon } from './ui';
 
 export function Layout() {
   const { roles, session, signOut, workspaces, current, selectWorkspace } = useAuth();
-  const items = navFor(roles);
+  const items = navFor(roles, current?.kind);
   const { pathname } = useLocation();
   const staffSpaces = workspaces.filter((w) => w.roles.some((r) => r !== 'client'));
   const me = session?.user.id ?? '';
