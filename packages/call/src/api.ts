@@ -12,6 +12,8 @@ export interface JoinInfo {
   closesAt: string;
   maxQuality: '360p' | '540p' | '720p';
   started: boolean;
+  /** Bilgisayar koduyla girildi (dönüş düğmesi gösterilmez). */
+  desktop?: boolean;
   url: string;
   token: string;
 }
@@ -60,10 +62,31 @@ export function minutesLeft(startsAt: string, durationMin: number, now: number):
   return Math.max(0, Math.ceil((Date.parse(startsAt) + durationMin * 60_000 - now) / 60_000));
 }
 
-/** Kod adresin `#k=` kısmında gelir (sunuculara gönderilmez); okunur ve adresten silinir. */
-export function takeCodeFromHash(loc: Location, hist: History): string | null {
-  const m = /[#&]k=([A-Za-z0-9]+)/.exec(loc.hash);
-  if (!m) return null;
-  hist.replaceState(null, '', loc.pathname + loc.search);
-  return m[1] ?? null;
+/**
+ * Kod ve uygulamaya dönüş adresi adresin `#` kısmında gelir (sunuculara gönderilmez);
+ * okunur ve adresten silinir. Dönüş yalnız uygulamanın kendi şemalarına izinlidir.
+ */
+export function takeCodeFromHash(
+  loc: Location,
+  hist: History,
+): { code: string | null; back: string | null } {
+  const params = new URLSearchParams(loc.hash.replace(/^#/, ''));
+  const code = params.get('k');
+  const back = params.get('r');
+  if (code || back) hist.replaceState(null, '', loc.pathname + loc.search);
+  return {
+    code: code && /^[A-Za-z0-9-]+$/.test(code) ? code : null,
+    back: back && safeBack(back) ? back : null,
+  };
+}
+
+/** Yalnız uygulama şemaları (yüklü uygulama: imustro://, Expo Go: exp://). */
+export function safeBack(url: string): boolean {
+  return /^(imustro|exps?):\/\/[^\s"'<>]*$/.test(url);
+}
+
+/** "K7M2QX9P" → "K7M2-QX9P" */
+export function fmtShortCode(code: string): string {
+  const c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
 }

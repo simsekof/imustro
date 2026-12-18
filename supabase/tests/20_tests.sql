@@ -936,4 +936,52 @@ select t.as_user(:C1);
 select t.throws(format('select public.set_appointment_mode(%L, %L)', :'vap', 'online'), 'danışan randevu türünü değiştiremez');
 rollback;
 
+-- ===================== Bilgisayar kodu ve dış bağlantı =====================
+begin; select t.as_user(:E);
+select public.book_appointment(:WA, :C1, now() + interval '5 minutes', 20) as dap \gset
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '4 days', 20) as dfar \gset
+select t.as_user(:C1);
+select public.create_call_code(:'dap', true) as dc1 \gset
+select t.ok(char_length(:'dc1') = 8, 'bilgisayar kodu kısa (8 karakter)');
+select public.create_call_code(:'dap', true) as dc2 \gset
+select t.as_anon();
+select t.throws(format('select public.redeem_call_code(%L)', :'dc1'), 'yeni kod eskisini geçersiz kılar');
+select t.ok((public.redeem_call_code(lower(substr(:'dc2', 1, 4)) || '-' || lower(substr(:'dc2', 5))) ->> 'desktop')::boolean, 'kısa kod tire ve küçük harfle de kabul edilir');
+select t.throws(format('select public.redeem_call_code(%L)', :'dc2'), 'kısa kod ikinci kez kullanılamaz');
+-- Deneme sınırı
+reset role;
+insert into internal.call_code_failures select now() from generate_series(1, 61);
+select t.as_user(:C1);
+select public.create_call_code(:'dap', true) as dc3 \gset
+select t.as_anon();
+select t.throws(format('select public.redeem_call_code(%L)', :'dc3'), 'çok hatalı denemeden sonra kod geçici olarak kabul edilmez');
+reset role;
+delete from internal.call_code_failures;
+-- Dış bağlantı: alan adı denetimi
+select t.as_user(:E);
+select t.throws($$select public.set_my_call_link('00000000-0000-4000-d000-00000000000a', 'external', 'https://zoom.us.kotu.com/j/1')$$, 'sondan benzetme alan adı reddedilir');
+select t.throws($$select public.set_my_call_link('00000000-0000-4000-d000-00000000000a', 'external', 'http://zoom.us/j/1')$$, 'https olmayan bağlantı reddedilir');
+select t.throws($$select public.set_my_call_link('00000000-0000-4000-d000-00000000000a', 'external', 'https://kotuzoom.us/j/1')$$, 'benzer ama farklı alan adı reddedilir');
+select public.set_my_call_link(:WA, 'external', 'https://us02web.zoom.us/j/123?pwd=x');
+select t.ok((select provider = 'external' from public.my_call_link(:WA)), 'uzman kendi bağlantısını kaydeder (alt alan kabul)');
+select t.throws(format('select public.create_call_code(%L)', :'dap'), 'dış bağlantılı görüşmede Imustro kodu verilmez');
+select t.as_user(:C1);
+select t.ok((select provider = 'external' and external_url like 'https://us02web.zoom.us/%' from public.call_state(:'dap')), 'danışan pencere içinde bağlantıyı alır');
+select t.ok((select external_url is null and provider = 'external' from public.call_state(:'dfar')), 'pencere dışında bağlantı verilmez');
+select t.ok((select count(*) from public.my_call_link(:WA)) = 0, 'danışan uzmanın bağlantı ayarını okuyamaz');
+select t.as_user(:C2);
+select t.ok((select external_url is null from public.call_state(:'dap')), 'başka danışan bağlantıyı göremez');
+-- Randevuya özel bağlantı uzman varsayılanından önce gelir
+select t.as_user(:E);
+select public.set_appointment_link(:'dap', 'https://meet.google.com/abc-defg-hij');
+select t.as_user(:C1);
+select t.ok((select external_url = 'https://meet.google.com/abc-defg-hij' from public.call_state(:'dap')), 'randevuya özel bağlantı önceliklidir');
+select t.throws(format('select public.set_appointment_link(%L, %L)', :'dap', 'https://meet.google.com/x'), 'danışan bağlantı veremez');
+-- Kurum dış bağlantıyı kapatırsa Imustro görüşmesine döner
+reset role;
+insert into public.settings (key, scope, workspace_id, value) values ('sessions.video_external_allowed', 'workspace', :WA, 'false');
+select t.as_user(:C1);
+select t.ok((select provider = 'imustro' and external_url is null from public.call_state(:'dap')), 'kurum kapatınca dış bağlantı kullanılmaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

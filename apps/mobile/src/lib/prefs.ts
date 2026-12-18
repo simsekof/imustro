@@ -11,6 +11,8 @@ export interface Prefs {
   widget: WidgetPrefs;
   /** Hatırlatmaları kurulmuş kişinin kimliği; başka kişi girince eskiler silinir. */
   reminderOwner?: string;
+  /** Danışan görüşmeye tarayıcıdan katıldı: dönünce "Görüşmen nasıl geçti?" kartı (24 saat). */
+  lastCall?: { id: string; at: string };
 }
 
 const KEY = 'imustro.prefs';

@@ -28,6 +28,7 @@ export function CallPage() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [closed, setClosed] = useState(false);
+  const [external, setExternal] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -58,6 +59,15 @@ export function CallPage() {
       void loadActivity({ workspaceId: a.workspace_id, clientId: a.client_id, since, limit: 20 })
         .then(setActs)
         .catch(() => {});
+      // Uzmanın kendi bağlantısı (Zoom/Meet/Teams) varsa onu aç.
+      const st = await supabase.rpc('call_state', { p_appointment_id: a.id });
+      const cs = (
+        st.data as { provider: string; external_url: string | null; reason: string | null }[] | null
+      )?.[0];
+      if (cs?.provider === 'external') {
+        if (cs.external_url) return setExternal(cs.external_url);
+        return setError(cs.reason ?? 'Bağlantı henüz açılmadı.');
+      }
       const code = await supabase.rpc('create_call_code', { p_appointment_id: a.id });
       if (code.error) return setError(code.error.message);
       try {
@@ -85,6 +95,24 @@ export function CallPage() {
         <h1>Görüşme</h1>
         <p className="error">{error}</p>
         <Link to="/takvim">Takvime dön</Link>
+      </section>
+    );
+  if (external)
+    return (
+      <section className="stack">
+        <h1>Görüşme</h1>
+        <p>
+          Bu görüşme senin kendi bağlantınla yapılıyor. Danışan aynı bağlantıyı görüşme saatinde
+          görür.
+        </p>
+        <div className="row">
+          <a className="button" href={external} target="_blank" rel="noreferrer">
+            Bağlantıyı aç
+          </a>
+          <button type="button" className="secondary" onClick={() => setDone(true)}>
+            Görüşme bitti
+          </button>
+        </div>
       </section>
     );
   if (done)

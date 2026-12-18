@@ -7,6 +7,7 @@ import { G } from '../components/Agenda';
 import { type Appt, fmtWhen, loadAppointments, nextScheduled } from '../lib/appointments';
 import { loadMe, loadSettings } from '../lib/clientData';
 import { useMode } from '../lib/mode';
+import { setPrefs } from '../lib/prefs';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
 
@@ -35,6 +36,7 @@ export function PostCallScreen() {
       return;
     }
     void (async () => {
+      await setPrefs({ lastCall: undefined });
       const who = await loadMe();
       const get = await loadSettings(who.workspaceId);
       setMoods(moodOptions(get('client_app.moods')));

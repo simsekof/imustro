@@ -316,6 +316,38 @@ export const SETTINGS = {
     options: ['360p', '540p', '720p'],
     scopes: ['expert', 'workspace', 'global'],
   },
+  'sessions.video_desktop_code_minutes': {
+    type: 'int',
+    category: 'sessions',
+    label: 'Bilgisayardan katılma kodunun geçerlilik süresi',
+    description:
+      'Danışan telefondaki kısa kodu bilgisayarda bu süre içinde yazmalı. Kod tek kullanımlıktır.',
+    unit: 'minute',
+    default: 10,
+    min: 3,
+    max: 30,
+    scopes: ['workspace', 'global'],
+  },
+  'sessions.video_external_allowed': {
+    type: 'boolean',
+    category: 'sessions',
+    label: 'Uzmanlar kendi görüşme bağlantısını (Zoom, Meet, Teams) kullanabilsin',
+    description:
+      "Açıksa uzman Profilim'de kendi bağlantısını seçebilir. O görüşmelerde veri ilgili şirketin sunucularından geçer.",
+    unit: 'none',
+    default: true,
+    scopes: ['workspace', 'global'],
+  },
+  'sessions.video_external_domains': {
+    type: 'text',
+    category: 'sessions',
+    label: 'İzin verilen görüşme adresleri',
+    description: 'Virgülle ayrılmış alan adları; alt alanları da kabul edilir.',
+    unit: 'none',
+    default: 'zoom.us, zoom.com, meet.google.com, teams.microsoft.com, teams.live.com',
+    maxLength: 500,
+    scopes: ['workspace', 'global'],
+  },
   'sessions.client_change_min_hours': {
     type: 'int',
     category: 'sessions',

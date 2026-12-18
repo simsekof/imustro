@@ -1,55 +1,112 @@
-import { CallApi, CallView, type JoinInfo, takeCodeFromHash } from '@imustro/call';
-import { type ReactNode, useEffect, useState } from 'react';
+import { CallApi, CallView, fmtShortCode, type JoinInfo, takeCodeFromHash } from '@imustro/call';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 
 const api = new CallApi(`${import.meta.env.VITE_SUPABASE_URL ?? ''}/functions/v1/call`);
 
 /**
- * Görüşme sayfası. Uygulama/panel tek kullanımlık kodu adresin `#k=` kısmına
- * koyar; sayfa onu okuyup adresten siler ve görüşme sırrına çevirir. Sayfa
- * yenilenirse kod tekrar kullanılamaz: uygulamadan yeniden katılınır.
+ * Görüşme sayfası.
+ * - Telefondan: uygulama tek kullanımlık kodu ve dönüş adresini `#k=…&r=…` ile verir;
+ *   sayfa okuyup adresten siler.
+ * - Bilgisayardan: kod yoksa danışan telefonundaki kısa kodu buraya yazar.
  */
 export function App() {
   const [info, setInfo] = useState<JoinInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<'ended' | 'left' | null>(null);
+  const [back, setBack] = useState<string | null>(null);
+  const [typing, setTyping] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const code = takeCodeFromHash(window.location, window.history);
-    if (!code) {
-      setError(
-        'Bu bağlantı geçersiz ya da daha önce kullanıldı. Uygulamadaki "Görüşmeye katıl" düğmesiyle yeniden gir.',
-      );
-      return;
+  async function join(c: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      setInfo(await api.join(c));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Görüşmeye bağlanılamadı.');
     }
-    api
-      .join(code)
-      .then(setInfo, (e: unknown) =>
-        setError(e instanceof Error ? e.message : 'Görüşmeye bağlanılamadı.'),
-      );
+    setBusy(false);
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: yalnız ilk açılışta bir kez çalışır
+  useEffect(() => {
+    const h = takeCodeFromHash(window.location, window.history);
+    setBack(h.back);
+    if (h.code) void join(h.code);
+    else setTyping(true);
   }, []);
 
-  const back = info ? `imustro://gorusme-bitti?r=${info.appointmentId}` : 'imustro://';
   if (done)
     return (
       <Center>
         <h1>{done === 'ended' ? 'Görüşmen tamamlandı' : 'Görüşmeden ayrıldın'}</h1>
         {done === 'left' && <p>Yeniden girmek için uygulamadaki düğmeyi kullanabilirsin.</p>}
-        <a className="ic-bt" href={back}>
-          Uygulamaya dön
-        </a>
+        {back && !info?.desktop ? (
+          <a className="ic-bt" href={back}>
+            Uygulamaya dön
+          </a>
+        ) : (
+          <p>Bu pencereyi kapatabilirsin. Notunu uygulamadan ekleyebilirsin.</p>
+        )}
       </Center>
     );
+  if (info) return <CallView api={api} info={info} onEnded={setDone} />;
+  if (typing) {
+    const submit = (e: FormEvent) => {
+      e.preventDefault();
+      void join(code);
+    };
+    return (
+      <Center>
+        <h1>Görüşmeye katıl</h1>
+        <p>
+          Telefonundaki uygulamada "Görüşmeye katıl" kartından <b>Bilgisayardan katıl</b>'a bas ve
+          gördüğün kodu buraya yaz.
+        </p>
+        <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <input
+            aria-label="Kod"
+            value={fmtShortCode(code)}
+            onChange={(e) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, '').slice(0, 8))}
+            autoComplete="one-time-code"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="ABCD-EFGH"
+            style={{
+              font: '700 28px/1.2 ui-monospace, monospace',
+              letterSpacing: 4,
+              textAlign: 'center',
+              padding: 12,
+              borderRadius: 12,
+              border: '1px solid #e2e4e1',
+              width: 260,
+            }}
+          />
+          <button type="submit" className="ic-bt" disabled={busy || code.length < 8}>
+            {busy ? 'Bağlanıyor…' : 'Devam'}
+          </button>
+        </form>
+        {error && (
+          <p className="ic-err" role="alert">
+            {error}
+          </p>
+        )}
+      </Center>
+    );
+  }
   if (error)
     return (
       <Center>
         <p>{error}</p>
-        <a className="ic-bt" href="imustro://">
-          Uygulamaya dön
-        </a>
+        {back && (
+          <a className="ic-bt" href={back}>
+            Uygulamaya dön
+          </a>
+        )}
       </Center>
     );
-  if (!info) return <Center>Bağlanıyor…</Center>;
-  return <CallView api={api} info={info} onEnded={setDone} />;
+  return <Center>Bağlanıyor…</Center>;
 }
 
 function Center({ children }: { children: ReactNode }) {
@@ -67,6 +124,8 @@ function Center({ children }: { children: ReactNode }) {
         boxSizing: 'border-box',
         font: '16px/1.4 system-ui, sans-serif',
         color: '#161a18',
+        maxWidth: 560,
+        margin: '0 auto',
       }}
     >
       {children}

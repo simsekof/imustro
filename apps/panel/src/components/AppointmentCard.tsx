@@ -29,7 +29,8 @@ export function AppointmentCard({
   /** Verilirse "Ertele" ajandada boş yer seçtirir. */
   onMove?: (a: Appt) => void;
 }) {
-  const [mode, setMode] = useState<null | 'move' | 'cancel'>(null);
+  const [mode, setMode] = useState<null | 'move' | 'cancel' | 'link'>(null);
+  const [link, setLink] = useState('');
   const [when, setWhen] = useState(localInput(new Date(a.starts_at)));
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -109,6 +110,20 @@ export function AppointmentCard({
               {a.mode === 'online' ? 'Yüz yüze yap' : 'Çevrim içi yap'}
             </button>
           )}
+          {future && a.expert_id === me && a.mode === 'online' && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={async () => {
+                if (mode === 'link') return setMode(null);
+                const { data } = await supabase.rpc('appointment_link', { p_id: a.id });
+                setLink((data as string | null) ?? '');
+                setMode('link');
+              }}
+            >
+              Bu görüşmeye özel bağlantı
+            </button>
+          )}
           {future && (
             <>
               <button
@@ -156,7 +171,35 @@ export function AppointmentCard({
           )}
         </div>
       )}
-      {mode && (
+      {mode === 'link' && (
+        <div className="stack">
+          <label>
+            Zoom/Meet/Teams bağlantısı (boş bırakırsan Profilim'deki yöntem kullanılır)
+            <input
+              value={link}
+              maxLength={500}
+              placeholder="https://meet.google.com/…"
+              onChange={(e) => setLink(e.target.value)}
+            />
+          </label>
+          <small className="muted">Danışan bağlantıyı yalnız görüşme saatinde görür.</small>
+          <div className="row">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() => supabase.rpc('set_appointment_link', { p_id: a.id, p_url: link }))
+              }
+            >
+              Kaydet
+            </button>
+            <button type="button" className="secondary" onClick={() => setMode(null)}>
+              Vazgeç
+            </button>
+          </div>
+        </div>
+      )}
+      {(mode === 'move' || mode === 'cancel') && (
         <div className="stack">
           {mode === 'move' && (
             <label>

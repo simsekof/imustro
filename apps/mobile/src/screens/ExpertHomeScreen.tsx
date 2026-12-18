@@ -185,7 +185,7 @@ export function ExpertHomeScreen() {
               ))}
             </View>
           )}
-          <JoinButton appt={next} />
+          <JoinButton appt={next} showDesktop={false} />
           <Pressable
             accessibilityRole="button"
             onPress={() =>

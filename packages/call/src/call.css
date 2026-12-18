@@ -1,6 +1,6 @@
 /* Görüşme ekranı (onaylı tasarım: yeşil #2f5a48, beyaz kartlar). Önek: ic- */
 .ic-pre {
-  max-width: 480px;
+  max-width: 640px;
   margin: 0 auto;
   padding: 22px 16px;
   display: flex;

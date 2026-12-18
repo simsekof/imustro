@@ -85,6 +85,7 @@ export function HomeScreen() {
   const params = useLocalSearchParams<{ duygu?: string }>();
   const [s, setS] = useState<HomeState | null>(null);
   const [hidden, setHidden] = useState(false);
+  const [lastCall, setLastCall] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -126,6 +127,15 @@ export function HomeScreen() {
         next,
       });
       setHidden(prefs.moodHidden);
+      // Tarayıcıdaki görüşmeden "Uygulamaya dön"e basmadan döndüyse bitiş ekranına yol.
+      const lc = prefs.lastCall;
+      setLastCall(
+        lc &&
+          Date.now() - Date.parse(lc.at) > 5 * 60_000 &&
+          Date.now() - Date.parse(lc.at) < 86_400_000
+          ? lc.id
+          : null,
+      );
       setError(null);
       rememberCounts(counts);
       rememberAppt(apptText);
@@ -205,6 +215,16 @@ export function HomeScreen() {
 
         {error && <Text style={{ color: t.error }}>{error}</Text>}
 
+        {lastCall && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: '/gorusme-bitti', params: { r: lastCall } })}
+            style={[styles.card, { backgroundColor: t.surface, borderColor: t.accent }]}
+          >
+            <Text style={[styles.cardTitle, { color: t.text }]}>Görüşmen nasıl geçti?</Text>
+            <Text style={{ color: t.accent }}>Nasıl hissettiğini yazabilirsin ›</Text>
+          </Pressable>
+        )}
         {s?.next && callSoon(s.next) && (
           <View style={[styles.card, { backgroundColor: G, borderColor: G }]}>
             <View style={styles.cardHead}>
