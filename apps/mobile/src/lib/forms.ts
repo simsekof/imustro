@@ -22,6 +22,10 @@ export interface Task {
   /** Yapılan ölçüm sayısı ve tekrarlıysa toplam (ör. 2/6). */
   done: number;
   times: number | null;
+  /** Yanıtı yalnız danışanın uzmanı görür (ör. öykü formu). */
+  expertOnly: boolean;
+  /** Görüşme öncesi gönderildiyse bağlı randevu. */
+  appointmentId: string | null;
 }
 
 export interface AssignmentRow {
@@ -31,10 +35,16 @@ export interface AssignmentRow {
   schedule?: { type: 'once' } | { type: 'recurring'; everyDays: number; times: number } | null;
   next_due?: string | null;
   done_count?: number | null;
+  appointment_id?: string | null;
   instrument_version: {
     id: string;
     definition: InstrumentDefinition;
-    instrument: { id: string; name: string; purpose: 'assessment' | 'exercise' } | null;
+    instrument: {
+      id: string;
+      name: string;
+      purpose: 'assessment' | 'exercise';
+      expert_only?: boolean;
+    } | null;
   } | null;
 }
 
@@ -55,6 +65,8 @@ export function toTasks(rows: readonly AssignmentRow[]): Task[] {
       nextDue: r.next_due ?? null,
       done: r.done_count ?? 0,
       times: r.schedule?.type === 'recurring' ? r.schedule.times : null,
+      expertOnly: !!v.instrument.expert_only,
+      appointmentId: r.appointment_id ?? null,
     });
   }
   // Egzersiz formları üstte (günlük iş), ölçekler sonra.

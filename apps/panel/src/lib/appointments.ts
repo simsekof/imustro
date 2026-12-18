@@ -1,3 +1,4 @@
+import { INTAKE_EMBED, type IntakeStatus } from './intake';
 import { supabase } from './supabase';
 
 export type ApptStatus = 'scheduled' | 'cancelled' | 'completed' | 'no_show';
@@ -15,6 +16,8 @@ export interface Appt {
   client: { display_name: string } | null;
   expert: { display_name: string } | null;
   events: ApptEvent[];
+  /** Görüşme öncesi gönderilen bilgi formları (randevuya bağlı atamalar). */
+  intake?: IntakeStatus[];
 }
 
 export interface ApptEvent {
@@ -27,7 +30,8 @@ export interface ApptEvent {
 }
 
 export const APPT_COLUMNS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at)';
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at), ' +
+  INTAKE_EMBED;
 
 export const STATUS_LABEL: Record<ApptStatus, string> = {
   scheduled: 'Planlandı',

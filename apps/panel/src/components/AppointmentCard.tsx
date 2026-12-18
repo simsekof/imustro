@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { type Appt, endsAt, fmtWhen, localInput, STATUS_LABEL } from '../lib/appointments';
+import type { IntakeStatus } from '../lib/intake';
 import type { NoteRow } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
 import { AppointmentNote } from './SessionNote';
@@ -246,6 +247,7 @@ export function AppointmentCard({
         </div>
       )}
       {error && <p className="error">{error}</p>}
+      {a.status !== 'cancelled' && <IntakeRows a={a} me={me} />}
       {withNote && a.expert_id === me && a.status !== 'cancelled' && (
         <AppointmentNote
           key={a.id}
@@ -256,6 +258,46 @@ export function AppointmentCard({
           onChanged={(has) => onNoteChanged?.(a.id, has)}
         />
       )}
+    </div>
+  );
+}
+
+/** Görüşme öncesi formlar: "Bekliyor / Dolduruldu"; yanıtı yalnız danışanın uzmanı açar. */
+export function IntakeRows({ a, me }: { a: Appt; me: string }) {
+  return <IntakeList intake={a.intake ?? []} clientId={a.client_id} canRead={a.expert_id === me} />;
+}
+
+export function IntakeList({
+  intake,
+  clientId,
+  canRead = true,
+}: {
+  intake: IntakeStatus[];
+  clientId: string;
+  canRead?: boolean;
+}) {
+  const rows = intake.filter((x) => x.status !== 'cancelled');
+  if (!rows.length) return null;
+  return (
+    <div className="stack tight">
+      <small className="muted">Görüşme öncesi formlar</small>
+      {rows.map((x) => {
+        const done = (x.done_count ?? 0) > 0;
+        const rid = x.responses[0]?.id;
+        return (
+          <div key={x.id} className="intake-row">
+            <span className="grow">{x.version?.instrument?.name ?? 'Form'}</span>
+            <span className={done ? 'chip' : 'chip yellow'}>
+              {done ? 'Dolduruldu' : 'Bekliyor'}
+            </span>
+            {done && rid && canRead && (
+              <Link to={`/danisanlar/${clientId}/yanit/${rid}`} target="_blank">
+                Oku
+              </Link>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

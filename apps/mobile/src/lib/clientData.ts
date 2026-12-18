@@ -132,7 +132,7 @@ export async function loadTasks(): Promise<{
     supabase
       .from('assignments')
       .select(
-        'id, workspace_id, expert_id, reminder, share_with_expert, schedule, next_due, done_count, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose))',
+        'id, workspace_id, expert_id, reminder, share_with_expert, schedule, next_due, done_count, appointment_id, instrument_version:instrument_versions(id, definition, instrument:instruments!instrument_versions_instrument_id_fkey(id, name, purpose, expert_only))',
       )
       .eq('status', 'active')
       .eq('client_id', u.user?.id ?? '')

@@ -12,8 +12,11 @@ import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
+import { IntakeDialog } from '../components/IntakeDialog';
+import { RequestList } from '../components/RequestList';
 import { WeekAgenda } from '../components/WeekAgenda';
-import { APPT_COLUMNS, type Appt, loadAppointments } from '../lib/appointments';
+import { APPT_COLUMNS, type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
+import { type ApptRequest, REQUEST_COLUMNS } from '../lib/intake';
 import { noteTargetIds } from '../lib/noteLogic';
 import { loadNotedIds, useNotesFor } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
@@ -50,6 +53,25 @@ export function CalendarPage() {
   const [picked, setPicked] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  // Danışanın isteğine başka saat önerme: ?istek=<istek>
+  const [proposal, setProposal] = useState<ApptRequest | null>(null);
+  const [intake, setIntake] = useState<{ id: string; name: string; when: string } | null>(null);
+  const [reqKey, setReqKey] = useState(0);
+  const reqParam = params.get('istek');
+  useEffect(() => {
+    if (!reqParam) return;
+    void supabase
+      .from('appointment_requests')
+      .select(REQUEST_COLUMNS)
+      .eq('id', reqParam)
+      .maybeSingle()
+      .then(({ data }) => {
+        const r = data as unknown as ApptRequest | null;
+        if (!r) return;
+        setProposal(r);
+        setStart(weekStart(new Date(r.starts_at)));
+      });
+  }, [reqParam]);
 
   // Danışan sayfasından "Ertele": ?ertele=<randevu>
   const moveParam = params.get('ertele');
@@ -127,8 +149,8 @@ export function CalendarPage() {
     if (duration === null && durations.length) setDuration(durations[durations.length - 1] ?? null);
   }, [durations, duration]);
 
-  const dur = move?.duration_min ?? duration;
-  const active = booking || !!move;
+  const dur = move?.duration_min ?? proposal?.duration_min ?? duration;
+  const active = booking || !!move || !!proposal;
   // Haftanın boş başlangıç saatleri: hafta/süre değişince tek istek.
   useEffect(() => {
     setPicked(null);
@@ -174,36 +196,49 @@ export function CalendarPage() {
   function stop() {
     setBooking(false);
     setMove(null);
+    setProposal(null);
     setPicked(null);
     setNote('');
-    if (params.get('danisan') || params.get('ertele')) setParams({});
+    if (params.get('danisan') || params.get('ertele') || params.get('istek')) setParams({});
   }
 
   async function save() {
     if (!ws || !picked || !dur) return;
     setBusy(true);
-    const { error } = move
-      ? await supabase.rpc('reschedule_appointment', {
-          p_id: move.id,
+    const { data, error } = proposal
+      ? await supabase.rpc('propose_other_time', {
+          p_id: proposal.id,
           p_starts_at: picked,
           p_note: note.trim(),
         })
-      : await supabase.rpc('book_appointment', {
-          p_workspace_id: ws,
-          p_client_id: client,
-          p_starts_at: picked,
-          p_duration: dur,
-          p_note: note.trim(),
-        });
+      : move
+        ? await supabase.rpc('reschedule_appointment', {
+            p_id: move.id,
+            p_starts_at: picked,
+            p_note: note.trim(),
+          })
+        : await supabase.rpc('book_appointment', {
+            p_workspace_id: ws,
+            p_client_id: client,
+            p_starts_at: picked,
+            p_duration: dur,
+            p_note: note.trim(),
+          });
     setBusy(false);
     if (error) return setError(error.message);
+    if (!move && !proposal && data)
+      setIntake({ id: data as string, name: clientName, when: fmtWhen(picked) });
     stop();
     setOpen(null);
+    setReqKey((k) => k + 1);
     void load();
   }
 
   const clientName =
-    move?.client?.display_name ?? clients.find((c) => c.id === client)?.name ?? 'Danışan seçilmedi';
+    move?.client?.display_name ??
+    proposal?.client?.display_name ??
+    clients.find((c) => c.id === client)?.name ??
+    'Danışan seçilmedi';
   const shift = (n: number) =>
     setStart((s) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * n));
   const thisWeek = start.getTime() === weekStart(new Date()).getTime();
@@ -244,15 +279,17 @@ export function CalendarPage() {
         <div className="card stack book-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <strong>
-              {move
-                ? `${clientName} · randevuyu ertele`
-                : 'Danışanı ve görüşme süresini seçtikten sonra takvimde istediğiniz saati seçin.'}
+              {proposal
+                ? `${clientName} için başka saat öner (istediği: ${fmtWhen(proposal.starts_at)})`
+                : move
+                  ? `${clientName} · randevuyu ertele`
+                  : 'Danışanı ve görüşme süresini seçtikten sonra takvimde istediğiniz saati seçin.'}
             </strong>
             <button type="button" className="secondary" onClick={stop}>
               Vazgeç
             </button>
           </div>
-          {!move && (
+          {!move && !proposal && (
             <div className="row">
               <select
                 id="randevu-danisan"
@@ -289,7 +326,7 @@ export function CalendarPage() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="Kısa not / gerekçe (isteğe bağlı, danışan görür)"
           />
-          {!move && !client ? (
+          {!move && !proposal && !client ? (
             // Danışan seçilmeden randevu verilemez: düğme listeye götürür.
             <button
               type="button"
@@ -305,7 +342,7 @@ export function CalendarPage() {
           ) : (
             <button type="button" disabled={busy || !picked} onClick={() => void save()}>
               {picked
-                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
+                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${proposal ? 'öner' : move ? 'ertele' : 'randevu ver'}`
                 : 'Saat seç: ajandada boş bir yere tıkla'}
             </button>
           )}
@@ -313,6 +350,18 @@ export function CalendarPage() {
       )}
 
       {error && <p className="error">{error}</p>}
+      {!active && ws && me && (
+        <RequestList key={reqKey} workspaceId={ws} me={me} onChanged={() => void load()} />
+      )}
+      {intake && ws && (
+        <IntakeDialog
+          appointmentId={intake.id}
+          workspaceId={ws}
+          clientName={intake.name}
+          when={intake.when}
+          onClose={() => setIntake(null)}
+        />
+      )}
       {open && !active && (
         <AppointmentCard
           a={open}

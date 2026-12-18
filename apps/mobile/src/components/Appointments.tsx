@@ -155,7 +155,7 @@ export function ApptCard({
   );
 }
 
-function Sheet({
+export function Sheet({
   open,
   onClose,
   t,
@@ -330,7 +330,7 @@ function MoveSheet({
   );
 }
 
-/** Önümüzdeki iki haftanın boş saatleri: önce gün, sonra saat. */
+/** Önümüzdeki günlerin (varsayılan iki hafta) boş saatleri: önce gün, sonra saat. */
 export function SlotPicker({
   expertId,
   workspaceId,
@@ -340,6 +340,9 @@ export function SlotPicker({
   value,
   onChange,
   t,
+  days: span,
+  minHours = 0,
+  empty,
 }: {
   expertId: string;
   workspaceId: string;
@@ -349,6 +352,12 @@ export function SlotPicker({
   value: string | null;
   onChange: (iso: string | null) => void;
   t: Theme;
+  /** Kaç gün ileriye bakılsın (varsayılan 14). */
+  days?: number;
+  /** Şu andan en az bu kadar saat sonrası gösterilir. */
+  minHours?: number;
+  /** Boş saat yokken gösterilecek metin. */
+  empty?: string;
 }) {
   const [days, setDays] = useState<ReturnType<typeof groupByDay> | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -363,25 +372,28 @@ export function SlotPicker({
       duration,
       from: new Date(),
       any,
+      ...(span ? { days: span } : {}),
       ...(except ? { except } : {}),
     })
       .then((s) => {
-        const g = groupByDay(s);
+        const earliest = Date.now() + minHours * 3_600_000;
+        const g = groupByDay(s.filter((x) => new Date(x).getTime() >= earliest));
         setDays(g);
         setDay(g[0]?.day ?? null);
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [expertId, workspaceId, duration, except, any, onChange]);
+  }, [expertId, workspaceId, duration, except, any, onChange, span, minHours]);
 
   if (error) return <Text style={{ color: t.error }}>{error}</Text>;
   if (!days) return <ActivityIndicator />;
   if (days.length === 0)
     return (
       <Text style={{ color: t.muted }}>
-        {any
-          ? 'Önümüzdeki iki haftada boş saat yok.'
-          : 'Uzmanının önümüzdeki iki haftada boş saati görünmüyor. Mesajla yazabilirsin.'}
+        {empty ??
+          (any
+            ? 'Önümüzdeki iki haftada boş saat yok.'
+            : 'Uzmanının önümüzdeki iki haftada boş saati görünmüyor. Mesajla yazabilirsin.')}
       </Text>
     );
   const cur = days.find((d) => d.day === day) ?? days[0];

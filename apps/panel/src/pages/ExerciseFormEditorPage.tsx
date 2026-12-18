@@ -451,11 +451,33 @@ function FieldEditor({
 
   function changeKind(k: FieldKind) {
     const fresh = newField([], k);
-    onChange({ ...fresh, id: item.id, text: item.text } as InstrumentItem);
+    onChange({
+      ...fresh,
+      id: item.id,
+      text: item.text,
+      ...(item.section ? { section: item.section } : {}),
+    } as InstrumentItem);
   }
 
   return (
     <div className="field-edit">
+      {(editable || item.section) && (
+        <input
+          aria-label="Yeni bölüm başlığı"
+          className="section-input"
+          value={item.section ?? ''}
+          disabled={!editable}
+          maxLength={200}
+          placeholder="Yeni bölüm başlığı (isteğe bağlı: danışan formu bölüm bölüm doldurur)"
+          onChange={(e) =>
+            onChange(
+              e.target.value
+                ? { ...item, section: e.target.value }
+                : (({ section: _s, ...rest }) => rest)(item),
+            )
+          }
+        />
+      )}
       <div className="row wrap tight">
         <input
           className="grow"

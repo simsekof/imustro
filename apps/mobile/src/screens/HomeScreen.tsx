@@ -26,6 +26,7 @@ import {
   untilText,
 } from '../lib/appointments';
 import { refreshApptReminders } from '../lib/apptReminders';
+import { loadOpenRequests } from '../lib/booking';
 import { callSoon } from '../lib/call';
 import {
   loadMe,
@@ -35,6 +36,7 @@ import {
   maybeRefreshReminders,
   syncWeeks,
 } from '../lib/clientData';
+import type { Task } from '../lib/forms';
 import {
   greeting,
   type HomeCounts,
@@ -58,6 +60,10 @@ interface HomeState {
   prompt: string;
   shareDefault: boolean;
   next: Appt | null;
+  /** Uzmanın görüşme öncesi gönderdiği, henüz doldurulmamış formlar. */
+  before: Task[];
+  /** Uzmanın önerdiği, danışanın yanıtını bekleyen saatler. */
+  offers: number;
 }
 
 const TILES: {
@@ -96,7 +102,7 @@ export function HomeScreen() {
     setRefreshing(true);
     try {
       await syncWeeks();
-      const [who, w, tk, prefs, appts] = await Promise.all([
+      const [who, w, tk, prefs, appts, reqs] = await Promise.all([
         loadMe(),
         loadWeek(),
         loadTasks(),
@@ -109,6 +115,7 @@ export function HomeScreen() {
               limit: 20,
             })
           : Promise.resolve([] as Appt[]),
+        me ? loadOpenRequests('client', me).catch(() => []) : Promise.resolve([]),
       ]);
       const get = await loadSettings(who.workspaceId);
       const next = nextScheduled(appts);
@@ -125,6 +132,8 @@ export function HomeScreen() {
         prompt: get('client_app.mood_prompt'),
         shareDefault: get('client_app.mood_share_default'),
         next,
+        before: tk.tasks.filter((k) => k.appointmentId && k.done === 0),
+        offers: reqs.filter((r) => r.requested_by === 'expert').length,
       });
       // Tarayıcıdaki görüşmeden "Uygulamaya dön"e basmadan döndüyse bitiş ekranına yol.
       const lc = prefs.lastCall;
@@ -265,6 +274,42 @@ export function HomeScreen() {
           </Pressable>
         )}
 
+        {s && s.offers > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/randevu')}
+            style={[styles.card, { backgroundColor: t.accentSoft, borderColor: t.accent }]}
+          >
+            <Text style={[styles.cardTitle, { color: t.text }]}>
+              Uzmanın sana yeni bir saat önerdi
+            </Text>
+            <Text style={{ color: t.accent }}>Kabul et ya da başka saat seç ›</Text>
+          </Pressable>
+        )}
+
+        {s && s.before.length > 0 && (
+          <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.accent }]}>
+            <Text style={[styles.cardTitle, { color: t.text }]}>Görüşmenden önce doldur</Text>
+            <Text style={{ color: t.muted, fontSize: 14 }}>
+              Uzmanın seni daha iyi tanımak için {s.before.length > 1 ? 'bu formları' : 'bu formu'}{' '}
+              gönderdi. Yanıtlarını yalnız uzmanın görür.
+            </Text>
+            {s.before.map((k) => (
+              <Pressable
+                key={k.assignmentId}
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push({ pathname: '/form/[id]', params: { id: k.assignmentId } })
+                }
+                style={[styles.beforeRow, { borderColor: t.line }]}
+              >
+                <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>{k.name}</Text>
+                <Text style={{ color: t.accent, fontWeight: '700' }}>Başla ›</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
         {showMood && s && (
           <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
             <Text style={[styles.cardTitle, { color: t.text }]}>Duygu Kartları</Text>
@@ -388,6 +433,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#ffffff33',
     alignItems: 'center',
+  },
+  beforeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    paddingTop: 10,
+    gap: 8,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { width: '47.5%', borderRadius: 16, padding: 14, minHeight: 118, gap: 4 },

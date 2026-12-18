@@ -12,8 +12,10 @@ import {
   WeekStrip,
 } from '../components/Agenda';
 import { NoteInput } from '../components/Appointments';
+import { IntakeSheet } from '../components/Requests';
 import { dayKey, fmtDay, fmtTime, loadSlots } from '../lib/appointments';
 import { refreshApptReminders } from '../lib/apptReminders';
+import { proposeOtherTime } from '../lib/booking';
 import { loadSettings } from '../lib/clientData';
 import { loadMyClients } from '../lib/clients';
 import { useMode } from '../lib/mode';
@@ -28,12 +30,20 @@ import { useTheme } from '../theme';
 export function BookScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const p = useLocalSearchParams<{ client?: string; move?: string; gun?: string }>();
+  const p = useLocalSearchParams<{
+    client?: string;
+    move?: string;
+    gun?: string;
+    /** Danışanın isteğine başka saat önerisi. */
+    istek?: string;
+  }>();
+  const fixed = !!(p.move || p.istek);
   const { me, staffWs } = useMode();
   const w = useWeek(me, staffWs, p.gun ? new Date(p.gun) : undefined);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [client, setClient] = useState<string | null>(p.client ?? null);
-  const [picking, setPicking] = useState(!p.client);
+  const [picking, setPicking] = useState(!p.client && !p.istek);
+  const [intakeFor, setIntakeFor] = useState<string | null>(null);
   const [lastSeen, setLastSeen] = useState<string | null>(null);
   const [durations, setDurations] = useState<number[]>([]);
   const [duration, setDuration] = useState<number | null>(null);
@@ -74,6 +84,24 @@ export function BookScreen() {
         setMoveOf(a);
       });
   }, [p.move]);
+
+  // Başka saat önerisi: danışan ve süre istekten gelir.
+  useEffect(() => {
+    if (!p.istek) return;
+    void supabase
+      .from('appointment_requests')
+      .select('client_id, starts_at, duration_min')
+      .eq('id', p.istek)
+      .maybeSingle()
+      .then(({ data }) => {
+        const a = data as { client_id: string; starts_at: string; duration_min: number } | null;
+        if (!a) return;
+        setClient(a.client_id);
+        setPicking(false);
+        setDuration(a.duration_min);
+        setMoveOf(a);
+      });
+  }, [p.istek]);
 
   useEffect(() => {
     if (!client || !me) return setLastSeen(null);
@@ -133,7 +161,20 @@ export function BookScreen() {
   async function save() {
     if (!staffWs || !client || !picked || !duration) return;
     setBusy(true);
-    const { error } = p.move
+    if (p.istek) {
+      try {
+        await proposeOtherTime(p.istek, picked, note.trim());
+        router.back();
+      } catch (e) {
+        setError((e as Error).message);
+        void w.reload();
+        void loadWeekSlots();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    const { data, error } = p.move
       ? await supabase.rpc('reschedule_appointment', {
           p_id: p.move,
           p_starts_at: picked,
@@ -154,7 +195,9 @@ export function BookScreen() {
       return;
     }
     void refreshApptReminders();
-    router.back();
+    // Yeni randevu: ilk görüşmeyse ve uzman "her seferinde sor" seçtiyse form penceresi açılır.
+    if (!p.move && typeof data === 'string') setIntakeFor(data);
+    else router.back();
   }
 
   const card = {
@@ -177,7 +220,7 @@ export function BookScreen() {
           style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
         >
           <Text style={{ color: t.text, fontSize: 25, fontWeight: '800' }}>
-            {p.move ? 'Randevuyu ertele' : 'Randevu ver'}
+            {p.istek ? 'Başka saat öner' : p.move ? 'Randevuyu ertele' : 'Randevu ver'}
           </Text>
           <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={10}>
             <Text style={{ color: t.muted, fontSize: 15 }}>Vazgeç</Text>
@@ -224,13 +267,13 @@ export function BookScreen() {
               <Text style={{ color: t.text, fontWeight: '700', fontSize: 15.5 }}>{name}</Text>
               <Text style={{ color: t.muted, fontSize: 14 }}>
                 {moveOf
-                  ? `Şu an: ${fmtDay(moveOf.starts_at)} ${fmtTime(moveOf.starts_at)}`
+                  ? `${p.istek ? 'İstediği' : 'Şu an'}: ${fmtDay(moveOf.starts_at)} ${fmtTime(moveOf.starts_at)}`
                   : lastSeen
                     ? `Son görüşme: ${new Date(lastSeen).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })}`
                     : 'Henüz görüşme yapılmadı'}
               </Text>
             </View>
-            {!p.move && (
+            {!fixed && (
               <Pressable accessibilityRole="button" onPress={() => setPicking(true)} hitSlop={8}>
                 <Text style={{ color: t.muted, textDecorationLine: 'underline' }}>Değiştir</Text>
               </Pressable>
@@ -245,8 +288,8 @@ export function BookScreen() {
               <Pressable
                 key={d}
                 accessibilityRole="button"
-                accessibilityState={{ selected: on, disabled: !!p.move }}
-                disabled={!!p.move}
+                accessibilityState={{ selected: on, disabled: fixed }}
+                disabled={fixed}
                 onPress={() => setDuration(d)}
                 style={{
                   flex: 1,
@@ -256,7 +299,7 @@ export function BookScreen() {
                   borderWidth: on ? 2 : 1,
                   borderColor: on ? G : t.line,
                   backgroundColor: on ? '#ebf2ee' : t.surface,
-                  opacity: p.move && !on ? 0.4 : 1,
+                  opacity: fixed && !on ? 0.4 : 1,
                 }}
               >
                 <Text style={{ color: on ? G : t.text, fontWeight: '700' }}>{d} dk</Text>
@@ -330,13 +373,21 @@ export function BookScreen() {
         >
           <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>
             {picked
-              ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long' })} ${fmtTime(picked)} için ${p.move ? 'ertele' : 'randevu ver'}`
+              ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long' })} ${fmtTime(picked)} için ${p.istek ? 'öner' : p.move ? 'ertele' : 'randevu ver'}`
               : !client
                 ? 'Önce danışan seç'
                 : 'Ajandada boş bir yere dokun'}
           </Text>
         </Pressable>
       </View>
+      <IntakeSheet
+        appointmentId={intakeFor}
+        t={t}
+        onDone={() => {
+          setIntakeFor(null);
+          router.back();
+        }}
+      />
     </View>
   );
 }

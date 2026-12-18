@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { PageHead } from '../components/ui';
+import { type IntakeItem, loadInstrumentChoices } from '../lib/intake';
 import { formatSetting, parseInput, toInput, unitLabel } from '../lib/settingsForm';
 import { supabase } from '../lib/supabase';
 import { SettingInput } from './SettingsPage';
@@ -37,6 +38,22 @@ const SECTIONS: { title: string; hint?: string; keys: SettingKey[] }[] = [
     ],
   },
   { title: 'Ön görüşme', keys: ['sessions.offers_intake', 'sessions.intake_minutes'] },
+  {
+    title: 'İlk görüşme öncesi bilgi formu',
+    hint: 'Danışanın seninle ilk randevusu verildiğinde (ya da isteği onaylandığında).',
+    keys: ['intake.mode'],
+  },
+  {
+    title: 'Danışanın randevu alması',
+    hint: "Danışan yalnız Ajanda'da girdiğin uygun saatlerden boş olanları görür.",
+    keys: [
+      'booking.client_mode',
+      'booking.client_min_hours',
+      'booking.client_max_days',
+      'booking.client_max_open',
+      'booking.request_hours',
+    ],
+  },
   {
     title: 'Ölçekler',
     keys: ['assessments.show_scores_to_client', 'assessments.overdue_days'],
@@ -133,6 +150,10 @@ export function MySettingsPage() {
                 onSaved={load}
               />
             ))}
+            {sec.keys.includes('intake.mode') && <IntakeListEditor workspaceId={ws} />}
+            {sec.keys.includes('booking.client_mode') && (
+              <AvailabilityHint workspaceId={ws} me={me} />
+            )}
           </fieldset>
         ))}
     </section>
@@ -228,5 +249,118 @@ function MySettingRow({
       </div>
       {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
     </div>
+  );
+}
+
+/** "Hep gönderilecekler": pencerede seçili gelen ya da kendiliğinden giden formlar. */
+function IntakeListEditor({ workspaceId }: { workspaceId: string }) {
+  const [items, setItems] = useState<IntakeItem[] | null>(null);
+  const [choices, setChoices] = useState<IntakeItem[] | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
+
+  useEffect(() => {
+    void supabase.rpc('intake_items', { p_workspace_id: workspaceId }).then(({ data }) =>
+      setItems(
+        (
+          (data ?? []) as {
+            instrument_id: string;
+            version_id: string;
+            name: string;
+            purpose: IntakeItem['purpose'];
+          }[]
+        ).map((r) => ({
+          instrumentId: r.instrument_id,
+          versionId: r.version_id,
+          name: r.name,
+          purpose: r.purpose,
+        })),
+      ),
+    );
+  }, [workspaceId]);
+
+  async function save(next: IntakeItem[]) {
+    const { error } = await supabase.rpc('set_my_intake_items', {
+      p_workspace_id: workspaceId,
+      p_instrument_ids: next.map((i) => i.instrumentId),
+    });
+    if (error) return setMsg({ kind: 'error', text: `Kaydedilemedi: ${error.message}` });
+    setItems(next);
+    setMsg({ kind: 'ok', text: 'Kaydedildi' });
+  }
+
+  if (!items) return null;
+  const extra = (choices ?? []).filter(
+    (c) => !items.some((i) => i.instrumentId === c.instrumentId),
+  );
+  return (
+    <div className="setting">
+      <div>
+        <strong>Hep gönderilecekler</strong>
+        <span className="muted">
+          {' '}
+          Pencerede seçili gelir; "Kendiliğinden gönder"de bunlar gider.
+        </span>
+      </div>
+      {items.length === 0 && <p className="muted">Liste boş.</p>}
+      {items.map((i) => (
+        <div key={i.instrumentId} className="intake-row">
+          <span className="grow">{i.name}</span>
+          <button
+            type="button"
+            className="link"
+            onClick={() => void save(items.filter((x) => x.instrumentId !== i.instrumentId))}
+          >
+            Kaldır
+          </button>
+        </div>
+      ))}
+      {items.length < 10 &&
+        (choices === null ? (
+          <button
+            type="button"
+            className="link"
+            onClick={() => void loadInstrumentChoices(workspaceId).then(setChoices)}
+          >
+            + Form ya da ölçek ekle
+          </button>
+        ) : (
+          <select
+            aria-label="Form ya da ölçek ekle"
+            value=""
+            onChange={(e) => {
+              const c = extra.find((x) => x.instrumentId === e.target.value);
+              if (c) void save([...items, c]);
+            }}
+          >
+            <option value="">Form ya da ölçek seç…</option>
+            {extra.map((c) => (
+              <option key={c.instrumentId} value={c.instrumentId}>
+                {c.name} ({c.purpose === 'exercise' ? 'form' : 'ölçek'})
+              </option>
+            ))}
+          </select>
+        ))}
+      {msg && <p className={msg.kind === 'error' ? 'error' : 'ok'}>{msg.text}</p>}
+    </div>
+  );
+}
+
+/** Uygun saat girilmemişse danışan randevu alamaz: uzmana hatırlat. */
+function AvailabilityHint({ workspaceId, me }: { workspaceId: string; me: string }) {
+  const [has, setHas] = useState<boolean | null>(null);
+  useEffect(() => {
+    void supabase
+      .from('expert_availability')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId)
+      .eq('expert_id', me)
+      .then(({ count }) => setHas((count ?? 0) > 0));
+  }, [workspaceId, me]);
+  if (has !== false) return null;
+  return (
+    <p className="error">
+      Henüz uygun saat girmedin; danışanların randevu alamaz. <Link to="/takvim">Ajanda</Link>{' '}
+      sayfasından "Uygun saatlerim"i doldur.
+    </p>
   );
 }

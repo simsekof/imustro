@@ -21,6 +21,8 @@ const task = (id: string, purpose: Task['purpose'], nextDue: string | null = nul
   nextDue,
   done: 0,
   times: null,
+  expertOnly: false,
+  appointmentId: null,
 });
 const now = new Date('2026-12-16T10:00:00');
 const week = {

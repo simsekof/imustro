@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
+import { IntakeList } from '../components/AppointmentCard';
 import { NoteBox, VoiceNote } from '../components/SessionNote';
 import { Icon } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { fmtWhen } from '../lib/appointments';
+import { INTAKE_EMBED, type IntakeStatus } from '../lib/intake';
 import { type NoteDraft, newDraft, useSessionNote } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
 
@@ -20,6 +22,7 @@ interface ApptRow {
   duration_min: number;
   status: string;
   client: { display_name: string } | null;
+  intake?: IntakeStatus[];
 }
 
 /** Sağdaki, yalnız uzmanın gördüğü bölüm: son görüşmeden beri gelenler + görüşme notu. */
@@ -28,11 +31,13 @@ function CallSide({
   acts,
   draft,
   clientId,
+  intake,
 }: {
   name: string;
   acts: ActivityItem[];
   draft: NoteDraft;
   clientId: string;
+  intake: IntakeStatus[];
 }) {
   const note = useSessionNote(draft);
   return (
@@ -45,6 +50,11 @@ function CallSide({
         <b>Son görüşmeden beri</b>
         <ActivityList items={acts} showClient={false} newTab />
       </div>
+      {intake.length > 0 && (
+        <div className="card">
+          <IntakeList intake={intake} clientId={clientId} />
+        </div>
+      )}
       <NoteBox note={note} grow />
       <a
         className="ic-bt"
@@ -139,7 +149,7 @@ export function CallPage() {
       const { data } = await supabase
         .from('appointments')
         .select(
-          'id, workspace_id, client_id, starts_at, duration_min, status, client:profiles!appointments_client_id_fkey(display_name)',
+          `id, workspace_id, client_id, starts_at, duration_min, status, client:profiles!appointments_client_id_fkey(display_name), ${INTAKE_EMBED}`,
         )
         .eq('id', id)
         .maybeSingle();
@@ -192,7 +202,13 @@ export function CallPage() {
     );
   const side =
     appt && draft ? (
-      <CallSide name={name} acts={acts} draft={draft} clientId={appt.client_id} />
+      <CallSide
+        name={name}
+        acts={acts}
+        draft={draft}
+        clientId={appt.client_id}
+        intake={appt.intake ?? []}
+      />
     ) : null;
   if (done && appt && draft) return <AfterCall appt={appt} draft={draft} me={me} />;
   if (external)

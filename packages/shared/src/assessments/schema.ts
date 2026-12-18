@@ -18,6 +18,8 @@ const Base = {
   text: z.string().min(1).max(1000),
   /** Varsayılan: zorunlu. */
   required: z.boolean().optional(),
+  /** Bu sorudan önce yeni bir bölüm başlar (başlığı). Danışan formu bölüm bölüm doldurur. */
+  section: z.string().min(1).max(200).optional(),
 };
 
 export const ChoiceItem = z.object({
@@ -167,3 +169,16 @@ export const ExerciseSettings = z.object({
   shareWithExpert: z.boolean().optional(),
 });
 export type ExerciseSettings = z.infer<typeof ExerciseSettings>;
+
+/** Soruları bölümlere ayırır (ilk sorunun bölümü yoksa başlıksız ilk bölüm). */
+export function formSections<T extends { section?: string | undefined }>(
+  items: readonly T[],
+): { title: string | null; items: T[] }[] {
+  const out: { title: string | null; items: T[] }[] = [];
+  for (const it of items) {
+    const last = out[out.length - 1];
+    if (!last || it.section) out.push({ title: it.section ?? null, items: [it] });
+    else last.items.push(it);
+  }
+  return out;
+}

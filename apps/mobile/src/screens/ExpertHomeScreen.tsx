@@ -4,8 +4,10 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, G, Tag } from '../components/Agenda';
 import { JoinButton } from '../components/CallCard';
+import { IntakeSheet, RequestCard } from '../components/Requests';
 import { type ActivityItem, loadActivity, loadOverdue } from '../lib/activity';
 import { type Appt, agoText, fmtTime, loadAppointments, untilText } from '../lib/appointments';
+import { type ApptRequest, loadOpenRequests } from '../lib/booking';
 import { callSoon } from '../lib/call';
 import { useMode } from '../lib/mode';
 import { type Theme, useTheme } from '../theme';
@@ -29,6 +31,8 @@ export function ExpertHomeScreen() {
   const [nextActs, setNextActs] = useState<ActivityItem[]>([]);
   const [todos, setTodos] = useState<Todo[]>([]);
   const [fresh, setFresh] = useState<ActivityItem[]>([]);
+  const [requests, setRequests] = useState<ApptRequest[]>([]);
+  const [intakeFor, setIntakeFor] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,7 +43,7 @@ export function ExpertHomeScreen() {
       const now = new Date();
       const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const d1 = new Date(d0.getTime() + 86_400_000);
-      const [appts, acts, late] = await Promise.all([
+      const [appts, acts, late, reqs] = await Promise.all([
         loadAppointments({
           as: 'expert',
           me,
@@ -53,7 +57,9 @@ export function ExpertHomeScreen() {
           limit: 30,
         }),
         loadOverdue(staffWs),
+        loadOpenRequests('expert', me),
       ]);
+      setRequests(reqs.filter((r) => r.workspace_id === staffWs));
       const live = appts.filter((a) => a.status !== 'cancelled');
       setTodayCount(
         live.filter((a) => new Date(a.starts_at) >= d0 && new Date(a.starts_at) < d1).length,
@@ -207,6 +213,22 @@ export function ExpertHomeScreen() {
         </View>
       )}
 
+      {requests.length > 0 && (
+        <>
+          <Text style={[st.h2, { color: t.text }]}>Bekleyen randevu istekleri</Text>
+          {requests.map((r) => (
+            <RequestCard
+              key={r.id}
+              r={r}
+              as="expert"
+              t={t}
+              onChanged={() => void load()}
+              onAccepted={setIntakeFor}
+            />
+          ))}
+        </>
+      )}
+
       <Text style={[st.h2, { color: t.text }]}>İlgilenmen gerekenler</Text>
       <List t={t} empty="Şu an bekleyen bir şey yok.">
         {todos.map((x) => (
@@ -240,6 +262,7 @@ export function ExpertHomeScreen() {
           />
         ))}
       </List>
+      <IntakeSheet appointmentId={intakeFor} t={t} onDone={() => setIntakeFor(null)} />
     </ScrollView>
   );
 }

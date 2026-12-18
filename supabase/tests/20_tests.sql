@@ -1122,4 +1122,90 @@ select public.delete_session_note(:'nid');
 select t.ok((select count(*) from public.session_notes) = 0 and (select count(*) from public.session_note_audio) = 0, 'not silinince sesleri de silinir');
 rollback;
 
+-- ===== İlk görüşme formu + danışanın randevu istemesi =====
+begin;
+select t.as_user(:E);
+reset role;
+select internal.ensure_intake_form() as ifv \gset
+select t.ok(:'ifv' is not null and internal.ensure_intake_form() = :'ifv'::uuid, 'örnek öykü formu bir kez oluşur');
+select t.as_user(:E);
+select public.set_availability(:WA, '[{"weekday":1,"start":"00:00","end":"23:45"},{"weekday":2,"start":"00:00","end":"23:45"},{"weekday":3,"start":"00:00","end":"23:45"},{"weekday":4,"start":"00:00","end":"23:45"},{"weekday":5,"start":"00:00","end":"23:45"},{"weekday":6,"start":"00:00","end":"23:45"},{"weekday":7,"start":"00:00","end":"23:45"}]');
+select t.ok((select count(*) = 1 and bool_and(version_id = :'ifv'::uuid) from public.intake_items(:WA)), 'liste kaydedilmediyse örnek form gelir');
+-- Danışan (C1, uzmana programla bağlı) istek açar
+select t.as_user(:C1);
+select s as rs from public.available_slots(:E, :WA, 50, current_date + 3, 1) s limit 1 \gset
+select t.ok((select (rules ->> 'mode') = 'approval' from public.my_booking_options() where expert_id = :E), 'varsayılan: onaylı istek');
+select t.throws(format('select public.request_appointment(%L, %L, now() + interval ''2 hours'', 50)', :WA, :E), 'en az 24 saat önceden');
+select t.throws(format('select public.request_appointment(%L, %L, now() + interval ''40 days'', 50)', :WA, :E), 'en çok 30 gün sonrası');
+select (public.request_appointment(:WA, :E, :'rs', 50, 'İlk görüşmem') ->> 'id') as rq \gset
+select t.ok((select status = 'pending' from public.appointment_requests where id = :'rq'), 'istek bekliyor');
+select t.ok((select count(*) = 0 from public.appointments where client_id = :C1 and status = 'scheduled'), 'istek randevu sayılmaz');
+select t.throws(format('select public.request_appointment(%L, %L, %L::timestamptz + interval ''1 day'', 50)', :WA, :E, :'rs'), 'aynı anda en çok bir bekleyen istek');
+select t.ok(not exists (select 1 from public.available_slots(:E, :WA, 50, current_date + 3, 1) s where s = :'rs'::timestamptz), 'bekleyen istek saati tutar');
+select t.throws(format('select public.respond_appointment_request(%L, true)', :'rq'), 'danışan kendi isteğini onaylayamaz');
+-- Başka danışan uzmanın takvimini göremez, istek açamaz
+select t.as_user(:C2);
+select t.throws(format('select * from public.available_slots(%L, %L, 50)', :E, :WA), 'bağı olmayan danışan takvimi göremez');
+select t.throws(format('select public.request_appointment(%L, %L, %L, 50)', :WA, :E, :'rs'), 'bağı olmayan danışan istek açamaz');
+select t.ok((select count(*) from public.appointment_requests) = 0, 'başkasının isteğini görmez');
+-- Uzman başka saat önerir, danışan kabul eder
+select t.as_user(:E);
+select public.propose_other_time(:'rq', :'rs'::timestamptz + interval '2 hours', 'Bu saat olur mu?') as rq2 \gset
+select t.ok((select status from public.appointment_requests where id = :'rq') = 'declined'
+            and (select requested_by from public.appointment_requests where id = :'rq2') = 'expert', 'uzman başka saat önerir');
+select t.throws(format('select public.respond_appointment_request(%L, true)', :'rq2'), 'uzman kendi önerisini onaylayamaz');
+select t.as_user(:C1);
+select public.respond_appointment_request(:'rq2', true) as ap \gset
+select t.ok((select status = 'scheduled' and starts_at = :'rs'::timestamptz + interval '2 hours' from public.appointments where id = :'ap'), 'kabulde randevu oluşur');
+-- "Sor" kipinde pencere: ilk randevu
+select t.as_user(:E);
+select t.ok((public.intake_prompt(:'ap') ->> 'show')::boolean, 'ilk randevuda form penceresi açılır');
+select t.ok(public.send_intake(:'ap', array[:'ifv'::uuid]) = 1, 'uzman formu gönderir');
+select t.ok(public.send_intake(:'ap', array[:'ifv'::uuid]) = 0, 'bekleyen aynı form ikinci kez gönderilmez');
+select t.ok(not (public.intake_prompt(:'ap') ->> 'show')::boolean, 'form gönderildikten sonra pencere açılmaz');
+select id as iasg from public.assignments where appointment_id = :'ap' \gset
+-- Danışan doldurur; yöneticiler göremez, uzman görür
+select t.as_user(:C1);
+select public.submit_assessment(:'ifv', '{"reason":"Uykularım bozuk"}', :'iasg') ->> 'responseId' as irs \gset
+select public.submit_assessment(:IV, :ANS::jsonb, :ASG) ->> 'responseId' as nrs \gset
+select t.as_user(:E);
+select t.ok((select count(*) = 1 from public.assessment_responses where id = :'irs'), 'uzman öykü yanıtını okur');
+select t.ok((select status = 'completed' from public.assignments where id = :'iasg'), 'doldurulan görüşme öncesi form tamamlanır');
+select t.as_user(:OA);
+select t.ok((select count(*) = 0 from public.assessment_responses where id = :'irs'), 'klinik sahibi öykü yanıtını okuyamaz');
+select t.ok((select count(*) = 1 from public.assessment_responses where id = :'nrs'), 'klinik sahibi diğer ölçek yanıtlarını okumaya devam eder');
+select t.as_user(:AA);
+select t.ok((select count(*) = 0 from public.assessment_responses where id = :'irs'), 'klinik yöneticisi öykü yanıtını okuyamaz');
+select t.as_user(:OB);
+select t.ok((select count(*) = 0 from public.assessment_responses where id = :'irs'), 'başka klinik öykü yanıtını okuyamaz');
+-- Kopya bayrağı korur
+select t.as_user(:OA);
+select public.copy_instrument_to_workspace(:'ifv', :WA) as cpv \gset
+select t.ok((select i.expert_only from public.instrument_versions v join public.instruments i on i.id = v.instrument_id where v.id = :'cpv'), 'kopyalanan form "yalnız uzman" kalır');
+-- İkinci randevu ilk değil; ilk randevu iptal edilirse sonraki ilk sayılır
+select t.as_user(:E);
+select public.book_appointment(:WA, :C1, now() + interval '9 days', 50) as ap2 \gset
+select t.ok(not (public.intake_prompt(:'ap2') ->> 'show')::boolean, 'ikinci randevu ilk sayılmaz');
+select public.cancel_appointment(:'ap');
+select t.ok((public.intake_prompt(:'ap2') ->> 'show')::boolean, 'ilk randevu iptal edilince sonraki ilk sayılır');
+select t.ok((select count(*) from public.assignments where appointment_id = :'ap') = 1, 'randevu iptalinde form silinmez');
+-- Kendiliğinden gönder: tek kez
+select public.set_my_setting(:WA, 'intake.mode', '"auto"');
+select public.set_my_setting(:WA, 'booking.client_mode', '"direct"');
+select public.cancel_appointment(:'ap2');
+select t.as_user(:C1);
+select s as rs3 from public.available_slots(:E, :WA, 50, current_date + 5, 1) s limit 1 \gset
+select public.request_appointment(:WA, :E, :'rs3', 50) as r3 \gset
+select t.ok((:'r3'::jsonb ->> 'kind') = 'appointment', 'doğrudan kipte randevu hemen oluşur');
+select t.ok((select count(*) from public.assignments a where a.appointment_id = (:'r3'::jsonb ->> 'id')::uuid) = 1, 'kendiliğinden gönder: ilk randevuda form atanır');
+-- Süresi dolan istek saati tutmaz
+reset role;
+insert into public.appointment_requests (workspace_id, expert_id, client_id, starts_at, duration_min, requested_by, expires_at)
+values (:WA, :E, :C2, :'rs3'::timestamptz + interval '1 day', 50, 'client', now() - interval '1 minute') returning id as old \gset
+select t.ok(not internal.appointment_conflict(:E, null, :'rs3'::timestamptz + interval '1 day', 50, 0, null), 'süresi dolan istek saati tutmaz');
+select t.as_user(:E);
+select t.throws(format('select public.respond_appointment_request(%L, true)', :'old'), 'süresi dolan istek onaylanamaz');
+select t.throws($$select public.set_my_setting('$$ || :'WA'::text || $$', 'booking.client_max_open', '9')$$, 'sınır dışı değer reddedilir');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

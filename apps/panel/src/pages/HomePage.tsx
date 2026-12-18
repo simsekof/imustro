@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
+import { RequestList } from '../components/RequestList';
 import { Avatar, avatarColor, Icon, IconBadge, PageHead, todayLabel } from '../components/ui';
 import { type ActivityItem, loadActivity, loadOverdue, type OverdueItem } from '../lib/activity';
 import { type Appt, loadAppointments } from '../lib/appointments';
@@ -125,6 +126,10 @@ function ExpertDay({ wsId, me }: { wsId: string | null; me: string }) {
                 </Link>
               </div>
             </div>
+          )}
+
+          {wsId && me && (
+            <RequestList workspaceId={wsId} me={me} title="Bekleyen randevu istekleri" />
           )}
 
           {(alerts.length > 0 || late.length > 0) && (
