@@ -4,11 +4,14 @@ import {
   addAudio,
   audioUrl,
   deleteNote,
+  loadNoteBody,
+  loadPrevNoteRef,
   NOTE_COLUMNS,
   type NoteAudio,
   type NoteDraft,
   type NoteRow,
   newDraft,
+  type PrevNoteRef,
   removeAudio,
   type SaveState,
   useSessionNote,
@@ -267,9 +270,36 @@ export function VoiceNote({
 }
 
 /** Ses yalnız "Dinle"ye basınca indirilir (kısa ömürlü imzalı adres). */
-export function AudioPlayer({ path, seconds }: { path: string; seconds: number }) {
+export function AudioPlayer({
+  path,
+  seconds,
+  warn,
+}: {
+  path: string;
+  seconds: number;
+  /** Görüşme sürerken: hoparlörden çalarsa danışan duyabilir. */
+  warn?: boolean;
+}) {
   const [src, setSrc] = useState<string | null>(null);
   const [err, setErr] = useState(false);
+  const [asked, setAsked] = useState(false);
+  if (warn && asked && !src)
+    return (
+      <span className="row tight">
+        <span className="muted">Danışan duyabilir, kulaklık kullan.</span>
+        <button
+          type="button"
+          className="play-btn"
+          onClick={() =>
+            void audioUrl(path)
+              .then(setSrc)
+              .catch(() => setErr(true))
+          }
+        >
+          <Icon name="play" /> {err ? 'Açılamadı, yeniden dene' : 'Yine de dinle'}
+        </button>
+      </span>
+    );
   if (src) {
     // biome-ignore lint/a11y/useMediaCaption: uzmanın kendi sesli notu; altyazısı yok
     return <audio className="note-audio" src={src} controls autoPlay />;
@@ -279,9 +309,11 @@ export function AudioPlayer({ path, seconds }: { path: string; seconds: number }
       type="button"
       className="play-btn"
       onClick={() =>
-        void audioUrl(path)
-          .then(setSrc)
-          .catch(() => setErr(true))
+        warn
+          ? setAsked(true)
+          : void audioUrl(path)
+              .then(setSrc)
+              .catch(() => setErr(true))
       }
     >
       <Icon name="play" /> {err ? 'Açılamadı, yeniden dene' : `Dinle · ${fmtSeconds(seconds)}`}
@@ -416,6 +448,93 @@ export function AppointmentNote({
       ))}
       {!noteHasContent(note) && <span className="muted">Yalnız sen görürsün.</span>}
       {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/**
+ * "Geçen görüşmeden": bu danışanla önceki, içi dolu en son kendi notum.
+ * Kapalı başlar; kapalıyken gövde ne ekranda ne ağda. Not yoksa hiç çıkmaz.
+ */
+export function PrevNote({
+  clientId,
+  before,
+  inCall,
+  dark,
+}: {
+  clientId: string;
+  /** Sıradaki randevunun başlangıcı: bundan önceki randevular. */
+  before: string;
+  inCall?: boolean;
+  dark?: boolean;
+}) {
+  const [ref, setRef] = useState<PrevNoteRef | null>(null);
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState<NoteRow | null>(null);
+  const [more, setMore] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setRef(null);
+    setOpen(false);
+    setNote(null);
+    void loadPrevNoteRef(clientId, before).then((r) => {
+      if (alive) setRef(r);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [clientId, before]);
+
+  useEffect(() => {
+    if (!open || !ref || note) return;
+    let alive = true;
+    void loadNoteBody(ref.id).then((n) => {
+      if (alive) setNote(n);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, ref, note]);
+
+  if (!ref) return null;
+  const day = new Date(ref.appointment.starts_at).toLocaleDateString('tr-TR', {
+    day: 'numeric',
+    month: 'long',
+  });
+  const body = note?.body.trim() ?? '';
+  const long = body.length > 280 || body.split('\n').length > 4;
+  const audios = [...(note?.audios ?? [])].sort((x, y) => x.created_at.localeCompare(y.created_at));
+  return (
+    <div className={`prev-note${dark ? ' on-dark' : ''}`}>
+      <button
+        type="button"
+        className="prev-note-head"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="pen" /> Geçen görüşmeden · {day}
+        <span className="prev-note-caret">{open ? '▾' : '›'}</span>
+      </button>
+      {open && (
+        <div className="prev-note-body">
+          {!note ? (
+            <span className="muted">Yükleniyor…</span>
+          ) : (
+            <>
+              {body && <p className={`note-text${long && !more ? ' clamp' : ''}`}>{body}</p>}
+              {long && (
+                <button type="button" className="link" onClick={() => setMore((m) => !m)}>
+                  {more ? 'Daha az göster' : 'Devamını oku'}
+                </button>
+              )}
+              {audios.map((a) => (
+                <AudioPlayer key={a.id} path={a.path} seconds={a.seconds} warn={!!inCall} />
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

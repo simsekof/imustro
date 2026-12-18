@@ -271,3 +271,47 @@ export function useNotesFor(ids: readonly string[]): {
   }, [key]);
   return { notes: state.notes, has: (id) => state.loaded.has(id) };
 }
+
+/** Önceki notun yalnız varlığı ve tarihi (gövde yok): kapalı satırı çizmek için. */
+export interface PrevNoteRef {
+  id: string;
+  appointment: { starts_at: string };
+}
+
+/**
+ * Bu danışanla, verilen andan ÖNCEKİ randevulara ait, içi dolu en son kendi notum.
+ * İptal edilen randevunun notu da sayılır; içinde bulunulan ve gelecekteki sayılmaz.
+ * Sunucu yalnız notu yazan uzmana açar (yönetici görmez).
+ */
+export async function loadPrevNoteRef(
+  clientId: string,
+  beforeIso: string,
+): Promise<PrevNoteRef | null> {
+  const { data } = await supabase
+    .from('session_notes')
+    .select('id, appointment:appointments!inner(starts_at)')
+    .eq('client_id', clientId)
+    .eq('has_content', true)
+    .lt('appointment.starts_at', beforeIso)
+    .order('appointment(starts_at)', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as unknown as PrevNoteRef | null) ?? null;
+}
+
+// Açılan notlar oturum boyunca bellekte (tarayıcıya yazılmaz).
+const opened = new Map<string, NoteRow>();
+
+/** Notun gövdesi ve sesleri: yalnız açılınca, bir kez. */
+export async function loadNoteBody(id: string): Promise<NoteRow | null> {
+  const hit = opened.get(id);
+  if (hit) return hit;
+  const { data } = await supabase
+    .from('session_notes')
+    .select(NOTE_COLUMNS)
+    .eq('id', id)
+    .maybeSingle();
+  const n = (data as unknown as NoteRow | null) ?? null;
+  if (n) opened.set(id, n);
+  return n;
+}

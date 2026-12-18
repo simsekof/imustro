@@ -4,6 +4,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, G, Tag } from '../components/Agenda';
 import { JoinButton } from '../components/CallCard';
+import { PrevNote } from '../components/PrevNote';
 import { IntakeSheet, RequestCard } from '../components/Requests';
 import { type ActivityItem, loadActivity, loadOverdue } from '../lib/activity';
 import { type Appt, agoText, fmtTime, loadAppointments, untilText } from '../lib/appointments';
@@ -191,6 +192,7 @@ export function ExpertHomeScreen() {
               ))}
             </View>
           )}
+          <PrevNote clientId={next.client_id} before={next.starts_at} inCall={callSoon(next)} />
           <JoinButton appt={next} showDesktop={false} />
           <Pressable
             accessibilityRole="button"

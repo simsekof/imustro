@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { RequestList } from '../components/RequestList';
+import { PrevNote } from '../components/SessionNote';
 import { Avatar, avatarColor, Icon, IconBadge, PageHead, todayLabel } from '../components/ui';
 import { type ActivityItem, loadActivity, loadOverdue, type OverdueItem } from '../lib/activity';
 import { type Appt, loadAppointments } from '../lib/appointments';
@@ -234,6 +235,7 @@ function NextCard({
           ))}
         </div>
       )}
+      <PrevNote clientId={a.client_id} before={a.starts_at} dark />
       <div className="row" style={{ marginTop: 6 }}>
         {a.mode === 'online' && (
           <Link className="btn" to={`/gorusme/${a.id}`}>

@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityList } from '../components/ActivityList';
 import { IntakeList } from '../components/AppointmentCard';
-import { NoteBox, VoiceNote } from '../components/SessionNote';
+import { NoteBox, PrevNote, VoiceNote } from '../components/SessionNote';
 import { Icon } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { fmtWhen } from '../lib/appointments';
@@ -32,12 +32,14 @@ function CallSide({
   draft,
   clientId,
   intake,
+  startsAt,
 }: {
   name: string;
   acts: ActivityItem[];
   draft: NoteDraft;
   clientId: string;
   intake: IntakeStatus[];
+  startsAt: string;
 }) {
   const note = useSessionNote(draft);
   return (
@@ -55,6 +57,7 @@ function CallSide({
           <IntakeList intake={intake} clientId={clientId} />
         </div>
       )}
+      <PrevNote clientId={clientId} before={startsAt} inCall />
       <NoteBox note={note} grow />
       <a
         className="ic-bt"
@@ -208,6 +211,7 @@ export function CallPage() {
         draft={draft}
         clientId={appt.client_id}
         intake={appt.intake ?? []}
+        startsAt={appt.starts_at}
       />
     ) : null;
   if (done && appt && draft) return <AfterCall appt={appt} draft={draft} me={me} />;

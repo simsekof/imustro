@@ -2377,3 +2377,59 @@ details.manage > summary {
   font-weight: 600;
   border-style: dashed;
 }
+
+/* "Geçen görüşmeden": kapalı başlar, dokununca açılır. */
+.prev-note {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+.prev-note .prev-note-head,
+.hero .prev-note .prev-note-head {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.prev-note .prev-note-head:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+.prev-note-caret {
+  margin-left: auto;
+  opacity: 0.7;
+}
+.prev-note-body {
+  padding: 0 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.prev-note-body .note-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.prev-note-body .note-text.clamp {
+  -webkit-line-clamp: 4;
+}
+.prev-note.on-dark {
+  background: rgb(255 255 255 / 0.1);
+  border-color: rgb(255 255 255 / 0.22);
+  color: #fff;
+}
+.prev-note.on-dark .muted {
+  color: rgb(255 255 255 / 0.75);
+}
+.hero .prev-note button.link {
+  background: none;
+  color: #fff;
+  padding: 0;
+  text-decoration: underline;
+}
