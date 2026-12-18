@@ -66,7 +66,7 @@ export function MessagesPage() {
   }, [me]);
 
   return (
-    <section className="stack">
+    <section className="stack wide">
       <h1>Mesajlar</h1>
       {!(clinic && mine) && (
         <p className="card">

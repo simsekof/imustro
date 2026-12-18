@@ -130,7 +130,7 @@ export function ProgramDetailPage() {
   const pr = progress(mods, counts);
 
   return (
-    <section className="stack roadmap">
+    <section className="stack roadmap wide">
       <div className="lib-head">
         <div className="stack tight">
           <Link to="/kutuphane">← İçerik kütüphanesi</Link>

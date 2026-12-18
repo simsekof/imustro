@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { Avatar, Icon, PageHead } from '../components/ui';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 
@@ -46,40 +47,41 @@ export function ClientsPage() {
 
   return (
     <section className="stack">
-      <h1>Danışanlar</h1>
-      <p className="muted">
+      <PageHead title="Danışanlar" eyebrow={`${rows.length} danışan`}>
+        <label className="search-box">
+          <Icon name="search" />
+          <input
+            aria-label="Ada göre ara"
+            placeholder="Ada göre ara"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+      </PageHead>
+      <p className="muted" style={{ margin: 0 }}>
         Programını, randevularını, mesajlarını, ölçek ve egzersiz yanıtlarını görmek için adına
         tıklayın.
       </p>
       {error && <p className="error">{error}</p>}
-      <input placeholder="Ada göre ara" value={q} onChange={(e) => setQ(e.target.value)} />
       <fieldset className="card stack">
         <legend>Danışanlar ({shown.length})</legend>
         {shown.length === 0 ? (
           <p className="muted">Görebileceğiniz danışan yok.</p>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Danışan</th>
-                <th>Katılım</th>
-                <th>Durum</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((r) => (
-                <tr key={r.user_id} className={r.status === 'active' ? '' : 'muted'}>
-                  <td>
-                    <Link to={`/danisanlar/${r.user_id}`}>
-                      {r.profile?.display_name || '(adsız)'}
-                    </Link>
-                  </td>
-                  <td>{fmtDate(r.joined_at)}</td>
-                  <td>{r.status === 'active' ? 'Etkin' : 'Askıda'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div>
+            {shown.map((r) => (
+              <Link className="prow" key={r.user_id} to={`/danisanlar/${r.user_id}`}>
+                <Avatar name={r.profile?.display_name || '?'} id={r.user_id} />
+                <div>
+                  <b>{r.profile?.display_name || '(adsız)'}</b>
+                  <span className="muted">Katılım: {fmtDate(r.joined_at)}</span>
+                </div>
+                <span className={`chip${r.status === 'active' ? '' : ' grey'}`}>
+                  {r.status === 'active' ? 'Etkin' : 'Askıda'}
+                </span>
+              </Link>
+            ))}
+          </div>
         )}
       </fieldset>
     </section>

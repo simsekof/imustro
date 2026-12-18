@@ -117,10 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [workspaces, currentId],
   );
 
-  // Markalama: seçili kliniğin rengi panelin vurgu rengi olur.
+  // Markalama: seçili kliniğin ana rengi panelin marka rengi olur; yan menü,
+  // vurgu ve yumuşak tonlar CSS'te bu renkten türetilir (styles.css :root).
   useEffect(() => {
-    if (current) document.documentElement.style.setProperty('--accent', current.brand.primaryColor);
-    else document.documentElement.style.removeProperty('--accent');
+    const root = document.documentElement.style;
+    if (current) root.setProperty('--brand', current.brand.primaryColor);
+    else root.removeProperty('--brand');
   }, [current]);
 
   const value: AuthState = {

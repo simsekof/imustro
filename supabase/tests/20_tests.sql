@@ -707,7 +707,9 @@ select t.ok((select note from public.mood_entries) = 'paylaşılan not', 'payla�
 update public.mood_entries set note = 'x';
 select t.ok((select note from public.mood_entries) = 'paylaşılan not', 'uzman notu değiştiremez');
 select t.as_user(:OA);
-select t.ok((select count(*) from public.mood_entries) = 1, 'klinik yöneticisi yalnız paylaşılanı görür');
+select t.ok((select count(*) from public.mood_entries) = 0, 'klinik sahibi paylaşılan notu da göremez (yalnız uzmanı okur)');
+select t.as_user(:AA);
+select t.ok((select count(*) from public.mood_entries) = 0, 'klinik yöneticisi paylaşılan notu da göremez');
 select t.as_user(:OB);
 select t.ok((select count(*) from public.mood_entries) = 0, 'başka klinik hiçbir kaydı görmez');
 select t.as_user(:P);

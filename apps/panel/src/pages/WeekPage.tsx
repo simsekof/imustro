@@ -55,7 +55,7 @@ export function WeekPage() {
     run(() => supabase.rpc('set_week_days', { p_week_id: week.id, p_offsets: o }));
 
   return (
-    <section className="stack">
+    <section className="stack wide">
       <div className="week-layout">
         <div className="stack grow-main">
           <div className="stack tight">

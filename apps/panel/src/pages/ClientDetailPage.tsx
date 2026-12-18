@@ -6,8 +6,9 @@ import { ActivityList } from '../components/ActivityList';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
+import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
-import { type Appt, loadAppointments } from '../lib/appointments';
+import { type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
 import { fmtDate } from '../lib/labels';
 import { chartGeometry, type Schedule } from '../lib/progress';
 import { supabase } from '../lib/supabase';
@@ -60,6 +61,18 @@ const scheduleText = (s: Schedule) =>
   s.type === 'once' ? 'Bir kez' : `${s.everyDays} günde bir, ${s.times} kez`;
 
 /** Danışan ayrıntısı: ölçek atamaları ve gelişim. */
+const TABS = [
+  'ozet',
+  'program',
+  'olcekler',
+  'odevler',
+  'duygular',
+  'randevular',
+  'mesajlar',
+] as const;
+type Tab = (typeof TABS)[number];
+
+/** Danışan sayfası: üstte kişi ve hızlı işlemler, altta sekmeler (adres #sekme ile açılır). */
 export function ClientDetailPage() {
   const { id: clientId } = useParams();
   const { current, session } = useAuth();
@@ -78,6 +91,10 @@ export function ClientDetailPage() {
   const [responses, setResponses] = useState<ResponseRow[]>([]);
   const [instruments, setInstruments] = useState<InstrumentOption[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>(() => {
+    const h = window.location.hash.slice(1) as Tab;
+    return TABS.includes(h) ? h : 'ozet';
+  });
 
   const load = useCallback(async () => {
     if (!wsId || !clientId) return;
@@ -174,74 +191,176 @@ export function ClientDetailPage() {
       ?.instrument_version?.instrument?.name ??
     'Ölçek';
 
+  const upcoming = appts.filter(
+    (a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000,
+  );
+  const nextAppt = appts.find(
+    (a) => a.status === 'scheduled' && new Date(a.starts_at).getTime() > Date.now() - 3_600_000,
+  );
+  const tabs: { key: Tab; label: string; show: boolean }[] = [
+    { key: 'ozet', label: 'Özet', show: true },
+    { key: 'program', label: 'Program', show: true },
+    { key: 'olcekler', label: 'Ölçekler', show: true },
+    { key: 'odevler', label: 'Ödevler', show: true },
+    { key: 'duygular', label: 'Duygular', show: true },
+    { key: 'randevular', label: 'Randevular', show: true },
+    { key: 'mesajlar', label: 'Mesajlar', show: messaging },
+  ];
+  const go = (t: Tab) => {
+    setTab(t);
+    window.history.replaceState(null, '', `#${t}`);
+  };
+
+  const progress = (
+    <ErrorBoundary>
+      {byInstrument.size === 0 ? (
+        <p className="muted">Henüz doldurulmuş ölçek yok.</p>
+      ) : (
+        [...byInstrument.entries()].map(([instId, rows]) => (
+          <ProgressBlock
+            key={instId}
+            name={instrumentName(instId)}
+            rows={rows}
+            bands={instruments.find((i) => i.instrumentId === instId)?.bands}
+          />
+        ))
+      )}
+    </ErrorBoundary>
+  );
+  const due = assignments
+    .filter((a) => a.status === 'active' && a.next_due)
+    .sort((a, b) => (a.next_due ?? '').localeCompare(b.next_due ?? ''));
+
   return (
-    <section className="stack">
-      <p>
+    <section className="stack wide" style={{ gap: 20 }}>
+      <p style={{ margin: 0 }}>
         <Link to="/danisanlar">← Danışanlar</Link>
       </p>
-      <h1>{name || 'Danışan'}</h1>
+      <div className="page-head">
+        <div className="row" style={{ gap: 14, flexWrap: 'nowrap' }}>
+          <Avatar name={name || 'Danışan'} id={clientId} size="lg" />
+          <div>
+            <h1>{name || 'Danışan'}</h1>
+            <span className="muted">
+              {nextAppt
+                ? `Sıradaki görüşme: ${fmtWhen(nextAppt.starts_at)} · ${nextAppt.duration_min} dk`
+                : 'Planlı görüşme yok'}
+            </span>
+          </div>
+        </div>
+        <div className="row">
+          {messaging && (
+            <button type="button" className="secondary" onClick={() => go('mesajlar')}>
+              Mesaj yaz
+            </button>
+          )}
+          <button type="button" className="secondary" onClick={() => go('olcekler')}>
+            Ölçek ata
+          </button>
+          <button type="button" onClick={() => navigate(`/takvim?danisan=${clientId}`)}>
+            Randevu ver
+          </button>
+        </div>
+      </div>
       {error && <p className="error">{error}</p>}
 
-      {wsId && clientId && (
-        <fieldset className="card stack">
-          <legend>
-            {sinceDate
-              ? `Son görüşmeden (${fmtDate(sinceDate.toISOString())}) bu yana gelenler`
-              : 'Son 30 günde gelenler'}
-          </legend>
-          <ErrorBoundary>
-            <ActivityList items={since} showClient={false} />
-          </ErrorBoundary>
-        </fieldset>
-      )}
-
-      {wsId && clientId && (
-        <fieldset className="card stack">
-          <legend>Randevular</legend>
-          {appts.filter((a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000)
-            .length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
-          {appts
-            .filter((a) => new Date(a.starts_at).getTime() > Date.now() - 7 * 86_400_000)
-            .map((a) => (
-              <AppointmentCard
-                key={a.id}
-                a={a}
-                me={me}
-                showClient={false}
-                onChanged={load}
-                onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
-              />
-            ))}
-          <div className="row">
-            <button type="button" onClick={() => navigate(`/takvim?danisan=${clientId}`)}>
-              Ajandada randevu ver
+      <div className="page-tabs" role="tablist" aria-label="Danışan bölümleri">
+        {tabs
+          .filter((t) => t.show)
+          .map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.key}
+              onClick={() => go(t.key)}
+            >
+              {t.label}
             </button>
+          ))}
+      </div>
+
+      {wsId && clientId && tab === 'ozet' && (
+        <div className="grid-2">
+          <div className="stack" style={{ gap: 22 }}>
+            <div className="card">
+              <div className="card-head">
+                <h2>Gelişim</h2>
+              </div>
+              {progress}
+            </div>
+            <div className="card">
+              <div className="card-head">
+                <h2>
+                  {sinceDate
+                    ? `Son görüşmeden (${fmtDate(sinceDate.toISOString())}) beri`
+                    : 'Son 30 günde gelenler'}
+                </h2>
+              </div>
+              <ErrorBoundary>
+                <ActivityList items={since} showClient={false} />
+              </ErrorBoundary>
+            </div>
           </div>
-        </fieldset>
+          <div className="stack" style={{ gap: 22 }}>
+            <ErrorBoundary label="Program">
+              <ClientProgram workspaceId={wsId} clientId={clientId} />
+            </ErrorBoundary>
+            <div className="card">
+              <div className="card-head">
+                <h2>Sıradaki ölçümler</h2>
+              </div>
+              {due.length === 0 && <p className="muted">Planlı ölçüm yok.</p>}
+              {due.map((a) => (
+                <div className="prow" key={a.id}>
+                  <IconBadge name="chart" tone="#dbe7f8" />
+                  <div>
+                    <b>{a.instrument_version?.instrument?.name ?? 'Ölçek'}</b>
+                    <span className="muted">
+                      {fmtDate(a.next_due)} · {a.done_count + 1}. ölçüm
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
-      {wsId && clientId && (
+      {wsId && clientId && tab === 'program' && (
         <ErrorBoundary label="Program">
           <ClientProgram workspaceId={wsId} clientId={clientId} />
         </ErrorBoundary>
       )}
 
-      {wsId && clientId && (
-        <ErrorBoundary label="Duygu notları">
-          <MoodLog workspaceId={wsId} clientId={clientId} />
-        </ErrorBoundary>
+      {tab === 'olcekler' && (
+        <>
+          <fieldset className="card stack">
+            <legend>Gelişim</legend>
+            {progress}
+          </fieldset>
+          {wsId && clientId && (
+            <ErrorBoundary label="Ölçek ata">
+              <AssignForm
+                workspaceId={wsId}
+                clientId={clientId}
+                instruments={instruments}
+                onCreated={load}
+              />
+            </ErrorBoundary>
+          )}
+          <fieldset className="card stack">
+            <legend>Ölçek atamaları</legend>
+            {assignments.length === 0 ? (
+              <p className="muted">Bu danışana henüz ölçek atanmadı.</p>
+            ) : (
+              <AssignmentTable rows={assignments} onChanged={load} />
+            )}
+          </fieldset>
+        </>
       )}
 
-      {wsId && clientId && me && messaging && (
-        <fieldset className="card stack" id="mesajlar">
-          <legend>Mesajlar</legend>
-          <ErrorBoundary>
-            <MessageThread workspaceId={wsId} clientId={clientId} me={me} />
-          </ErrorBoundary>
-        </fieldset>
-      )}
-
-      {wsId && clientId && (
+      {wsId && clientId && tab === 'odevler' && (
         <ErrorBoundary label="Egzersizler">
           <ExerciseLog
             workspaceId={wsId}
@@ -252,43 +371,49 @@ export function ClientDetailPage() {
         </ErrorBoundary>
       )}
 
-      <fieldset className="card stack">
-        <legend>Gelişim</legend>
-        <ErrorBoundary>
-          {byInstrument.size === 0 ? (
-            <p className="muted">Henüz doldurulmuş ölçek yok.</p>
-          ) : (
-            [...byInstrument.entries()].map(([instId, rows]) => (
-              <ProgressBlock
-                key={instId}
-                name={instrumentName(instId)}
-                rows={rows}
-                bands={instruments.find((i) => i.instrumentId === instId)?.bands}
-              />
-            ))
-          )}
-        </ErrorBoundary>
-      </fieldset>
-
-      {wsId && clientId && (
-        <ErrorBoundary label="Ölçek ata">
-          <AssignForm
-            workspaceId={wsId}
-            clientId={clientId}
-            instruments={instruments}
-            onCreated={load}
-          />
-        </ErrorBoundary>
+      {wsId && clientId && tab === 'duygular' && (
+        <>
+          <ErrorBoundary label="Duygu notları">
+            <MoodLog workspaceId={wsId} clientId={clientId} />
+          </ErrorBoundary>
+          <p className="privacy-note">
+            <Icon name="lock" />
+            Yalnız danışanın seninle paylaştıkları görünür. Paylaşılan notları yalnız danışanın
+            kendi uzmanı okur; klinik yöneticisi göremez.
+          </p>
+        </>
       )}
 
-      <fieldset className="card stack">
-        <legend>Ölçek atamaları</legend>
-        {assignments.length === 0 ? (
-          <p className="muted">Bu danışana henüz ölçek atanmadı.</p>
-        ) : (
-          <AssignmentTable rows={assignments} onChanged={load} />
-        )}
-      </fieldset>
+      {wsId && clientId && tab === 'randevular' && (
+        <fieldset className="card stack">
+          <legend>Randevular</legend>
+          {upcoming.length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
+          {upcoming.map((a) => (
+            <AppointmentCard
+              key={a.id}
+              a={a}
+              me={me}
+              showClient={false}
+              onChanged={load}
+              onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
+            />
+          ))}
+          <div className="row">
+            <button type="button" onClick={() => navigate(`/takvim?danisan=${clientId}`)}>
+              Ajandada randevu ver
+            </button>
+          </div>
+        </fieldset>
+      )}
+
+      {wsId && clientId && me && messaging && tab === 'mesajlar' && (
+        <fieldset className="card stack" id="mesajlar">
+          <legend>Mesajlar</legend>
+          <ErrorBoundary>
+            <MessageThread workspaceId={wsId} clientId={clientId} me={me} />
+          </ErrorBoundary>
+        </fieldset>
+      )}
     </section>
   );
 }

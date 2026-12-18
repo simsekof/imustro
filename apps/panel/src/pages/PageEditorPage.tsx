@@ -217,7 +217,7 @@ export function PageEditorPage() {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: sürükle-bırak kolaylıktır; aynı iş "Ne eklemek istersiniz?" düğmeleriyle de yapılır
     <section
-      className={over && editable ? 'stack drop-target over' : 'stack drop-target'}
+      className={over && editable ? 'stack wide drop-target over' : 'stack wide drop-target'}
       onDragOver={(e) => {
         if (!editable || !e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();

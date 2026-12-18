@@ -194,7 +194,7 @@ export function CalendarPage() {
 
   if (!ws) return null;
   return (
-    <section className="stack">
+    <section className="stack wide">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <div>
           <span className="muted">{label}</span>

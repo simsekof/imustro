@@ -191,7 +191,7 @@ export function LibraryPage() {
   }
 
   return (
-    <section className="stack">
+    <section className="stack wide">
       <div className="lib-head">
         <div className="stack tight">
           <h1>İçerik kütüphanesi</h1>

@@ -1,4 +1,5 @@
 import { type Role, STAFF_ROLES } from '@imustro/shared';
+import type { IconName } from './components/ui';
 
 export interface NavItem {
   path: string;
@@ -6,21 +7,55 @@ export interface NavItem {
   roles: readonly Role[];
   /** Henüz yapılmadıysa hangi aşamada geleceği. */
   comingIn?: string;
+  icon: IconName;
+  /** Yan menüdeki bölüm başlığı. */
+  group: 'Günlük' | 'İçerik' | 'Klinik' | 'Hesap';
 }
 
 /** Menü tek yerde: her rol, seçili klinikte yalnız kendi maddelerini görür. */
 export const NAV: readonly NavItem[] = [
-  { path: '/', label: 'Genel bakış', roles: STAFF_ROLES },
-  { path: '/takvim', label: 'Takvim ve randevular', roles: STAFF_ROLES },
-  { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES },
-  { path: '/mesajlar', label: 'Mesajlar', roles: STAFF_ROLES },
-  { path: '/kutuphane', label: 'İçerik kütüphanesi', roles: STAFF_ROLES },
-  { path: '/olcekler', label: 'Ölçme araçları', roles: STAFF_ROLES },
-  { path: '/ekip', label: 'Ekip ve davetler', roles: ['owner', 'admin'] },
-  { path: '/marka', label: 'Marka', roles: ['owner', 'admin'] },
-  { path: '/projeler', label: 'Projeler', roles: ['owner', 'admin'], comingIn: 'Aşama 7' },
-  { path: '/ayarlar', label: 'Ayarlar', roles: ['owner', 'admin'] },
-  { path: '/profil', label: 'Profilim', roles: STAFF_ROLES },
+  { path: '/', label: 'Genel bakış', roles: STAFF_ROLES, icon: 'home', group: 'Günlük' },
+  { path: '/takvim', label: 'Ajanda', roles: STAFF_ROLES, icon: 'calendar', group: 'Günlük' },
+  { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES, icon: 'users', group: 'Günlük' },
+  { path: '/mesajlar', label: 'Mesajlar', roles: STAFF_ROLES, icon: 'message', group: 'Günlük' },
+  {
+    path: '/kutuphane',
+    label: 'İçerik kütüphanesi',
+    roles: STAFF_ROLES,
+    icon: 'book',
+    group: 'İçerik',
+  },
+  {
+    path: '/olcekler',
+    label: 'Ölçme araçları',
+    roles: STAFF_ROLES,
+    icon: 'chart',
+    group: 'İçerik',
+  },
+  {
+    path: '/ekip',
+    label: 'Ekip ve davetler',
+    roles: ['owner', 'admin'],
+    icon: 'team',
+    group: 'Klinik',
+  },
+  { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], icon: 'palette', group: 'Klinik' },
+  {
+    path: '/projeler',
+    label: 'Projeler',
+    roles: ['owner', 'admin'],
+    comingIn: 'Aşama 7',
+    icon: 'folder',
+    group: 'Klinik',
+  },
+  {
+    path: '/ayarlar',
+    label: 'Ayarlar',
+    roles: ['owner', 'admin'],
+    icon: 'settings',
+    group: 'Klinik',
+  },
+  { path: '/profil', label: 'Profilim', roles: STAFF_ROLES, icon: 'user', group: 'Hesap' },
 ];
 
 export const navFor = (roles: readonly Role[]): NavItem[] =>

@@ -2,6 +2,8 @@ import type { Role } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { Avatar, IconBadge, PageHead } from '../components/ui';
+import { type ClinicWeek, loadClinicWeek } from '../lib/clinicStats';
 import { fmtDate, ROLE_LABEL } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
@@ -42,9 +44,12 @@ export function TeamPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'uzmanlar' | 'danisanlar' | 'davetler'>('uzmanlar');
+  const [week, setWeek] = useState<ClinicWeek | null>(null);
 
   const load = useCallback(async () => {
     if (!wsId) return;
+    loadClinicWeek(wsId).then(setWeek, () => setWeek(null));
     const [m, i] = await Promise.all([
       supabase.rpc('team_overview', { p_workspace_id: wsId }),
       supabase
@@ -80,25 +85,113 @@ export function TeamPage() {
   const staff = people.filter((p) => p.rows.some((r) => r.role !== 'client'));
   const clients = people.filter((p) => p.rows.every((r) => r.role === 'client'));
 
+  const validInvites = invites.filter((i) => inviteState(i).usable).length;
+
   return (
-    <section className="stack">
-      <h1>Ekip ve davetler</h1>
-      <p className="muted">
-        Yeni kişiler davet koduyla katılır: kodu kişiye iletin, kişi uygulamada ya da panelde kodu
-        girer. Kodun hangi rolü vereceğini siz seçersiniz.
-      </p>
+    <section className="stack wide" style={{ gap: 20 }}>
+      <PageHead title="Ekip" eyebrow={`${staff.length} kişilik ekip, ${clients.length} danışan`}>
+        <button type="button" onClick={() => setTab('davetler')}>
+          + Kişi davet et
+        </button>
+      </PageHead>
       {error && <p className="error">{error}</p>}
-      {current?.kind === 'platform' && <OrgInvites />}
-      {wsId && (
-        <InviteForm
-          workspaceId={wsId}
-          onCreated={load}
-          title={current?.kind === 'platform' ? 'Imustro ekibine kişi ekle' : 'Yeni davet kodu'}
-        />
+      <div className="page-tabs" role="tablist" aria-label="Ekip bölümleri">
+        {(
+          [
+            ['uzmanlar', 'Uzmanlar'],
+            ['danisanlar', `Danışanlar (${clients.length})`],
+            ['davetler', `Davetler${validInvites ? ` (${validInvites})` : ''}`],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'uzmanlar' && (
+        <>
+          <div className="grid-3">
+            {week?.experts.map((e) => (
+              <div className="card stack" key={e.id} style={{ gap: 12 }}>
+                <div className="card-head" style={{ alignItems: 'center', margin: 0 }}>
+                  <Avatar name={e.name} id={e.id} size="md" />
+                  <span className={`chip${e.suspended ? ' grey' : ''}`}>
+                    {e.suspended ? 'Askıda' : 'Etkin'}
+                  </span>
+                </div>
+                <div>
+                  <b style={{ fontSize: '1.1rem', display: 'block' }}>{e.name}</b>
+                  <span className="muted">Uzman</span>
+                </div>
+                <div className="row" style={{ gap: 26 }}>
+                  <div className="stat">
+                    <div>
+                      <strong>{e.clients}</strong>
+                      <span className="muted">danışan</span>
+                    </div>
+                  </div>
+                  <div className="stat">
+                    <div>
+                      <strong>{e.sessions}</strong>
+                      <span className="muted">görüşme, bu hafta</span>
+                    </div>
+                  </div>
+                </div>
+                <span className="bar">
+                  <i style={{ width: `${e.occupancy ?? 0}%` }} />
+                </span>
+                <span className="muted">
+                  {e.occupancy === null ? 'Uygun saat girilmemiş' : `Ajandası %${e.occupancy} dolu`}
+                </span>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="card add-card"
+              style={{ color: 'var(--text)', font: 'inherit' }}
+              onClick={() => setTab('davetler')}
+            >
+              <IconBadge name="plus" />
+              <b>Yeni uzman davet et</b>
+              <span className="muted">Kodu ya da linki gönder, gerisini kendisi tamamlar.</span>
+            </button>
+          </div>
+          <MemberList
+            title={`Ekip üyeleri ve roller (${staff.length})`}
+            people={staff}
+            onChanged={load}
+          />
+        </>
       )}
-      <InviteList invites={invites} onChanged={load} />
-      <MemberList title={`Ekip (${staff.length})`} people={staff} onChanged={load} />
-      <MemberList title={`Danışanlar (${clients.length})`} people={clients} onChanged={load} />
+
+      {tab === 'danisanlar' && (
+        <MemberList title={`Danışanlar (${clients.length})`} people={clients} onChanged={load} />
+      )}
+
+      {tab === 'davetler' && (
+        <>
+          <p className="muted" style={{ margin: 0 }}>
+            Yeni kişiler davet koduyla katılır: kodu kişiye iletin, kişi uygulamada ya da panelde
+            kodu girer. Kodun hangi rolü vereceğini siz seçersiniz.
+          </p>
+          {current?.kind === 'platform' && <OrgInvites />}
+          {wsId && (
+            <InviteForm
+              workspaceId={wsId}
+              onCreated={load}
+              title={current?.kind === 'platform' ? 'Imustro ekibine kişi ekle' : 'Yeni davet kodu'}
+            />
+          )}
+          <InviteList invites={invites} onChanged={load} />
+        </>
+      )}
     </section>
   );
 }
