@@ -48,7 +48,9 @@ export function PrivacyScreen() {
   const active = consents.filter((c) => !c.withdrawn_at);
   const [optional, setOptional] = useState<PendingConsent[]>([]);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
+  // Onaylar değişince (consents yeniden yüklenince) bekleyenler de tazelenir.
   useEffect(() => {
+    void consents;
     if (clientWs)
       void loadPendingConsents(clientWs)
         .then(setOptional)
