@@ -6,6 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import { DEFAULT_WIDGET_PREFS, type WidgetPrefs } from './home';
 
 export interface Prefs {
+  /** Artık kullanılmıyor (Duygu Kartları hep görünür); eski kayıtlarla uyum için duruyor. */
   moodHidden: boolean;
   mode?: 'client' | 'expert';
   widget: WidgetPrefs;

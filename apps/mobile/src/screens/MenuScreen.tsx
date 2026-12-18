@@ -1,25 +1,17 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMode } from '../lib/mode';
-import { getPrefs, setPrefs } from '../lib/prefs';
 import { supabase } from '../lib/supabase';
 import { type Theme, useTheme } from '../theme';
 
 export function MenuScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const [moodShown, setMoodShown] = useState(true);
   const { mode, canSwitch, setMode, myMessaging, clinicMessaging, setMyMessaging } = useMode();
   const [msgError, setMsgError] = useState<string | null>(null);
   const expert = mode === 'expert';
-
-  useFocusEffect(
-    useCallback(() => {
-      void getPrefs().then((p) => setMoodShown(!p.moodHidden));
-    }, []),
-  );
 
   return (
     <ScrollView
@@ -70,23 +62,6 @@ export function MenuScreen() {
         />
       ) : (
         <>
-          <View
-            style={[styles.card, styles.row, { backgroundColor: t.surface, borderColor: t.line }]}
-          >
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.label, { color: t.text }]}>Ana ekranda duygu kartı</Text>
-              <Text style={{ color: t.muted }}>"Bugün nasıl hissediyorsun?"</Text>
-            </View>
-            <Switch
-              value={moodShown}
-              trackColor={{ true: t.accent }}
-              onValueChange={(v) => {
-                setMoodShown(v);
-                void setPrefs({ moodHidden: !v });
-              }}
-              accessibilityLabel="Ana ekranda duygu kartı"
-            />
-          </View>
           <MenuItem
             t={t}
             label="Ölçeklerim"
@@ -95,7 +70,7 @@ export function MenuScreen() {
           />
           <MenuItem
             t={t}
-            label="Duygu notlarım"
+            label="Duygu Kartları"
             hint="Yazdıkların ve paylaşım durumu"
             onPress={() => router.push('/duygular')}
           />

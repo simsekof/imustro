@@ -2096,6 +2096,10 @@ a.conv {
   height: calc(100dvh - 80px);
   min-height: 560px;
 }
+/* Görüşme geniş ekranda sola yaslı kalmasın: içerik genişliği sınırı kalkar. */
+.content:has(.call-page) {
+  max-width: none;
+}
 a.button {
   padding: 8px 14px;
   border-radius: 8px;

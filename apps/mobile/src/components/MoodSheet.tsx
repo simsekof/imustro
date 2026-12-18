@@ -113,7 +113,9 @@ export function MoodSheet({
                 );
               })}
             </View>
-            <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>{prompt}</Text>
+            <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>
+              {prompt}
+            </Text>
             <TextInput
               value={note}
               onChangeText={setNote}

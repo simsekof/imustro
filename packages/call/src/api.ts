@@ -90,3 +90,14 @@ export function fmtShortCode(code: string): string {
   const c = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
   return c.length > 4 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
 }
+
+/** LiveKit'in İngilizce bağlantı hatasını kısa, ne yapılacağını söyleyen Türkçeye çevirir. Teknik ayrıntı yalnız konsola (jeton/kod gizlenir). */
+export function connectError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  console.warn('Görüşme bağlantı hatası:', msg.replace(/[A-Za-z0-9_-]{20,}/g, '…'));
+  if (/invalid token|unauthori[sz]ed|401|403|permission/i.test(msg))
+    return 'Görüşme servisine şu an bağlanılamıyor. Lütfen uzmanına ya da kliniğine haber ver.';
+  if (/timeout|timed out|network|failed to fetch|websocket|signal connection|offline/i.test(msg))
+    return 'Bağlantı kurulamadı. İnternet bağlantını kontrol edip yeniden dene.';
+  return 'Görüşmeye bağlanılamadı. Birazdan yeniden dene.';
+}

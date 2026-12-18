@@ -650,9 +650,9 @@ export const SETTINGS = {
   'client_app.mood_enabled': {
     type: 'boolean',
     category: 'client_app',
-    label: '"Bugün nasıl hissediyorsun?" kartı',
+    label: '"Duygu Kartları" (ana ekran)',
     description:
-      'Danışanın ana ekranında duygu kartı gösterilsin mi? Danışan kartı kendi ekranından da gizleyebilir.',
+      'Danışanın ana ekranında Duygu Kartları gösterilsin mi? Kapalıyken danışan duygu notu yazamaz.',
     unit: 'none',
     default: true,
     scopes: ['workspace', 'global'],
@@ -679,7 +679,7 @@ export const SETTINGS = {
     description: 'Danışan bir duyguya dokununca yazma alanının üstünde görünen metin.',
     unit: 'none',
     default:
-      'Lütfen neler yaşadığınızı ayrıntılı şekilde anlatarak sürecinize katkı sağlayabilir, dilerseniz bu notlarınızı uzmanınızla paylaşabilirsiniz.',
+      'Lütfen neler olup bittiğini, içinizde neler olduğunu buraya istediğiniz kadar yazın. Bunlara uzmanla görüşmenizden önce göz atmanız, seansınızı daha nitelikli hale getirebilir.',
     maxLength: 400,
     scopes: ['workspace', 'global'],
   },

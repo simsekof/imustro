@@ -186,7 +186,7 @@ export function CalendarPage() {
   }
 
   const clientName =
-    move?.client?.display_name ?? clients.find((c) => c.id === client)?.name ?? 'Danışan';
+    move?.client?.display_name ?? clients.find((c) => c.id === client)?.name ?? 'Danışan seçilmedi';
   const shift = (n: number) =>
     setStart((s) => new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * n));
   const thisWeek = start.getTime() === weekStart(new Date()).getTime();
@@ -233,7 +233,12 @@ export function CalendarPage() {
           </div>
           {!move && (
             <div className="row">
-              <select value={client} onChange={(e) => setClient(e.target.value)}>
+              <select
+                id="randevu-danisan"
+                aria-label="Danışan"
+                value={client}
+                onChange={(e) => setClient(e.target.value)}
+              >
                 <option value="">Danışan seçin…</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -300,17 +305,26 @@ export function CalendarPage() {
             onChange={(e) => setNote(e.target.value)}
             placeholder="Kısa not / gerekçe (isteğe bağlı, danışan görür)"
           />
-          <button
-            type="button"
-            disabled={busy || !picked || (!move && !client)}
-            onClick={() => void save()}
-          >
-            {picked
-              ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
-              : !move && !client
-                ? 'Önce danışan seçin'
-                : 'Ajandada boş bir yere tıklayın'}
-          </button>
+          {!move && !client ? (
+            // Danışan seçilmeden randevu verilemez: düğme listeye götürür.
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                const el = document.getElementById('randevu-danisan');
+                el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                el?.focus();
+              }}
+            >
+              Önce danışan seç
+            </button>
+          ) : (
+            <button type="button" disabled={busy || !picked} onClick={() => void save()}>
+              {picked
+                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
+                : 'Saat seç: ajandada boş bir yere tıkla'}
+            </button>
+          )}
         </div>
       )}
 

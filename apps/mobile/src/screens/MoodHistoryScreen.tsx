@@ -69,9 +69,9 @@ export function MoodHistoryScreen() {
       ListHeaderComponent={
         <View style={{ gap: 6, marginBottom: 6 }}>
           <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12}>
-            <Text style={{ color: t.accent, fontSize: 16 }}>‹ Menü</Text>
+            <Text style={{ color: t.accent, fontSize: 16 }}>‹ Geri</Text>
           </Pressable>
-          <Text style={[styles.title, { color: t.text }]}>Duygu notlarım</Text>
+          <Text style={[styles.title, { color: t.text }]}>Duygu Kartları</Text>
           <Text style={{ color: t.muted }}>Uzmanın yalnız paylaştığın notları görür.</Text>
           {loaded && rows.length === 0 && (
             <Text style={{ color: t.muted, marginTop: 8 }}>Henüz bir not yazmadın.</Text>

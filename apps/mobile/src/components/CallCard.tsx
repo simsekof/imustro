@@ -77,9 +77,16 @@ export function JoinButton({ appt, showDesktop = true }: { appt: Appt; showDeskt
             if (r.error) setError(r.error);
             else setCode(r.code ?? null);
           }}
-          style={{ alignItems: 'center', padding: 4 }}
+          style={{ alignItems: 'center', paddingVertical: 10 }}
         >
-          <Text style={{ color: '#fff', textDecorationLine: 'underline' }}>
+          <Text
+            style={{
+              color: '#fff',
+              fontSize: 17,
+              fontWeight: '700',
+              textDecorationLine: 'underline',
+            }}
+          >
             Bilgisayardan katıl
           </Text>
         </Pressable>

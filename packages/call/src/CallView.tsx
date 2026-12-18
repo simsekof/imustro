@@ -13,7 +13,7 @@ import {
   VideoPresets,
 } from 'livekit-client';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { type CallApi, elapsed, type JoinInfo, minutesLeft } from './api';
+import { type CallApi, connectError, elapsed, type JoinInfo, minutesLeft } from './api';
 import { Icon } from './icons';
 import './call.css';
 
@@ -255,13 +255,19 @@ export function CallView({ api, info, sidebar, onMessage, onEnded }: CallViewPro
           if (leaving.current) return;
           setPhase(reason === DisconnectReason.DUPLICATE_IDENTITY ? 'kicked' : 'lost');
         });
+      let cred: { url: string; token: string };
       try {
-        const cred = fresh ? { url: info.url, token: info.token } : await api.token(info.secret);
+        cred = fresh ? { url: info.url, token: info.token } : await api.token(info.secret);
+      } catch (e) {
+        // Bizim sunucumuzun mesajları zaten Türkçe ve anlaşılır.
+        setError(e instanceof Error ? e.message : 'Görüşmeye bağlanılamadı. Yeniden dene.');
+        setPhase('lost');
+        return;
+      }
+      try {
         await r.connect(cred.url, cred.token);
       } catch (e) {
-        setError(
-          e instanceof Error && !fresh ? e.message : 'Görüşmeye bağlanılamadı. Yeniden dene.',
-        );
+        setError(connectError(e));
         setPhase('lost');
         return;
       }
@@ -448,3 +454,8 @@ function Btn(p: {
     </button>
   );
 }
+
+/**
+ * Görüşme servisinin (LiveKit) İngilizce hatalarını danışana/uzmana anlaşılır
+ * Türkçeye çevirir. Teknik ayrıntı yalnız konsola yazılır (jeton ya da kod içermez).
+ */

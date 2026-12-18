@@ -39,12 +39,13 @@ import {
   greeting,
   type HomeCounts,
   homeCounts,
+  moodCardVisible,
   type TileKind,
   tileSubtitle,
   widgetSnapshot,
 } from '../lib/home';
 import { useMode } from '../lib/mode';
-import { getPrefs, setPrefs } from '../lib/prefs';
+import { getPrefs } from '../lib/prefs';
 import { pushWidget, rememberAppt, rememberCounts } from '../lib/widget';
 import { type Theme, useTheme } from '../theme';
 
@@ -84,7 +85,6 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ duygu?: string }>();
   const [s, setS] = useState<HomeState | null>(null);
-  const [hidden, setHidden] = useState(false);
   const [lastCall, setLastCall] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -126,7 +126,6 @@ export function HomeScreen() {
         shareDefault: get('client_app.mood_share_default'),
         next,
       });
-      setHidden(prefs.moodHidden);
       // Tarayıcıdaki görüşmeden "Uygulamaya dön"e basmadan döndüyse bitiş ekranına yol.
       const lc = prefs.lastCall;
       setLastCall(
@@ -164,11 +163,6 @@ export function HomeScreen() {
     }
   }, [params.duygu, s?.moods]);
 
-  async function hide() {
-    setHidden(true);
-    await setPrefs({ moodHidden: true });
-  }
-
   function emergency() {
     Alert.alert(
       'Acil durum',
@@ -184,7 +178,7 @@ export function HomeScreen() {
     );
   }
 
-  const showMood = !!s?.moodEnabled && !hidden && s.moods.length > 0;
+  const showMood = !!s && moodCardVisible(s.moodEnabled, s.moods.length);
   return (
     <>
       <ScrollView
@@ -240,6 +234,18 @@ export function HomeScreen() {
               {s.next.expert?.display_name ? ` · ${s.next.expert.display_name}` : ''}
             </Text>
             <JoinButton appt={s.next} />
+            {s.moodEnabled && (
+              // Görüşmeden önce kendi notlarına göz atması seansı daha verimli kılar.
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push('/duygular')}
+                style={styles.moodLink}
+              >
+                <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>
+                  Duygu Kartlarına Göz At ›
+                </Text>
+              </Pressable>
+            )}
           </View>
         )}
         {s?.next && !callSoon(s.next) && (
@@ -261,12 +267,7 @@ export function HomeScreen() {
 
         {showMood && s && (
           <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
-            <View style={styles.cardHead}>
-              <Text style={[styles.cardTitle, { color: t.text }]}>Bugün nasıl hissediyorsun?</Text>
-              <Pressable onPress={() => void hide()} hitSlop={10} accessibilityRole="button">
-                <Text style={{ color: t.muted, textDecorationLine: 'underline' }}>Gizle</Text>
-              </Pressable>
-            </View>
+            <Text style={[styles.cardTitle, { color: t.text }]}>Duygu Kartları</Text>
             <View style={styles.moods}>
               {s.moods.map((m) => (
                 <Pressable
@@ -283,7 +284,7 @@ export function HomeScreen() {
             </View>
             {saved && (
               <Text style={{ color: t.accent, fontWeight: '600' }}>
-                Kaydedildi. Notlarına Menü › Duygu notlarım’dan ulaşabilirsin.
+                Kaydedildi. Notlarına Menü › Duygu Kartları’ndan ulaşabilirsin.
               </Text>
             )}
           </View>
@@ -380,6 +381,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     gap: 2,
+  },
+  moodLink: {
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#ffffff33',
+    alignItems: 'center',
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile: { width: '47.5%', borderRadius: 16, padding: 14, minHeight: 118, gap: 4 },

@@ -4,6 +4,7 @@ import {
   DEFAULT_WIDGET_PREFS,
   greeting,
   homeCounts,
+  moodCardVisible,
   tileSubtitle,
   widgetSnapshot,
 } from '../src/lib/home';
@@ -118,5 +119,15 @@ describe('tekrarlı ölçek', () => {
       now,
     );
     expect(c.scales).toBe(1);
+  });
+});
+
+describe('Duygu Kartları görünürlüğü', () => {
+  it('eski "Gizle" tercihi kartı artık gizlemez', () => {
+    expect(moodCardVisible(true, 5, { moodHidden: true })).toBe(true);
+  });
+  it('klinik ayarı kapalıysa ya da duygu yoksa gizli', () => {
+    expect(moodCardVisible(false, 5, { moodHidden: false })).toBe(false);
+    expect(moodCardVisible(true, 0)).toBe(false);
   });
 });

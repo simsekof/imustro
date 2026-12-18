@@ -181,3 +181,15 @@ export function widgetSnapshot(
     url: 'imustro://',
   };
 }
+
+/**
+ * Ana ekrandaki Duygu Kartları yalnız klinik ayarıyla kapanır; danışanın eski
+ * "Gizle" tercihi (prefs.moodHidden) artık dikkate alınmaz.
+ */
+export function moodCardVisible(
+  moodEnabled: boolean,
+  moodCount: number,
+  _prefs?: { moodHidden?: boolean },
+): boolean {
+  return moodEnabled && moodCount > 0;
+}
