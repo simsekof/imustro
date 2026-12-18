@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMode } from '../lib/mode';
 import { supabase } from '../lib/supabase';
@@ -74,6 +74,7 @@ export function MenuScreen() {
             hint="Yazdıkların ve paylaşım durumu"
             onPress={() => router.push('/duygular')}
           />
+          <PhoneCard t={t} />
           <MenuItem
             t={t}
             label="Widget'ım"
@@ -90,6 +91,70 @@ export function MenuScreen() {
         <Text style={[styles.label, { color: t.error }]}>Çıkış yap</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+/** Telefonum: kliniğin (ve sekreterin) randevu için ulaşabileceği numara. */
+function PhoneCard({ t }: { t: Theme }) {
+  const { me } = useMode();
+  const [phone, setPhone] = useState('');
+  const [saved, setSaved] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    void supabase
+      .from('client_contacts')
+      .select('phone')
+      .eq('client_id', me)
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        const p = (data as { phone: string } | null)?.phone ?? '';
+        setPhone(p);
+        setSaved(p);
+      });
+  }, [me]);
+  async function save() {
+    const { error } = await supabase.rpc('set_my_phone', { p_phone: phone });
+    setMsg(error ? 'Numara kaydedilemedi. Örnek: +90 555 123 45 67' : 'Kaydedildi.');
+    if (!error) setSaved(phone.trim());
+  }
+  return (
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line, gap: 8 }]}>
+      <Text style={[styles.label, { color: t.text }]}>Telefonum</Text>
+      <Text style={{ color: t.muted }}>
+        Kliniğin randevu için sana ulaşabileceği numara. Boş bırakırsan silinir.
+      </Text>
+      <TextInput
+        value={phone}
+        onChangeText={(v) => {
+          setPhone(v);
+          setMsg(null);
+        }}
+        keyboardType="phone-pad"
+        maxLength={24}
+        placeholder="+90 5xx xxx xx xx"
+        placeholderTextColor={t.muted}
+        accessibilityLabel="Telefon numaran"
+        style={{
+          borderWidth: 1,
+          borderColor: t.line,
+          borderRadius: 10,
+          padding: 10,
+          color: t.text,
+        }}
+      />
+      {phone.trim() !== (saved ?? '') && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void save()}
+          style={{ backgroundColor: t.accent, borderRadius: 10, padding: 10, alignItems: 'center' }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '700' }}>Kaydet</Text>
+        </Pressable>
+      )}
+      {msg && <Text style={{ color: t.muted }}>{msg}</Text>}
+    </View>
   );
 }
 

@@ -2433,3 +2433,145 @@ details.manage > summary {
   padding: 0;
   text-decoration: underline;
 }
+
+/* ===== Sekreter panosu, odalar ===== */
+.seg {
+  display: inline-flex;
+  background: #e6eae7;
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.seg > button {
+  background: transparent;
+  color: var(--ink, #161a18);
+  border: 0;
+  padding: 7px 13px;
+  border-radius: 9px;
+  font-weight: 600;
+}
+.seg > button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--brand);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+}
+.board-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .board-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.board-grid-wrap {
+  overflow-x: auto;
+}
+.board-grid {
+  display: grid;
+  gap: 0 8px;
+}
+.board-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 10px;
+}
+.board-hours span {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+}
+.board-col {
+  position: relative;
+  border-left: 1px solid var(--line);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px);
+}
+.board-ev {
+  position: absolute;
+  left: 4px;
+  right: 2px;
+  border-radius: 10px;
+  padding: 5px 9px;
+  text-align: left;
+  color: var(--ink, #161a18);
+  border: 0;
+  overflow: hidden;
+  font-weight: 400;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.board-ev b,
+.board-ev span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.board-ev.on {
+  background: var(--brand);
+  color: #fff;
+}
+.board-ev.done {
+  opacity: 0.6;
+}
+.board-ev.pending {
+  background: #fff;
+  border: 2px dashed #c08a2e;
+  color: #6b4700;
+}
+.board-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.slot-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slot-grid button {
+  padding: 6px 10px;
+}
+.desk-row {
+  display: grid;
+  grid-template-columns: 36px 1.2fr 1fr 1.2fr 1fr 1.3fr;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.desk-head {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.lock-note {
+  background: var(--soft, #ebf2ee);
+  border: 0;
+  align-items: center;
+}
+.list-row {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.perm-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+fieldset.seg {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}

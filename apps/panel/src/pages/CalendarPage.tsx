@@ -57,6 +57,32 @@ export function CalendarPage() {
   const [proposal, setProposal] = useState<ApptRequest | null>(null);
   const [intake, setIntake] = useState<{ id: string; name: string; when: string } | null>(null);
   const [reqKey, setReqKey] = useState(0);
+  // Yer ve oda (klinikte oda yoksa sorulmaz).
+  const [rooms, setRooms] = useState<{ id: string; name: string }[]>([]);
+  const [place, setPlace] = useState<'in_person' | 'online_clinic' | 'online_out'>('online_clinic');
+  const [room, setRoom] = useState('');
+  useEffect(() => {
+    if (!ws || !me) return;
+    void supabase
+      .from('rooms')
+      .select('id, name')
+      .eq('workspace_id', ws)
+      .eq('active', true)
+      .order('sort')
+      .then(({ data }) => setRooms((data ?? []) as { id: string; name: string }[]));
+    void supabase
+      .from('expert_room_prefs')
+      .select('online_onsite')
+      .eq('workspace_id', ws)
+      .eq('expert_id', me)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data && !(data as { online_onsite: boolean }).online_onsite) setPlace('online_out');
+      });
+  }, [ws, me]);
+  const roomsOn = rooms.length > 0;
+  const placeMode = place === 'in_person' ? 'in_person' : 'online';
+  const placeOnsite = place !== 'online_out';
   const reqParam = params.get('istek');
   useEffect(() => {
     if (!reqParam) return;
@@ -170,12 +196,15 @@ export function CalendarPage() {
         p_days: n,
         p_any: true,
         ...(move ? { p_except: move.id } : {}),
+        ...(roomsOn && booking && !move && !proposal
+          ? { p_mode: placeMode, p_onsite: placeOnsite }
+          : {}),
       })
       .then(({ data, error }) => {
         if (error) setError(error.message);
         setSlots((data ?? []) as string[]);
       });
-  }, [active, ws, me, dur, start, move]);
+  }, [active, ws, me, dur, start, move, roomsOn, booking, proposal, placeMode, placeOnsite]);
 
   const free = useMemo(() => {
     if (!active || !dur) return undefined;
@@ -223,6 +252,9 @@ export function CalendarPage() {
             p_starts_at: picked,
             p_duration: dur,
             p_note: note.trim(),
+            p_mode: placeMode,
+            p_onsite: roomsOn ? placeOnsite : null,
+            p_room_id: roomsOn && placeOnsite && room ? room : null,
           });
     setBusy(false);
     if (error) return setError(error.message);
@@ -317,8 +349,57 @@ export function CalendarPage() {
               ))}
             </div>
           )}
+          {!move && !proposal && (
+            <div className="row">
+              <fieldset className="seg" aria-label="Görüşme türü">
+                <button
+                  type="button"
+                  aria-pressed={place === 'in_person'}
+                  onClick={() => setPlace('in_person')}
+                >
+                  Yüz yüze
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={place !== 'in_person'}
+                  onClick={() => setPlace(place === 'in_person' ? 'online_clinic' : place)}
+                >
+                  Çevrim içi
+                </button>
+              </fieldset>
+              {roomsOn && place !== 'in_person' && (
+                <fieldset className="seg" aria-label="Nereden bağlanacaksın">
+                  <button
+                    type="button"
+                    aria-pressed={place === 'online_clinic'}
+                    onClick={() => setPlace('online_clinic')}
+                  >
+                    Klinikten
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={place === 'online_out'}
+                    onClick={() => setPlace('online_out')}
+                  >
+                    Dışarıdan
+                  </button>
+                </fieldset>
+              )}
+              {roomsOn && placeOnsite && (
+                <select aria-label="Oda" value={room} onChange={(e) => setRoom(e.target.value)}>
+                  <option value="">Oda: otomatik (boş olan)</option>
+                  {rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
           <p className="muted" style={{ margin: 0 }}>
-            Gri olanlar diğer görüşmeler, kesikli alanlar boş saatler.
+            Gri olanlar diğer görüşmeler, kesikli alanlar boş saatler
+            {roomsOn && placeOnsite && !move && !proposal ? ' (yalnız boş oda olan saatler)' : ''}.
           </p>
           <input
             value={note}

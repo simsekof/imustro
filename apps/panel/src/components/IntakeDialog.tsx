@@ -13,12 +13,15 @@ export function IntakeDialog({
   clientName,
   when,
   onClose,
+  forDesk = false,
 }: {
   appointmentId: string;
   workspaceId: string;
   clientName: string;
   when: string;
   onClose: (sent: number) => void;
+  /** Sekreter: yalnız uzmanın listesi gönderilir, başka form eklenmez. */
+  forDesk?: boolean;
 }) {
   const [items, setItems] = useState<IntakeItem[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -69,8 +72,9 @@ export function IntakeDialog({
         <span className="chip">Randevu verildi · {when}</span>
         <h2>{clientName} adlı danışana görüşmeden önce bilgi formu göndermek ister misiniz?</h2>
         <p className="muted" style={{ margin: 0 }}>
-          Bu, danışanla ilk randevun. Danışan formu telefonundan doldurur; yanıtları görüşmeden önce
-          okursun.
+          {forDesk
+            ? 'Bu, danışanın bu uzmanla ilk randevusu. Uzmanın listesindeki formlar gönderilir; yanıtları yalnız uzman görür.'
+            : 'Bu, danışanla ilk randevun. Danışan formu telefonundan doldurur; yanıtları görüşmeden önce okursun.'}
         </p>
         <div className="pick-list">
           {shown.map((i) => (
@@ -84,9 +88,13 @@ export function IntakeDialog({
               <span className="muted">· {i.purpose === 'exercise' ? 'Form' : 'Ölçek'}</span>
             </label>
           ))}
-          {shown.length === 0 && <p className="muted">Listen boş. Aşağıdan ekleyebilirsin.</p>}
+          {shown.length === 0 && (
+            <p className="muted">
+              {forDesk ? 'Uzmanın listesi boş.' : 'Listen boş. Aşağıdan ekleyebilirsin.'}
+            </p>
+          )}
         </div>
-        {choices === null ? (
+        {forDesk ? null : choices === null ? (
           <button
             type="button"
             className="link"
@@ -113,9 +121,11 @@ export function IntakeDialog({
             ))}
           </select>
         )}
-        <p className="muted" style={{ margin: 0 }}>
-          Her seferinde sorulmasın mı? Ayarlarım'dan "Kendiliğinden gönder" seçebilirsin.
-        </p>
+        {!forDesk && (
+          <p className="muted" style={{ margin: 0 }}>
+            Her seferinde sorulmasın mı? Ayarlarım'dan "Kendiliğinden gönder" seçebilirsin.
+          </p>
+        )}
         {error && <p className="error">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="secondary" onClick={() => onClose(0)}>

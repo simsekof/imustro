@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 interface InviteInfo {
   type: 'member' | 'org';
   kind: 'clinic' | 'solo' | 'platform';
-  role: 'owner' | 'admin' | 'expert' | 'client';
+  role: 'owner' | 'admin' | 'expert' | 'secretary' | 'client';
   workspace?: string;
   name?: string;
 }
@@ -92,6 +92,12 @@ export function JoinPage() {
               )
             }
           />
+        )}
+        {info?.role === 'secretary' && (
+          <p className="muted">
+            Sekreter olarak randevuları yönetirsiniz; terapi bilgilerini görmezsiniz. İlk girişte
+            gizlilik taahhüdünü onaylamanız istenir.
+          </p>
         )}
         {info?.role === 'client' && (
           <p className="muted">Danışanlar katıldıktan sonra mobil uygulamayı kullanır.</p>

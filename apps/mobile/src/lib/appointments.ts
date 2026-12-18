@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 export * from './apptLogic';
 
 const COLS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, created_at)';
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, room:rooms(name), client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, created_at)';
 
 /** Kendi randevuları (danışan ya da uzman olarak); RLS süzer. */
 export async function loadAppointments(o: {
@@ -36,6 +36,8 @@ export async function loadSlots(o: {
   days?: number;
   except?: string;
   any?: boolean;
+  /** Danışan randevu isterken: oda gerekiyorsa yalnız boş oda olan saatler. */
+  mode?: 'online' | 'in_person';
 }): Promise<string[]> {
   const ymd = `${o.from.getFullYear()}-${String(o.from.getMonth() + 1).padStart(2, '0')}-${String(o.from.getDate()).padStart(2, '0')}`;
   const { data, error } = await supabase.rpc('available_slots', {
@@ -46,6 +48,7 @@ export async function loadSlots(o: {
     p_days: o.days ?? 14,
     ...(o.except ? { p_except: o.except } : {}),
     p_any: !!o.any,
+    ...(o.mode ? { p_mode: o.mode } : {}),
   });
   if (error) throw error;
   return (data ?? []) as string[];

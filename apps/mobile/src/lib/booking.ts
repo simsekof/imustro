@@ -70,6 +70,7 @@ export async function requestAppointment(o: {
   startsAt: string;
   duration: number;
   note: string;
+  mode: 'online' | 'in_person';
 }): Promise<{ kind: 'request' | 'appointment'; id: string }> {
   const { data, error } = await supabase.rpc('request_appointment', {
     p_workspace_id: o.workspaceId,
@@ -77,6 +78,7 @@ export async function requestAppointment(o: {
     p_starts_at: o.startsAt,
     p_duration: o.duration,
     p_note: o.note,
+    p_mode: o.mode,
   });
   if (error) throw error;
   return data as { kind: 'request' | 'appointment'; id: string };

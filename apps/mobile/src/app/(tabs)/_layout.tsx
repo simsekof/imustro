@@ -4,6 +4,7 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import { useAuth } from '../../auth/AuthProvider';
 import { useMode } from '../../lib/mode';
 import { isConfigured } from '../../lib/supabase';
+import { DeskOnlyScreen } from '../../screens/DeskOnlyScreen';
 import { LoginScreen } from '../../screens/LoginScreen';
 import { useTheme } from '../../theme';
 
@@ -18,7 +19,7 @@ type IconBase = 'home' | 'document-text' | 'people' | 'calendar' | 'chatbubble' 
 export default function TabsLayout() {
   const t = useTheme();
   const { loading, session } = useAuth();
-  const { mode, unread, messagesOn } = useMode();
+  const { mode, unread, messagesOn, deskOnly } = useMode();
   if (!isConfigured) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
@@ -36,6 +37,7 @@ export default function TabsLayout() {
     );
   }
   if (!session) return <LoginScreen />;
+  if (deskOnly) return <DeskOnlyScreen />;
   const expert = mode === 'expert';
   // Çizgi simgeler (Ionicons, Expo Go'da hazır); seçili sekmede dolu hâli.
   const icon = (name: IconBase) => ({

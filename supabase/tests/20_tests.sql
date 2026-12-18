@@ -1208,4 +1208,151 @@ select t.throws(format('select public.respond_appointment_request(%L, true)', :'
 select t.throws($$select public.set_my_setting('$$ || :'WA'::text || $$', 'booking.client_max_open', '9')$$, 'sınır dışı değer reddedilir');
 rollback;
 
+-- ===== Sekreter, danışan telefonu, görüşme odaları =====
+\set SE '''00000000-0000-4000-a000-0000000000f1'''
+\set E2 '''00000000-0000-4000-a000-0000000000e2'''
+begin;
+select t.as_user(:OA);
+reset role;
+insert into auth.users (id, email) values (:SE, 'sekreter.a@test.invalid'), (:E2, 'uzman2.a@test.invalid');
+insert into public.workspace_members (workspace_id, user_id, role) values (:WA, :SE, 'secretary'), (:WA, :E2, 'expert');
+insert into public.experts (user_id, title_code, status) values (:E2, 'clinical_psychologist', 'verified');
+select t.ok((select all_experts and perms = '{}' from public.secretary_scopes where secretary_id = :SE), 'sekreter katılınca tüm uzmanlara bakar');
+select t.as_user(:SE);
+select t.throws(format('select public.book_appointment(%L, %L, now() + interval ''4 days'', 50, '''', %L)', :WA, :C1, :E), 'gizlilik taahhüdü onaylanmadan sekreter işlem yapamaz');
+select t.ok(not (public.secretary_home(:WA) ->> 'accepted')::boolean, 'taahhüt bekleniyor');
+select public.accept_secretary_terms(:WA);
+select t.as_user(:C1);
+select t.throws(format('select public.accept_secretary_terms(%L)', :WA), 'sekreter olmayan taahhüt veremez');
+-- Odası olmayan alan: eskisi gibi
+select t.as_user(:E);
+select public.set_availability(:WA, '[{"weekday":1,"start":"00:00","end":"23:45"},{"weekday":2,"start":"00:00","end":"23:45"},{"weekday":3,"start":"00:00","end":"23:45"},{"weekday":4,"start":"00:00","end":"23:45"},{"weekday":5,"start":"00:00","end":"23:45"},{"weekday":6,"start":"00:00","end":"23:45"},{"weekday":7,"start":"00:00","end":"23:45"}]');
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '2 days', 50, 'gizli randevu notu') as sa1 \gset
+select t.ok((select room_id is null and onsite is null from public.appointments where id = :'sa1'), 'odası olmayan alanda oda ve yer boş kalır');
+select public.save_session_note(:'sa1', 'Gizli seans notu');
+select public.set_my_messaging(:WA, true);
+select public.send_message(:WA, :C1, 'gizli mesaj');
+select t.as_user(:C1);
+insert into public.mood_entries (mood, note, shared) values ('sad', 'paylaşılan duygu', true);
+select public.submit_assessment(:IV, :ANS::jsonb, :ASG);
+-- Sekreter terapi verisini hiçbir yoldan okuyamaz
+select t.as_user(:SE);
+select t.ok((select count(*) from public.appointments) = 0, 'sekreter randevu tablosunu doğrudan okuyamaz');
+select t.ok((select count(*) from public.appointment_events) = 0, 'sekreter randevu notlarını okuyamaz');
+select t.ok((select count(*) from public.appointment_requests) = 0, 'sekreter istek notlarını okuyamaz');
+select t.ok((select count(*) from public.session_notes) = 0, 'sekreter görüşme notunu okuyamaz');
+select t.ok((select count(*) from public.session_note_audio) = 0, 'sekreter sesli notu okuyamaz');
+select t.ok((select count(*) from public.assessment_responses) = 0, 'sekreter ölçek yanıtını okuyamaz');
+select t.ok((select count(*) from public.assignments) = 0, 'sekreter atamaları okuyamaz');
+select t.ok((select count(*) from public.mood_entries) = 0, 'sekreter duygu kartlarını okuyamaz');
+select t.ok((select count(*) from public.messages) = 0, 'sekreter mesajları okuyamaz');
+select t.ok((select count(*) from public.enrollments) = 0, 'sekreter programı okuyamaz');
+select t.ok((select count(*) from public.client_contacts) = 0, 'sekreter telefon tablosunu doğrudan okuyamaz');
+select t.throws(format('select public.create_call_code(%L)', :'sa1'), 'sekreter görüşmeye katılamaz');
+select t.throws(format('select public.save_session_note(%L, %L)', :'sa1', 'x'), 'sekreter not yazamaz');
+select t.ok((select count(*) = 1 from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'sa1'), 'sekreter ajandada randevuyu görür');
+select t.ok((select count(*) = 2 from jsonb_array_elements(public.secretary_home(:WA) -> 'experts')), 'sekreter baktığı uzmanları görür');
+-- Telefon
+select public.set_client_phone(:WA, :C1, '+90 555 000 00 00');
+select t.ok((select phone = '+90 555 000 00 00' from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'sa1'), 'yetkili sekreter telefonu görür');
+select t.as_user(:C1);
+select t.ok((select count(*) = 1 from public.client_contacts), 'danışan kendi telefonunu görür');
+select t.ok(public.set_my_phone('+90 555 111 11 11') = 1, 'danışan kendi telefonunu düzeltir');
+select t.as_user(:E);
+select t.ok((select phone = '+90 555 111 11 11' from public.client_contacts where client_id = :C1), 'uzman danışanının telefonunu görür');
+select t.as_user(:C2);
+select t.ok((select count(*) from public.client_contacts) = 0, 'başka danışan telefonu göremez');
+select t.as_user(:OB);
+select t.ok((select count(*) from public.client_contacts) = 0, 'başka klinik telefonu göremez');
+select t.throws(format('select * from public.agenda_board(%L, now(), now() + interval ''1 day'')', :WA), 'başka klinik ajandayı göremez');
+-- Başka kliniğe erişim yok
+select t.as_user(:SE);
+select t.throws(format('select * from public.agenda_board(%L, now(), now() + interval ''1 day'')', :WB), 'sekreter başka kliniğin ajandasını göremez');
+select t.throws(format('select * from public.secretary_clients(%L)', :WB), 'sekreter başka kliniğin danışanlarını göremez');
+select t.ok((select count(*) from public.secretary_clients(:WA)) = 2, 'sekreter klinik danışanlarını görür');
+-- Sekreter randevu verir, erteler, geldi/gelmedi işaretler
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '3 days', 50, '', :E) as sa2 \gset
+select t.ok((select created_by_name is not distinct from (select display_name from public.profiles where id = :SE)
+             from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'sa2'), 'kimin verdiği görünür');
+select public.reschedule_appointment(:'sa2', date_trunc('hour', now()) + interval '3 days 2 hours');
+select t.ok((select count(*) = 1 from public.agenda_board(:WA, now(), now() + interval '7 days') b
+             where b.id = :'sa2' and b.starts_at = date_trunc('hour', now()) + interval '3 days 2 hours'), 'sekreter erteler');
+-- Yetki kapatma: sekreter düzeyi ve uzman düzeyi
+select t.as_user(:OA);
+select public.set_secretary_scope(:WA, :SE, true, '{}', '{"cancel":false,"phone":false}');
+select t.as_user(:SE);
+select t.throws(format('select public.cancel_appointment(%L)', :'sa2'), 'iptal yetkisi kapalıysa sunucu reddeder');
+select t.ok((select phone is null from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'sa1'), 'telefon yetkisi kapalıysa numara gelmez');
+select t.as_user(:OA);
+select public.set_secretary_scope(:WA, :SE, true, '{}', '{}');
+select t.as_user(:E);
+select public.set_my_secretary_limits(:WA, '{"cancel":false}');
+select t.as_user(:SE);
+select t.throws(format('select public.cancel_appointment(%L)', :'sa2'), 'uzman kapatınca sekreter iptal edemez');
+select t.as_user(:E);
+select public.set_my_secretary_limits(:WA, '{}');
+select t.throws($$select public.set_my_secretary_limits('00000000-0000-4000-d000-00000000000a', '{"x":true}')$$, 'bilinmeyen yetki reddedilir');
+select t.as_user(:SE);
+select public.cancel_appointment(:'sa2');
+-- Kapsam dışı uzman
+select t.as_user(:OA);
+select public.set_secretary_scope(:WA, :SE, false, array[:E2]::uuid[], '{}');
+select t.as_user(:SE);
+select t.ok((select count(*) from public.agenda_board(:WA, now(), now() + interval '7 days')) = 0, 'kapsam dışı uzmanın randevuları görünmez');
+select t.throws(format('select public.book_appointment(%L, %L, now() + interval ''4 days'', 50, '''', %L)', :WA, :C1, :E), 'kapsam dışı uzmana randevu verilemez');
+select t.throws(format('select * from public.available_slots(%L, %L, 50)', :E, :WA), 'kapsam dışı uzmanın takvimi görünmez');
+select t.throws(format('select public.set_client_phone(%L, %L, %L)', :WA, :C1, '+90 555 222 22 22'), 'kapsam dışı danışanın telefonu değiştirilemez');
+select t.ok((select count(*) from public.secretary_clients(:WA)) = 1, 'kapsam dışı danışan listede görünmez');
+select t.throws(format('select public.set_secretary_scope(%L, %L, true, ''{}'', ''{}'')', :WA, :SE), 'sekreter kendi kapsamını değiştiremez');
+select t.as_user(:OA);
+select public.set_secretary_scope(:WA, :SE, true, '{}', '{}');
+-- Odalar: dört durum
+select (public.save_room(:WA, null, 'Oda 1') ->> 'id') as r1 \gset
+select t.as_user(:SE);
+select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '5 days', 50, '', :E, 'in_person') as ra1 \gset
+select t.ok((select room_id = :'r1'::uuid and onsite from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'ra1'), 'yüz yüze: oda verilir');
+select t.throws(format('select public.book_appointment(%L, %L, %L::timestamptz, 50, '''', %L, ''in_person'')', :WA, :C2, date_trunc('hour', now()) + interval '5 days 30 minutes', :E2), 'aynı oda iki kez verilmez');
+select public.book_appointment(:WA, :C2, date_trunc('hour', now()) + interval '5 days 30 minutes', 50, '', :E2, 'online', null, false) as ra2 \gset
+select t.ok((select room_id is null and not onsite from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'ra2'), 'çevrim içi + uzman dışarıda: oda gerekmez');
+select t.throws(format('select public.set_appointment_place(%L, ''online'', true)', :'ra2'), 'uzman klinikteyse ve oda yoksa reddedilir');
+select t.as_user(:OA);
+select (public.save_room(:WA, null, 'Oda 2', '', '[]', true, 1) ->> 'id') as r2 \gset
+select t.as_user(:SE);
+select public.set_appointment_place(:'ra2', 'online', true);
+select t.ok((select room_id = :'r2'::uuid and onsite from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'ra2'), 'çevrim içi + uzman klinikte: oda verilir');
+select t.throws(format('select public.set_appointment_place(%L, ''online'', true, %L)', :'ra2', :'r1'), 'seçilen dolu oda reddedilir');
+select public.book_appointment(:WA, :C2, date_trunc('hour', now()) + interval '6 days', 50, '', :E2) as ra3 \gset
+select t.ok((select room_id is not null and onsite from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'ra3'), 'uzman alışkanlığı varsayılan: klinikte');
+select t.as_user(:E2);
+select public.set_expert_room_prefs(:WA, :E2, :'r2', false);
+select t.throws(format('select public.set_expert_room_prefs(%L, %L, null, true)', :WA, :E), 'uzman başkasının tercihini değiştiremez');
+select t.as_user(:SE);
+select public.book_appointment(:WA, :C2, date_trunc('hour', now()) + interval '6 days 3 hours', 50, '', :E2) as ra4 \gset
+select t.ok((select room_id is null and not onsite from public.agenda_board(:WA, now(), now() + interval '7 days') b where b.id = :'ra4'), 'uzman "dışarıdan bağlanırım" derse oda verilmez');
+-- Bekleyen istek odayı tutar
+select t.as_user(:OA);
+select public.save_room(:WA, :'r2', 'Oda 2', '', '[]', false, 1);
+select public.cancel_appointment(:'sa1');
+select public.cancel_appointment(:'ra1');
+select t.as_user(:C1);
+select s as rslot from public.available_slots(:E, :WA, 50, current_date + 8, 1, null, false, 'in_person') s limit 1 \gset
+select (public.request_appointment(:WA, :E, :'rslot', 50, '', 'in_person') ->> 'id') as rq \gset
+select t.as_user(:SE);
+select t.ok((select count(*) = 1 from public.board_requests(:WA) where id = :'rq' and room_id = :'r1'::uuid), 'istek odayı ayırır, sekreter isteği görür');
+select t.throws(format('select public.book_appointment(%L, %L, %L, 50, '''', %L, ''in_person'')', :WA, :C2, :'rslot', :E2), 'bekleyen istek odayı tutar');
+select public.respond_appointment_request(:'rq', true) as rqa \gset
+select t.ok((select room_id = :'r1'::uuid from public.agenda_board(:WA, now(), now() + interval '15 days') b where b.id = :'rqa'), 'sekreter isteği onaylar, oda korunur');
+select t.as_user(:C1);
+select t.ok((select r.name = 'Oda 1' from public.appointments a join public.rooms r on r.id = a.room_id where a.id = :'rqa'), 'danışan yüz yüze randevunun odasını görür');
+select t.as_user(:OA);
+select t.ok(public.delete_room(:'r1') = 'deactivated', 'geçmişi olan oda silinmez, pasif olur');
+select t.as_user(:SE);
+select t.throws(format('select public.save_room(%L, null, %L)', :WA, 'Oda 3'), 'sekreter oda ekleyemez');
+select t.ok(public.create_client_invite(:WA) is not null, 'sekreter yeni danışan davet kodu üretir');
+select t.as_user(:OA);
+select public.set_secretary_scope(:WA, :SE, true, '{}', '{"clients":false}');
+select t.as_user(:SE);
+select t.throws(format('select public.create_client_invite(%L)', :WA), 'klinik kapatınca sekreter danışan ekleyemez');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

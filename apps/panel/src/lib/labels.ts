@@ -4,6 +4,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   owner: 'Sahip',
   admin: 'Yönetici',
   expert: 'Uzman',
+  secretary: 'Sekreter',
   client: 'Danışan',
 };
 

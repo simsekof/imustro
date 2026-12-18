@@ -450,6 +450,18 @@ export const SETTINGS = {
     max: 60,
     scopes: ['expert', 'workspace', 'global'],
   },
+  'rooms.buffer_minutes': {
+    type: 'int',
+    category: 'sessions',
+    group: 'Görüşme odaları',
+    label: 'Oda için seanslar arası boşluk',
+    description: 'Aynı odada iki görüşme arasında boş kalacak süre (temizlik, hazırlık).',
+    unit: 'minute',
+    default: 10,
+    min: 0,
+    max: 60,
+    scopes: ['workspace', 'global'],
+  },
   'intake.mode': {
     type: 'enum',
     category: 'sessions',

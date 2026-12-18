@@ -11,7 +11,7 @@ import { z } from 'zod';
  * Roller çalışma alanı (klinik) başınadır: bir kişi A kliniğinde danışan,
  * B'de uzman olabilir. Platform (Imustro) yöneticiliği ayrı bir bayraktır.
  */
-export const ROLES = ['owner', 'admin', 'expert', 'client'] as const;
+export const ROLES = ['owner', 'admin', 'expert', 'secretary', 'client'] as const;
 export const Role = z.enum(ROLES);
 export type Role = z.infer<typeof Role>;
 

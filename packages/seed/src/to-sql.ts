@@ -50,6 +50,7 @@ out.push(
 );
 out.push(insert('public.workspace_members', s.memberships));
 out.push(insert('public.workspace_invites', s.invites));
+out.push(insert('public.rooms', s.rooms));
 out.push(insert('public.expert_titles', s.expertTitles));
 out.push(insert('public.tracks', s.tracks));
 out.push(insert('public.price_items', s.priceItems));

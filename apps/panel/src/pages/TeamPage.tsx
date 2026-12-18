@@ -2,6 +2,7 @@ import type { Role } from '@imustro/shared';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmButton } from '../components/ConfirmButton';
+import { SecretaryScopes } from '../components/SecretaryScopes';
 import { Avatar, IconBadge, PageHead } from '../components/ui';
 import { type ClinicWeek, loadClinicWeek } from '../lib/clinicStats';
 import { fmtDate, ROLE_LABEL } from '../lib/labels';
@@ -27,7 +28,7 @@ interface Invite {
   created_at: string;
 }
 
-const INVITABLE: readonly Role[] = ['client', 'expert', 'admin'];
+const INVITABLE: readonly Role[] = ['client', 'expert', 'secretary', 'admin'];
 
 const inviteState = (i: Invite): { label: string; usable: boolean } => {
   if (i.expires_at && new Date(i.expires_at) <= new Date())
@@ -168,6 +169,17 @@ export function TeamPage() {
             people={staff}
             onChanged={load}
           />
+          {wsId && (
+            <SecretaryScopes
+              workspaceId={wsId}
+              secretaries={members
+                .filter((m) => m.role === 'secretary' && m.status === 'active')
+                .map((m) => ({ id: m.user_id, name: m.display_name }))}
+              experts={members
+                .filter((m) => m.role === 'expert' && m.status === 'active')
+                .map((m) => ({ id: m.user_id, name: m.display_name }))}
+            />
+          )}
         </>
       )}
 
@@ -302,7 +314,7 @@ function OrgInvites() {
   );
 }
 
-const ROLE_ORDER: Role[] = ['owner', 'admin', 'expert', 'client'];
+const ROLE_ORDER: Role[] = ['owner', 'admin', 'expert', 'secretary', 'client'];
 
 function InviteForm({
   workspaceId,

@@ -1,15 +1,18 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { Layout } from './components/Layout';
 import { isConfigured } from './lib/supabase';
-import { NAV, PANEL_ROLES } from './nav';
+import { isStaff, NAV, PANEL_ROLES } from './nav';
+import { BoardPage } from './pages/BoardPage';
 import { BrandPage } from './pages/BrandPage';
 import { CalendarPage } from './pages/CalendarPage';
 import { CallPage } from './pages/CallPage';
 import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { ComingSoon } from './pages/ComingSoon';
+import { DeskClientsPage } from './pages/DeskClientsPage';
+import { DeskRequestsPage } from './pages/DeskRequestsPage';
 import { ExerciseFormEditorPage } from './pages/ExerciseFormEditorPage';
 import { HomePage } from './pages/HomePage';
 import { InstrumentEditorPage } from './pages/InstrumentEditorPage';
@@ -23,6 +26,7 @@ import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
 import { ResponsePage } from './pages/ResponsePage';
+import { RoomsPage } from './pages/RoomsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TeamPage } from './pages/TeamPage';
 import { WeekPage } from './pages/WeekPage';
@@ -39,6 +43,10 @@ const PAGES: Record<string, ReactNode> = {
   '/ayarlarim': <MySettingsPage />,
   '/takvim': <CalendarPage />,
   '/mesajlar': <MessagesPage />,
+  '/pano': <BoardPage />,
+  '/istekler': <DeskRequestsPage />,
+  '/danisan-listesi': <DeskClientsPage />,
+  '/odalar': <RoomsPage />,
 };
 
 function Gate() {
@@ -69,7 +77,9 @@ function Gate() {
             }
           />
         ))}
-        {roles.some((r) => PANEL_ROLES.includes(r)) && (
+        {/* Yalnız sekreter olan biri ana sayfada panoyu görür. */}
+        {!isStaff(roles) && <Route path="/" element={<Navigate to="/pano" replace />} />}
+        {isStaff(roles) && (
           <>
             <Route path="/olcekler/:id" element={<InstrumentEditorPage />} />
             <Route path="/danisanlar/:id" element={<ClientDetailPage />} />

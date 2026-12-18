@@ -254,6 +254,7 @@ export function ClientDetailPage() {
                 ? `Sıradaki görüşme: ${fmtWhen(nextAppt.starts_at)} · ${nextAppt.duration_min} dk`
                 : 'Planlı görüşme yok'}
             </span>
+            {wsId && clientId && <ClientPhone workspaceId={wsId} clientId={clientId} />}
           </div>
         </div>
         <div className="row">
@@ -766,5 +767,60 @@ function AssignmentTable({ rows, onChanged }: { rows: AssignmentRow[]; onChanged
         </tbody>
       </table>
     </>
+  );
+}
+
+/** Danışanın telefonu (ayrı tablo; danışan kendisi, uzmanı, yönetici ve yetkili sekreter). */
+function ClientPhone({ workspaceId, clientId }: { workspaceId: string; clientId: string }) {
+  const [phone, setPhone] = useState<string | null>(null);
+  const [edit, setEdit] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void supabase
+      .from('client_contacts')
+      .select('phone')
+      .eq('workspace_id', workspaceId)
+      .eq('client_id', clientId)
+      .maybeSingle()
+      .then(({ data }) => setPhone((data as { phone: string } | null)?.phone ?? null));
+  }, [workspaceId, clientId]);
+  async function save() {
+    const { error: e } = await supabase.rpc('set_client_phone', {
+      p_workspace_id: workspaceId,
+      p_client_id: clientId,
+      p_phone: edit ?? '',
+    });
+    if (e) return setError(e.message);
+    setPhone(edit?.trim() || null);
+    setEdit(null);
+    setError(null);
+  }
+  if (edit !== null)
+    return (
+      <div className="row">
+        <input
+          value={edit}
+          inputMode="tel"
+          maxLength={24}
+          aria-label="Telefon"
+          placeholder="+90 5xx xxx xx xx"
+          onChange={(e) => setEdit(e.target.value)}
+        />
+        <button type="button" onClick={() => void save()}>
+          Kaydet
+        </button>
+        <button type="button" className="link" onClick={() => setEdit(null)}>
+          Vazgeç
+        </button>
+        {error && <span className="error">{error}</span>}
+      </div>
+    );
+  return (
+    <div className="muted">
+      {phone ? <a href={`tel:${phone.replace(/[^+0-9]/g, '')}`}>☎ {phone}</a> : 'Telefon yok'}{' '}
+      <button type="button" className="link" onClick={() => setEdit(phone ?? '')}>
+        {phone ? 'Düzelt' : 'Ekle'}
+      </button>
+    </div>
   );
 }

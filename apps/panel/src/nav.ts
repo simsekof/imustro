@@ -18,6 +18,21 @@ export interface NavItem {
 export const NAV: readonly NavItem[] = [
   { path: '/', label: 'Genel bakış', roles: STAFF_ROLES, icon: 'home', group: 'Günlük' },
   { path: '/takvim', label: 'Ajanda', roles: STAFF_ROLES, icon: 'calendar', group: 'Günlük' },
+  {
+    path: '/pano',
+    label: 'Randevu panosu',
+    roles: ['owner', 'admin', 'secretary'],
+    icon: 'calendar',
+    group: 'Günlük',
+  },
+  { path: '/istekler', label: 'İstekler', roles: ['secretary'], icon: 'bell', group: 'Günlük' },
+  {
+    path: '/danisan-listesi',
+    label: 'Danışanlar',
+    roles: ['secretary'],
+    icon: 'users',
+    group: 'Günlük',
+  },
   { path: '/danisanlar', label: 'Danışanlar', roles: STAFF_ROLES, icon: 'users', group: 'Günlük' },
   { path: '/mesajlar', label: 'Mesajlar', roles: STAFF_ROLES, icon: 'message', group: 'Günlük' },
   {
@@ -41,6 +56,14 @@ export const NAV: readonly NavItem[] = [
     icon: 'team',
     group: 'Klinik',
   },
+  {
+    path: '/odalar',
+    label: 'Görüşme odaları',
+    roles: ['owner', 'admin'],
+    icon: 'team',
+    group: 'Klinik',
+    hideIn: ['solo'],
+  },
   { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], icon: 'palette', group: 'Klinik' },
   {
     path: '/projeler',
@@ -57,7 +80,13 @@ export const NAV: readonly NavItem[] = [
     icon: 'settings',
     group: 'Klinik',
   },
-  { path: '/profil', label: 'Profilim', roles: STAFF_ROLES, icon: 'user', group: 'Hesap' },
+  {
+    path: '/profil',
+    label: 'Profilim',
+    roles: [...STAFF_ROLES, 'secretary'],
+    icon: 'user',
+    group: 'Hesap',
+  },
   {
     path: '/ayarlarim',
     label: 'Ayarlarım',
@@ -71,4 +100,7 @@ export const NAV: readonly NavItem[] = [
 export const navFor = (roles: readonly Role[], kind?: WorkspaceKind | null): NavItem[] =>
   NAV.filter((n) => n.roles.some((r) => roles.includes(r)) && !(kind && n.hideIn?.includes(kind)));
 
-export const PANEL_ROLES: readonly Role[] = STAFF_ROLES;
+/** Sekreter de paneli kullanır, ama yalnız pano, istekler, danışan listesi ve profil. */
+export const PANEL_ROLES: readonly Role[] = [...STAFF_ROLES, 'secretary'];
+export const isStaff = (roles: readonly Role[]) =>
+  roles.some((r) => (STAFF_ROLES as readonly Role[]).includes(r));

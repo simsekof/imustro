@@ -21,6 +21,7 @@ export function RequestBookingScreen() {
   const [expert, setExpert] = useState<string | null>(p.uzman ?? null);
   const [duration, setDuration] = useState<number | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
+  const [mode, setMode] = useState<'online' | 'in_person'>('online');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function RequestBookingScreen() {
         startsAt: slot,
         duration,
         note: note.trim(),
+        mode,
       });
       if (r.kind === 'appointment') void refreshApptReminders();
       setDone({ kind: r.kind, at: slot });
@@ -140,6 +142,21 @@ export function RequestBookingScreen() {
                     </View>
                   </>
                 )}
+                <Section t={t} text="Görüşme" />
+                <View style={ui.row}>
+                  <Chip
+                    t={t}
+                    label="Görüntülü"
+                    on={mode === 'online'}
+                    onPress={() => setMode('online')}
+                  />
+                  <Chip
+                    t={t}
+                    label="Yüz yüze"
+                    on={mode === 'in_person'}
+                    onPress={() => setMode('in_person')}
+                  />
+                </View>
                 <Section t={t} text="Gün ve saat" />
                 {duration && (
                   <SlotPicker
@@ -149,6 +166,7 @@ export function RequestBookingScreen() {
                     any={false}
                     days={Math.min(rules.maxDays, 60)}
                     minHours={rules.minHours}
+                    mode={mode}
                     value={slot}
                     onChange={onSlot}
                     t={t}

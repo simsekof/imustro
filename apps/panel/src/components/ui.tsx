@@ -26,6 +26,7 @@ const PATHS = {
   mic: 'M12 15a3.5 3.5 0 003.5-3.5v-5a3.5 3.5 0 00-7 0v5A3.5 3.5 0 0012 15zM5.5 11.5a6.5 6.5 0 0013 0M12 18v3',
   play: 'M8 5l11 7-11 7z',
   trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+  bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4',
 } as const;
 export type IconName = keyof typeof PATHS;
 

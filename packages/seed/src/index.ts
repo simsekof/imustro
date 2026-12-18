@@ -88,6 +88,13 @@ async function main(): Promise<void> {
   );
   await upsert(db, 'workspace_members', s.memberships, 'workspace_id,user_id,role');
   await upsert(db, 'workspace_invites', s.invites);
+  // Odalar yalnız eksikse eklenir (yöneticinin düzenlemesi korunur).
+  {
+    const { error } = await db
+      .from('rooms')
+      .upsert(s.rooms, { onConflict: 'id', ignoreDuplicates: true });
+    if (error) throw new Error(`rooms: ${error.message}`);
+  }
 
   await upsert(db, 'expert_titles', s.expertTitles, 'code');
   await upsert(db, 'tracks', s.tracks);

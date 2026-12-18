@@ -23,6 +23,8 @@ export interface ModeState {
   staffWs: string | null;
   mode: Mode;
   canSwitch: boolean;
+  /** Yalnız sekreter: telefonda iş yok, panel bilgisayardan kullanılır. */
+  deskOnly: boolean;
   /** Klinik mesajlaşmayı kapattıysa Mesajlar sekmesi görünmez. */
   messagesOn: boolean;
   unread: number;
@@ -42,6 +44,7 @@ const EMPTY: ModeState = {
   staffWs: null,
   mode: 'client',
   canSwitch: false,
+  deskOnly: false,
   messagesOn: true,
   unread: 0,
   refreshUnread: () => undefined,
@@ -77,7 +80,10 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       ]);
       const rows = (m.data ?? []) as { workspace_id: string; role: string }[];
       const clientWs = rows.find((r) => r.role === 'client')?.workspace_id ?? null;
-      const staffWs = rows.find((r) => r.role !== 'client')?.workspace_id ?? null;
+      // Sekreter uzman ekranlarını kullanmaz (terapi bilgisi görmez); yalnız panel.
+      const staffWs =
+        rows.find((r) => ['owner', 'admin', 'expert'].includes(r.role))?.workspace_id ?? null;
+      const deskOnly = !clientWs && !staffWs && rows.some((r) => r.role === 'secretary');
       const canSwitch = !!clientWs && !!staffWs;
       const mode: Mode = staffWs && (!clientWs || prefs.mode === 'expert') ? 'expert' : 'client';
       const clinicMessaging = staffWs
@@ -100,6 +106,7 @@ export function ModeProvider({ children }: { children: ReactNode }) {
         staffWs,
         mode,
         canSwitch,
+        deskOnly,
         clientOn,
         myMessaging: clinicMessaging.mine,
         clinicMessaging: clinicMessaging.clinic,

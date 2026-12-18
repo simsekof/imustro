@@ -88,13 +88,16 @@ export function AppointmentCard({
         </div>
         <span className="row">
           {a.mode === 'in_person' && <span className="pill">Yüz yüze</span>}
+          {a.mode === 'online' && a.onsite === true && <span className="pill">Klinikten</span>}
+          {a.room && <span className="pill">{a.room.name}</span>}
           <span className={`pill pill-${a.status}`}>{STATUS_LABEL[a.status]}</span>
         </span>
       </div>
       {notes.map((e) => (
         <small key={e.created_at} className="muted">
-          {EVENT_LABEL[e.kind]} · {e.actor_id === a.client_id ? 'danışan' : 'uzman'} notu: “{e.note}
-          ”
+          {EVENT_LABEL[e.kind]} ·{' '}
+          {e.actor_id === a.client_id ? 'danışan' : e.actor_id === a.expert_id ? 'uzman' : 'klinik'}{' '}
+          notu: “{e.note}”
         </small>
       ))}
       {a.status === 'scheduled' && (

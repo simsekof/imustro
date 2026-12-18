@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { MyDeskSettings } from '../components/MyDeskSettings';
 import { PageHead } from '../components/ui';
 import { type IntakeItem, loadInstrumentChoices } from '../lib/intake';
 import { formatSetting, parseInput, toInput, unitLabel } from '../lib/settingsForm';
@@ -156,6 +157,7 @@ export function MySettingsPage() {
             )}
           </fieldset>
         ))}
+      {ws && me && <MyDeskSettings workspaceId={ws} me={me} />}
     </section>
   );
 }

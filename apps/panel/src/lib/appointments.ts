@@ -13,6 +13,10 @@ export interface Appt {
   status: ApptStatus;
   /** Yüz yüze randevuda görüntülü görüşme düğmesi çıkmaz. */
   mode: 'online' | 'in_person';
+  /** Uzman klinikte mi (odası olmayan alanda boş). */
+  onsite: boolean | null;
+  room_id: string | null;
+  room: { name: string } | null;
   client: { display_name: string } | null;
   expert: { display_name: string } | null;
   events: ApptEvent[];
@@ -30,7 +34,7 @@ export interface ApptEvent {
 }
 
 export const APPT_COLUMNS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at), ' +
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, status, mode, onsite, room_id, room:rooms(name), client:profiles!appointments_client_id_fkey(display_name), expert:profiles!appointments_expert_id_fkey(display_name), events:appointment_events(kind, note, actor_id, old_starts_at, new_starts_at, created_at), ' +
   INTAKE_EMBED;
 
 export const STATUS_LABEL: Record<ApptStatus, string> = {

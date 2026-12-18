@@ -35,6 +35,7 @@ const T = {
   response: 18,
   invite: 19,
   track: 20,
+  room: 21,
 } as const;
 
 export const TEST_EMAIL_DOMAIN = 'test.invalid';
@@ -55,7 +56,7 @@ const FIRST = [
 ];
 const LAST = ['A.', 'B.', 'Ç.', 'D.', 'E.', 'G.', 'K.', 'Ö.', 'S.', 'T.', 'Y.', 'Z.'];
 
-export type WorkspaceRole = 'owner' | 'admin' | 'expert' | 'client';
+export type WorkspaceRole = 'owner' | 'admin' | 'expert' | 'secretary' | 'client';
 
 export interface SeedUser {
   id: string;
@@ -181,6 +182,13 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
           : [{ workspace: 'solo', roles: ['owner', 'expert'] }],
       expert: { titleCode: t.code, bio: `${t.name}. Bu bir test hesabıdır.` },
     });
+  });
+  // Klinik sekreteri: takvimi yönetir, terapi bilgisini görmez.
+  users.push({
+    id: seedId(T.user, 200),
+    email: `sekreter@${TEST_EMAIL_DOMAIN}`,
+    displayName: 'Test Sekreter',
+    memberships: [{ workspace: 'clinic', roles: ['secretary'] }],
   });
   for (let i = 0; i < opts.clients; i++) {
     users.push({
@@ -630,8 +638,20 @@ export function buildSeed(opts: SeedOptions = DEFAULT_OPTIONS) {
     },
   ];
 
+  // Klinikte örnek görüşme odaları (açık saatler yönetici panelinden değişir).
+  const weekdays = [1, 2, 3, 4, 5];
+  const rooms = ['Oda 1', 'Oda 2', 'Oyun odası'].map((name, i) => ({
+    id: seedId(T.room, i + 1),
+    workspace_id: WORKSPACES.clinic.id,
+    name,
+    note: i === 2 ? 'Çocuk görüşmeleri için' : '',
+    hours: weekdays.map((weekday) => ({ weekday, start: '09:00', end: '20:00' })),
+    sort: i,
+  }));
+
   return {
     users,
+    rooms,
     workspaces: Object.values(WORKSPACES),
     memberships,
     invites,

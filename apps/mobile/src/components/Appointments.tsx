@@ -87,13 +87,21 @@ export function ApptCard({
         onPress={as === 'expert' && onOpenClient ? () => onOpenClient(a.client_id) : undefined}
       >
         {a.duration_min} dk · {other}
+        {a.mode === 'in_person' ? ` · Yüz yüze${a.room ? `, ${a.room.name}` : ''}` : ''}
         {as === 'expert' && onOpenClient ? ' ›' : ''}
       </Text>
       {notes.map((e) => (
         <Text key={e.created_at} style={{ color: t.text, fontSize: 13 }}>
           <Text style={{ fontWeight: '700' }}>
             {EVENT_LABEL[e.kind]} ·{' '}
-            {e.actor_id === me ? 'Sen' : as === 'client' ? 'Uzman' : 'Danışan'}:
+            {e.actor_id === me
+              ? 'Sen'
+              : e.actor_id === a.expert_id
+                ? 'Uzman'
+                : e.actor_id === a.client_id
+                  ? 'Danışan'
+                  : 'Klinik'}
+            :
           </Text>{' '}
           {e.note}
         </Text>
@@ -343,6 +351,7 @@ export function SlotPicker({
   days: span,
   minHours = 0,
   empty,
+  mode,
 }: {
   expertId: string;
   workspaceId: string;
@@ -358,6 +367,8 @@ export function SlotPicker({
   minHours?: number;
   /** Boş saat yokken gösterilecek metin. */
   empty?: string;
+  /** Görüşme türü (oda gerekiyorsa yalnız boş oda olan saatler gelir). */
+  mode?: 'online' | 'in_person';
 }) {
   const [days, setDays] = useState<ReturnType<typeof groupByDay> | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -374,6 +385,7 @@ export function SlotPicker({
       any,
       ...(span ? { days: span } : {}),
       ...(except ? { except } : {}),
+      ...(mode ? { mode } : {}),
     })
       .then((s) => {
         const earliest = Date.now() + minHours * 3_600_000;
@@ -383,7 +395,7 @@ export function SlotPicker({
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [expertId, workspaceId, duration, except, any, onChange, span, minHours]);
+  }, [expertId, workspaceId, duration, except, any, onChange, span, minHours, mode]);
 
   if (error) return <Text style={{ color: t.error }}>{error}</Text>;
   if (!days) return <ActivityIndicator />;

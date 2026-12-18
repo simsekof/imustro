@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { ROLE_LABEL } from '../lib/labels';
 import { supabase } from '../lib/supabase';
 import { useMyName } from '../lib/useMyName';
-import { type NavItem, navFor } from '../nav';
+import { isStaff, type NavItem, navFor } from '../nav';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Avatar, Icon } from './ui';
 
@@ -16,11 +16,12 @@ export function Layout() {
   const me = session?.user.id ?? '';
   const myName = useMyName(me);
   const [unread, setUnread] = useState(0);
+  const staff = isStaff(roles);
 
   // Okunmamış mesaj rozeti: yalnız sayı (head isteği), sayfa değişince tazelenir.
   // biome-ignore lint/correctness/useExhaustiveDependencies: pathname bilerek tetikleyici
   useEffect(() => {
-    if (!me) return;
+    if (!me || !staff) return;
     void supabase
       .from('messages')
       .select('id', { count: 'exact', head: true })
@@ -28,7 +29,7 @@ export function Layout() {
       .neq('sender_id', me)
       .is('read_at', null)
       .then(({ count }) => setUnread(count ?? 0));
-  }, [me, pathname]);
+  }, [me, staff, pathname]);
 
   const groups: { name: NavItem['group']; items: NavItem[] }[] = [];
   for (const n of items) {
