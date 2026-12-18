@@ -4,17 +4,23 @@ import { supabase } from './supabase';
 
 export const NOTE_BUCKET = 'session-notes';
 export const NOTE_COLUMNS =
-  'id, appointment_id, client_id, body, audio_path, audio_seconds, updated_at, appointment:appointments(starts_at, duration_min, status)';
+  'id, appointment_id, client_id, body, updated_at, appointment:appointments(starts_at, duration_min, status), audios:session_note_audio(id, path, seconds, created_at)';
+
+export interface NoteAudio {
+  id: string;
+  path: string;
+  seconds: number;
+  created_at: string;
+}
 
 export interface NoteRow {
   id: string;
   appointment_id: string;
   client_id: string;
   body: string;
-  audio_path: string | null;
-  audio_seconds: number | null;
   updated_at: string;
   appointment: { starts_at: string; duration_min: number; status: string } | null;
+  audios: NoteAudio[];
 }
 
 /**
@@ -26,8 +32,7 @@ export interface NoteDraft {
   text: string;
   saved: string | null;
   id: string | null;
-  audioPath: string | null;
-  audioSeconds: number | null;
+  audios: NoteAudio[];
   loaded: boolean;
   pending: Promise<string | null> | null;
 }
@@ -38,8 +43,7 @@ export function newDraft(appointmentId: string): NoteDraft {
     text: '',
     saved: null,
     id: null,
-    audioPath: null,
-    audioSeconds: null,
+    audios: [],
     loaded: false,
     pending: null,
   };
@@ -84,22 +88,18 @@ export function useSessionNote(draft: NoteDraft) {
     let alive = true;
     void supabase
       .from('session_notes')
-      .select('id, body, audio_path, audio_seconds')
+      .select('id, body, audios:session_note_audio(id, path, seconds, created_at)')
       .eq('appointment_id', draft.appointmentId)
       .maybeSingle()
       .then(({ data }) => {
-        const n = data as {
-          id: string;
-          body: string;
-          audio_path: string | null;
-          audio_seconds: number | null;
-        } | null;
+        const n = data as { id: string; body: string; audios: NoteAudio[] } | null;
         // Yükleme sürerken yazılmış metin ezilmez.
         if (n) {
           draft.id = n.id;
           draft.saved = n.body;
-          draft.audioPath = n.audio_path;
-          draft.audioSeconds = n.audio_seconds;
+          draft.audios = [...(n.audios ?? [])].sort((a, b) =>
+            a.created_at.localeCompare(b.created_at),
+          );
           if (!draft.text) draft.text = n.body;
         }
         draft.loaded = true;
@@ -171,45 +171,41 @@ export function useSessionNote(draft: NoteDraft) {
   };
 }
 
-/** Sesi depoya yükler, notu bağlar, eski dosyayı siler. */
-export async function attachAudio(
+/** Sesi depoya yükler ve nota ekler. Kayıt reddedilirse dosya geri silinir. */
+export async function addAudio(
   noteId: string,
   path: string,
   blob: Blob,
   contentType: string,
   seconds: number,
-): Promise<void> {
+): Promise<NoteAudio> {
   const up = await supabase.storage
     .from(NOTE_BUCKET)
     .upload(path, blob, { contentType, upsert: false });
   if (up.error) throw up.error;
-  const { data, error } = await supabase.rpc('set_session_note_audio', {
+  const secs = Math.max(1, Math.round(seconds));
+  const { data, error } = await supabase.rpc('add_session_note_audio', {
     p_note_id: noteId,
     p_path: path,
-    p_seconds: Math.max(1, Math.round(seconds)),
+    p_seconds: secs,
   });
   if (error) {
     await supabase.storage.from(NOTE_BUCKET).remove([path]);
     throw error;
   }
-  const old = data as string | null;
-  if (old) await supabase.storage.from(NOTE_BUCKET).remove([old]);
+  return { id: data as string, path, seconds: secs, created_at: new Date().toISOString() };
 }
 
-/** Sesli notu kaldırır: önce dosya (depo kuralı not hâlâ varken izin verir), sonra bağ. */
-export async function removeAudio(noteId: string, path: string): Promise<void> {
-  await supabase.storage.from(NOTE_BUCKET).remove([path]);
-  const { error } = await supabase.rpc('set_session_note_audio', {
-    p_note_id: noteId,
-    p_path: null,
-    p_seconds: null,
-  });
+/** Tek sesli notu siler: önce dosya (depo kuralı not hâlâ varken izin verir), sonra kayıt. */
+export async function removeAudio(a: { id: string; path: string }): Promise<void> {
+  await supabase.storage.from(NOTE_BUCKET).remove([a.path]);
+  const { error } = await supabase.rpc('delete_session_note_audio', { p_audio_id: a.id });
   if (error) throw error;
 }
 
-/** Notu ve varsa sesini siler. */
-export async function deleteNote(n: { id: string; audio_path: string | null }): Promise<void> {
-  if (n.audio_path) await supabase.storage.from(NOTE_BUCKET).remove([n.audio_path]);
+/** Notu ve bütün seslerini siler. */
+export async function deleteNote(n: { id: string; audios: { path: string }[] }): Promise<void> {
+  if (n.audios.length) await supabase.storage.from(NOTE_BUCKET).remove(n.audios.map((a) => a.path));
   const { error } = await supabase.rpc('delete_session_note', { p_note_id: n.id });
   if (error) throw error;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { audioFileType, audioPath, fmtSeconds, pickAudioMime } from '../lib/noteLogic';
 import {
-  attachAudio,
+  addAudio,
   audioUrl,
+  type NoteAudio,
   type NoteDraft,
   removeAudio,
   type SaveState,
@@ -60,7 +61,10 @@ export function NoteBox({
   );
 }
 
-/** Sesli not: yalnız düğmeyle mikrofon açılır, süre sınırında durur, bitince mikrofon kapanır. */
+/**
+ * Sesli notlar: görüşme başına birden çok (sınır ayarda). Yalnız düğmeyle mikrofon açılır,
+ * süre sınırında durur, bitince mikrofon kapanır.
+ */
 export function VoiceNote({
   workspaceId,
   me,
@@ -75,20 +79,19 @@ export function VoiceNote({
   const enabled = useSetting('sessions.voice_notes_enabled', { workspaceId });
   const maxMin = useSetting('sessions.voice_note_max_minutes', { workspaceId }) ?? 5;
   const kbps = useSetting('sessions.voice_note_kbps', { workspaceId }) ?? 32;
+  const maxCount = useSetting('sessions.voice_notes_per_session', { workspaceId }) ?? 5;
   const [phase, setPhase] = useState<'idle' | 'rec' | 'saving'>('idle');
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [audio, setAudio] = useState<{ path: string; seconds: number } | null>(
-    draft.audioPath ? { path: draft.audioPath, seconds: draft.audioSeconds ?? 0 } : null,
-  );
+  const [audios, setAudios] = useState<NoteAudio[]>(draft.audios);
+  const [confirm, setConfirm] = useState<string | null>(null);
   const rec = useRef<MediaRecorder | null>(null);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Not taslağı sonradan yüklenirse mevcut sesi göster.
+  // Not taslağı sonradan yüklenirse mevcut sesleri göster.
   useEffect(() => {
-    if (!audio && draft.audioPath)
-      setAudio({ path: draft.audioPath, seconds: draft.audioSeconds ?? 0 });
-  }, [audio, draft.audioPath, draft.audioSeconds]);
+    if (draft.loaded) setAudios(draft.audios);
+  }, [draft.loaded, draft.audios]);
 
   // Kayıt sürerken sayfadan çıkılırsa uyar; ekran kapanırsa mikrofonu bırak.
   useEffect(() => {
@@ -158,34 +161,33 @@ export function VoiceNote({
       const id = await ensureId();
       if (!id) throw new Error('Not kaydedilemedi.');
       const { contentType, ext } = audioFileType(mime);
-      const path = audioPath(me, id, ext);
-      await attachAudio(id, path, blob, contentType, seconds);
-      draft.audioPath = path;
-      draft.audioSeconds = Math.round(seconds);
-      setAudio({ path, seconds: Math.round(seconds) });
-    } catch {
-      setError('Sesli not kaydedilemedi. Yeniden dene.');
+      const a = await addAudio(id, audioPath(me, id, ext), blob, contentType, seconds);
+      draft.audios = [...draft.audios, a];
+      setAudios(draft.audios);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      setError(/en fazla|en çok|kapalı/.test(m) ? m : 'Sesli not kaydedilemedi. Yeniden dene.');
     } finally {
       setPhase('idle');
     }
   }
 
-  async function remove() {
-    if (!audio || !draft.id) return;
+  async function remove(a: NoteAudio) {
     try {
-      await removeAudio(draft.id, audio.path);
-      draft.audioPath = null;
-      draft.audioSeconds = null;
-      setAudio(null);
+      await removeAudio(a);
+      draft.audios = draft.audios.filter((x) => x.id !== a.id);
+      setAudios(draft.audios);
+      setConfirm(null);
     } catch {
       setError('Silinemedi. Yeniden dene.');
     }
   }
+  const full = audios.length >= maxCount;
 
   return (
     <div className="card note-box">
       <div className="note-head">
-        <b>Sesli not</b>
+        <b>Sesli notlar{audios.length > 0 && ` (${audios.length})`}</b>
         <span className="muted">Görüşme değil, yalnız senin anlatımın</span>
       </div>
       {phase === 'rec' ? (
@@ -206,32 +208,48 @@ export function VoiceNote({
         </div>
       ) : (
         <>
-          {audio && (
+          {audios.map((a, k) => (
+            <div className="voice-row" key={a.id}>
+              <span className="muted">{k + 1}.</span>
+              <AudioPlayer path={a.path} seconds={a.seconds} />
+              {confirm === a.id ? (
+                <>
+                  <button type="button" className="link danger" onClick={() => void remove(a)}>
+                    Evet, sil
+                  </button>
+                  <button type="button" className="link" onClick={() => setConfirm(null)}>
+                    Vazgeç
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="link danger" onClick={() => setConfirm(a.id)}>
+                  Sil
+                </button>
+              )}
+            </div>
+          ))}
+          {full ? (
+            <p className="muted" style={{ margin: 0 }}>
+              Bu görüşme için en fazla {maxCount} sesli not eklenebilir. Yenisi için birini sil.
+            </p>
+          ) : (
             <div className="voice-row">
-              <AudioPlayer path={audio.path} seconds={audio.seconds} />
-              <button type="button" className="link danger" onClick={() => void remove()}>
-                Sil
+              <button
+                type="button"
+                className="rec-btn"
+                disabled={phase === 'saving'}
+                onClick={() => void start()}
+                aria-label="Sesli not ekle"
+              >
+                <Icon name="mic" />
               </button>
+              <span className="muted">
+                {phase === 'saving'
+                  ? 'Kaydediliyor…'
+                  : `${audios.length ? 'Yeni sesli not ekle' : 'Kaydı başlat'} · her biri en çok ${maxMin} dakika`}
+              </span>
             </div>
           )}
-          <div className="voice-row">
-            <button
-              type="button"
-              className="rec-btn"
-              disabled={phase === 'saving'}
-              onClick={() => void start()}
-              aria-label={audio ? 'Yeniden kaydet' : 'Kaydı başlat'}
-            >
-              <Icon name="mic" />
-            </button>
-            <span className="muted">
-              {phase === 'saving'
-                ? 'Kaydediliyor…'
-                : audio
-                  ? 'Yeniden kaydet (eskisinin yerine geçer)'
-                  : `Kaydı başlat · en çok ${maxMin} dakika`}
-            </span>
-          </div>
         </>
       )}
       {error && (

@@ -399,6 +399,18 @@ export const SETTINGS = {
     max: 15,
     scopes: ['workspace', 'global'],
   },
+  'sessions.voice_notes_per_session': {
+    type: 'int',
+    category: 'sessions',
+    label: 'Bir görüşmeye en fazla kaç sesli not eklenebilir',
+    description:
+      'Uzman aklına geldikçe kısa kısa ekleyebilir; her biri ayrı dinlenir ya da silinir.',
+    unit: 'count',
+    default: 5,
+    min: 1,
+    max: 20,
+    scopes: ['workspace', 'global'],
+  },
   'sessions.voice_note_kbps': {
     type: 'int',
     category: 'sessions',

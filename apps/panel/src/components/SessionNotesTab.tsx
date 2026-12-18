@@ -184,7 +184,11 @@ export function SessionNotesTab({
           ) : (
             <>
               {n.body && <div className="pre-line">{n.body}</div>}
-              {n.audio_path && <AudioPlayer path={n.audio_path} seconds={n.audio_seconds ?? 0} />}
+              {[...n.audios]
+                .sort((x, y) => x.created_at.localeCompare(y.created_at))
+                .map((a) => (
+                  <AudioPlayer key={a.id} path={a.path} seconds={a.seconds} />
+                ))}
             </>
           )}
         </div>
