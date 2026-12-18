@@ -5,13 +5,16 @@ import { useAuth } from '../auth/AuthProvider';
 import { Back, Btn, Card, Section, Title, ui } from '../components/ui';
 import { useMode } from '../lib/mode';
 import {
+  acceptConsents,
   CONSENT_LABEL,
   cancelDeletion,
   type Deletion,
   exportMyData,
   loadDeletion,
   loadMyConsents,
+  loadPendingConsents,
   type MyConsent,
+  type PendingConsent,
   requestDeletion,
   withdrawConsent,
 } from '../lib/privacy';
@@ -43,12 +46,33 @@ export function PrivacyScreen() {
   useEffect(reload, [reload]);
 
   const active = consents.filter((c) => !c.withdrawn_at);
+  const [optional, setOptional] = useState<PendingConsent[]>([]);
+  const [openDoc, setOpenDoc] = useState<string | null>(null);
+  useEffect(() => {
+    if (clientWs)
+      void loadPendingConsents(clientWs)
+        .then(setOptional)
+        .catch(() => setOptional([]));
+  }, [clientWs, consents]);
+
+  async function acceptOne(d: PendingConsent) {
+    if (!clientWs) return;
+    try {
+      await acceptConsents(clientWs, [d.document_id]);
+      setMsg(`${CONSENT_LABEL[d.kind]} onaylandı.`);
+      reload();
+    } catch {
+      setMsg('Kaydedilemedi. Biraz sonra yeniden dene.');
+    }
+  }
 
   function withdraw(c: MyConsent) {
     if (!clientWs) return;
     Alert.alert(
       'Onayı geri çek',
-      `"${CONSENT_LABEL[c.kind]}" onayını geri çekersen, uygulamayı kullanmaya devam etmek için yeniden onaylaman istenir.`,
+      c.kind === 'telehealth'
+        ? 'Uzaktan görüşme onayını geri çekersen görüntülü görüşmelere katılamazsın; yeniden onaylayınca açılır.'
+        : `"${CONSENT_LABEL[c.kind]}" onayını geri çekersen, uygulamayı kullanmaya devam etmek için yeniden onaylaman istenebilir.`,
       [
         { text: 'Vazgeç', style: 'cancel' },
         {
@@ -113,6 +137,30 @@ export function PrivacyScreen() {
       {clientWs && (
         <>
           <Section text="Onaylarım" t={t} />
+          {optional.map((d) => (
+            <Card key={d.document_id} t={t} highlight>
+              <Text style={{ color: t.text, fontWeight: '700' }}>{CONSENT_LABEL[d.kind]}</Text>
+              <Text style={{ color: t.muted }}>
+                {d.kind === 'telehealth'
+                  ? 'Görüntülü görüşmeye katılmak için gerekli.'
+                  : 'Onay bekliyor.'}
+              </Text>
+              {openDoc === d.document_id && (
+                <Text style={{ color: t.text, lineHeight: 21, marginTop: 6 }}>{d.body}</Text>
+              )}
+              <View style={[ui.row, { marginTop: 6 }]}>
+                <Btn
+                  label={openDoc === d.document_id ? 'Metni kapat' : 'Metni oku'}
+                  kind="secondary"
+                  onPress={() => setOpenDoc(openDoc === d.document_id ? null : d.document_id)}
+                  t={t}
+                />
+                {openDoc === d.document_id && (
+                  <Btn label={d.accept_label} onPress={() => void acceptOne(d)} t={t} />
+                )}
+              </View>
+            </Card>
+          ))}
           {active.length === 0 && <Text style={{ color: t.muted }}>Henüz onay yok.</Text>}
           {active.map((c) => (
             <Card key={`${c.kind}-${c.version}`} t={t}>

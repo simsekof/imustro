@@ -1,5 +1,6 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Card, Title, ui } from '../components/ui';
 import { acceptConsents, CONSENT_LABEL, type PendingConsent } from '../lib/privacy';
@@ -13,10 +14,13 @@ import { useTheme } from '../theme';
 export function ConsentScreen({
   workspaceId,
   docs,
+  failed,
   onDone,
 }: {
   workspaceId: string;
   docs: PendingConsent[];
+  /** Metinler yüklenemedi: yeniden dene sunulur, Acil yine açıktır. */
+  failed?: boolean;
   onDone: () => void;
 }) {
   const t = useTheme();
@@ -48,7 +52,16 @@ export function ConsentScreen({
       style={{ backgroundColor: t.bg }}
       contentContainerStyle={[ui.page, { paddingTop: insets.top + 16 }]}
     >
+      <EmergencyBar />
       <Title text={renewed ? 'Güncellenen metinler' : 'Başlamadan önce'} t={t} />
+      {failed && (
+        <>
+          <Text style={{ color: t.error }}>
+            Metinler yüklenemedi. İnternet bağlantını kontrol edip yeniden dene.
+          </Text>
+          <Btn label="Yeniden dene" onPress={onDone} t={t} />
+        </>
+      )}
       <Text style={{ color: t.muted }}>
         {renewed
           ? 'Kliniğin bazı metinleri güncelledi. Devam etmek için yeni hâllerini okuyup onaylaman gerekiyor.'
@@ -95,23 +108,52 @@ export function ConsentScreen({
               >
                 {on && <Text style={{ color: '#fff', fontWeight: '800' }}>✓</Text>}
               </View>
-              <Text style={{ color: t.text, flex: 1 }}>Okudum, onaylıyorum</Text>
+              <Text style={{ color: t.text, flex: 1 }}>{d.accept_label}</Text>
             </Pressable>
           </Card>
         );
       })}
       {error && <Text style={{ color: t.error }}>{error}</Text>}
-      <Btn
-        label={busy ? 'Kaydediliyor…' : 'Devam et'}
-        disabled={!all || busy}
-        onPress={() => void submit()}
-        t={t}
-      />
+      {!failed && (
+        <Btn
+          label={busy ? 'Kaydediliyor…' : 'Devam et'}
+          disabled={!all || busy}
+          onPress={() => void submit()}
+          t={t}
+        />
+      )}
       <Text style={{ color: t.muted, fontSize: 12 }}>
         Onaylarını istediğin zaman Menü › Gizlilik ve güvenlik'ten görebilir ya da geri
         çekebilirsin.
       </Text>
+      <Btn
+        label="Gizlilik: onaylarım, verilerimi indir, hesabımı sil"
+        kind="secondary"
+        onPress={() => router.push('/gizlilik')}
+        t={t}
+      />
       <Btn label="Çıkış yap" kind="secondary" onPress={() => void supabase.auth.signOut()} t={t} />
     </ScrollView>
+  );
+}
+
+/** Onay ekranında da acil yardım her zaman açık. */
+function EmergencyBar() {
+  const t = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => void Linking.openURL('tel:112')}
+      style={{
+        backgroundColor: '#fde8e8',
+        borderRadius: 12,
+        padding: 12,
+      }}
+    >
+      <Text style={{ color: '#b3261e', fontWeight: '800' }}>Acil durumda 112'yi ara</Text>
+      <Text style={{ color: t.text, fontSize: 12 }}>
+        Kendine ya da başkasına zarar verme düşüncen varsa hemen 112'yi ara.
+      </Text>
+    </Pressable>
   );
 }

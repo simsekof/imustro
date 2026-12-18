@@ -494,6 +494,20 @@ function MemberList({
     setError(e ? e.message : null);
     onChanged();
   }
+  /** Telefonunu kaybeden kişi için: doğrulama uygulaması bağlantısını siler (denetim kaydı tutulur). */
+  async function resetMfa(r: MemberRow) {
+    const { data, error: e } = await supabase.rpc('reset_member_mfa', {
+      p_workspace_id: wsId,
+      p_user_id: r.user_id,
+    });
+    setError(
+      e
+        ? 'Sıfırlanamadı. Yöneticilerin iki adımlı girişini yalnız platform sıfırlayabilir.'
+        : data
+          ? null
+          : 'Bu kişide iki adımlı giriş kurulu değil.',
+    );
+  }
   async function remove(r: MemberRow) {
     const { error: e } = await supabase
       .from('workspace_members')
@@ -552,6 +566,12 @@ function MemberList({
                     ))}
                   {r.user_id !== session?.user.id && (
                     <ConfirmButton label="Rolü kaldır" onConfirm={() => remove(r)} />
+                  )}
+                  {idx === 0 && r.user_id !== session?.user.id && r.role !== 'client' && (
+                    <ConfirmButton
+                      label="İki adımlı girişi sıfırla"
+                      onConfirm={() => resetMfa(r)}
+                    />
                   )}
                 </td>
               </tr>

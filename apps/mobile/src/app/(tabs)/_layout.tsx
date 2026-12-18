@@ -26,7 +26,7 @@ export default function TabsLayout() {
   const { loading, session, aal } = useAuth();
   const { mode, unread, messagesOn, deskOnly, clientWs, staffWs } = useMode();
   // Danışan: klinikteki onaylanmamış metinler (açılışta tek RPC).
-  const [pending, setPending] = useState<PendingConsent[] | null>(null);
+  const [pending, setPending] = useState<PendingConsent[] | 'error' | null>(null);
   const [consentVersion, setConsentVersion] = useState(0);
   const signedIn = !!session;
   useEffect(() => {
@@ -38,7 +38,7 @@ export default function TabsLayout() {
     let alive = true;
     loadPendingConsents(clientWs)
       .then((p) => alive && setPending(p))
-      .catch(() => alive && setPending([]));
+      .catch(() => alive && setPending('error'));
     return () => {
       alive = false;
     };
@@ -74,11 +74,14 @@ export default function TabsLayout() {
   if (aal?.next === 'aal2' && aal.current !== 'aal2') return <MfaChallengeScreen />;
   if (deskOnly) return <DeskOnlyScreen />;
   if (mode === 'expert' && mfaRequired && aal?.next === 'aal1') return <MfaRequiredScreen />;
-  if (mode === 'client' && clientWs && pending && pending.length > 0) {
+  // Yalnız "kapatan" metinler uygulamayı durdurur; uzaktan görüşme onayı görüşmede istenir.
+  const blocking = pending === 'error' ? [] : (pending ?? []).filter((d) => d.blocking);
+  if (mode === 'client' && clientWs && (pending === 'error' || blocking.length > 0)) {
     return (
       <ConsentScreen
         workspaceId={clientWs}
-        docs={pending}
+        docs={blocking}
+        failed={pending === 'error'}
         onDone={() => setConsentVersion((v) => v + 1)}
       />
     );

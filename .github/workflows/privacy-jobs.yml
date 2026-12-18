@@ -23,3 +23,22 @@ jobs:
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "SUPABASE_DB_URL tanımlı değil, atlandı."; exit 0; fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -c "select public.run_privacy_jobs()"
+      - name: Silinen hesapların ses dosyalarını depodan sil
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$SUPABASE_URL" ] || [ -z "$SERVICE_KEY" ]; then echo "Gizli anahtarlar eksik, atlandı."; exit 0; fi
+          # Dosyalar SQL ile değil Storage API ile silinir (SQL satırı silmek dosyayı silmez).
+          for i in $(seq 1 10); do
+            paths=$(psql "$DATABASE_URL" -At -c "select coalesce(json_agg(path), '[]') from public.storage_trash_batch(100) where bucket = 'session-notes'")
+            [ "$paths" = "[]" ] && break
+            code=$(curl -s -o /tmp/res -w '%{http_code}' -X DELETE "$SUPABASE_URL/storage/v1/object/session-notes" \
+              -H "Authorization: Bearer $SERVICE_KEY" -H "apikey: $SERVICE_KEY" -H 'Content-Type: application/json' \
+              --data "{\"prefixes\": $paths}")
+            if [ "$code" = "200" ]; then ok=true; err=""; else ok=false; err="HTTP $code"; fi
+            echo "select public.storage_trash_done('session-notes', array(select jsonb_array_elements_text(:'paths'::jsonb)), $ok, :'err')" \
+              | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -v paths="$paths" -v err="$err"
+            [ "$ok" = "false" ] && break
+          done

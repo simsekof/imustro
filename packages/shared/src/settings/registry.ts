@@ -813,6 +813,25 @@ export const SETTINGS = {
     maxItems: 3,
     scopes: ['workspace', 'global'],
   },
+  'privacy.blocking_consents': {
+    type: 'enum_list',
+    category: 'privacy',
+    group: 'Onaylar',
+    label: 'Onaylanmadan uygulamanın açılmadığı metinler',
+    description:
+      'Bu metinler onaylanmadan danışan uygulamayı kullanamaz (Acil düğmesi, verilerimi indir ve hesabımı sil her zaman açıktır). Listede olmayan uzaktan görüşme onayı yalnız görüntülü görüşmeyi kapatır.',
+    unit: 'none',
+    default: ['kvkk', 'informed'],
+    options: ['kvkk', 'informed', 'telehealth'],
+    optionLabels: {
+      kvkk: 'KVKK aydınlatma metni',
+      informed: 'Bilgilendirilmiş onam',
+      telehealth: 'Uzaktan görüşme onayı',
+    },
+    minItems: 0,
+    maxItems: 3,
+    scopes: ['workspace', 'global'],
+  },
   'privacy.retention_years': {
     type: 'int',
     category: 'privacy',

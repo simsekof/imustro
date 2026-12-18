@@ -18,6 +18,7 @@ export interface ConsentDoc {
   title: string;
   body: string;
   is_sample: boolean;
+  accept_label: string | null;
   created_at: string;
 }
 
@@ -25,7 +26,7 @@ export interface ConsentDoc {
 export async function loadConsentDocs(workspaceId: string): Promise<ConsentDoc[]> {
   const { data, error } = await supabase
     .from('consent_documents')
-    .select('id, workspace_id, kind, version, title, body, is_sample, created_at')
+    .select('id, workspace_id, kind, version, title, body, is_sample, accept_label, created_at')
     .or(`workspace_id.eq.${workspaceId},workspace_id.is.null`)
     .order('version', { ascending: false });
   if (error) throw error;

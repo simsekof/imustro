@@ -85,6 +85,7 @@ function DocCard({
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [label, setLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const history = docs.filter(
@@ -94,6 +95,7 @@ function DocCard({
   function edit() {
     setTitle(doc?.title ?? CONSENT_LABEL[kind]);
     setBody(doc?.body ?? '');
+    setLabel(doc?.accept_label ?? '');
     setEditing(true);
     setMsg(null);
   }
@@ -105,6 +107,7 @@ function DocCard({
       p_kind: kind,
       p_title: title,
       p_body: body,
+      p_accept_label: label.trim() || null,
     });
     setBusy(false);
     if (error) return setMsg(error.message);
@@ -140,6 +143,15 @@ function DocCard({
           <label>
             Başlık
             <input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+          </label>
+          <label>
+            Onay düğmesinin yazısı
+            <input
+              value={label}
+              maxLength={60}
+              placeholder={kind === 'kvkk' ? 'Okudum, anladım' : 'Okudum, onaylıyorum'}
+              onChange={(e) => setLabel(e.target.value)}
+            />
           </label>
           <label>
             Metin

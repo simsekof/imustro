@@ -969,6 +969,9 @@ select t.ok((select count(*) from public.assignments a where a.id = :RA) = 0, 'b
 rollback;
 
 -- ===================== Görüntülü görüşme =====================
+-- Görüşme testleri için danışanlar uzaktan görüşme onayını vermiş olsun (gizlilik testleri bunu siler).
+insert into public.consents (user_id, workspace_id, document_id, kind)
+select u, :WA, internal.current_consent_doc(:WA, 'telehealth'), 'telehealth' from unnest(array[:C1, :C2]::uuid[]) u;
 begin; select t.as_user(:E);
 select public.book_appointment(:WA, :C1, now() + interval '5 minutes', 20) as vap \gset
 select public.book_appointment(:WA, :C1, date_trunc('hour', now()) + interval '3 days', 20) as vfar \gset
@@ -1357,6 +1360,7 @@ rollback;
 
 -- ===================== Gizlilik ve güvenlik (KVKK) =====================
 begin;
+delete from public.consents where user_id = :C1;
 select t.as_user(:C1);
 select id as oldkv from public.consent_documents where workspace_id is null and kind = 'kvkk' \gset
 select t.ok((select count(*) = 3 from public.my_pending_consents(:WA)), 'danışandan üç ayrı onay istenir');
@@ -1418,6 +1422,99 @@ select public.run_privacy_jobs() as pj \gset
 select t.ok((:'pj'::jsonb ->> 'purged')::int = 1, 'saklama süresi dolunca hesap silinir');
 reset role;
 select t.ok((select count(*) = 0 from public.profiles where id = :C1), 'kayıtlar zincirle silinir');
+rollback;
+
+-- ===================== Güvenlik düzeltmeleri =====================
+begin;
+-- İki adımlı giriş sunucuda
+insert into auth.mfa_factors (user_id, status) values (:E, 'verified');
+select t.as_user(:E);
+select t.ok(not internal.mfa_ok(), 'faktörü olan uzman aal1 jetonla geçemez');
+select t.throws('select public.check_request()', 'istek öncesi denetim aal1 isteği reddeder');
+select set_config('request.path', '/workspace_members', true), set_config('request.method', 'GET', true);
+select public.check_request();
+select t.ok(true, 'kurulum için üyelik okuması açık kalır');
+select set_config('request.path', '/rpc/client_privacy', true);
+select t.throws('select public.check_request()', 'kod girilmeden RPC çalışmaz');
+select t.ok(not internal.session_note_object_ok(:E || '/x/1.webm'), 'aal1 jetonla ses dosyası açılmaz');
+select set_config('request.jwt.claims', json_build_object('sub', :E, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select t.ok(internal.mfa_ok(), 'kodu giren uzman geçer');
+select t.as_user(:C1);
+select t.ok(internal.mfa_ok(), 'iki adımlı girişi olmayan danışan etkilenmez');
+reset role;
+insert into public.settings (key, scope, workspace_id, value) values ('security.staff_mfa_required', 'workspace', :WA, 'true');
+select t.as_user(:AA);
+select t.ok(not internal.mfa_ok(), 'klinik zorunlu tutunca faktörsüz personel geçemez');
+select t.as_user(:C1);
+select t.ok(internal.mfa_ok(), 'zorunluluk danışanı etkilemez');
+select t.as_user(:E);
+select t.throws(format('select public.reset_member_mfa(%L, %L)', :WA, :AA), 'uzman başkasının iki adımlı girişini sıfırlayamaz');
+select t.as_user(:OA);
+select t.throws(format('select public.reset_member_mfa(%L, %L)', :WA, :AA), 'yöneticinin iki adımlı girişini klinik sıfırlayamaz');
+select set_config('request.jwt.claims', json_build_object('sub', :OA, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select t.ok(public.reset_member_mfa(:WA, :E) = 1, 'klinik sahibi uzmanın iki adımlı girişini sıfırlar');
+reset role;
+select t.ok((select count(*) = 1 from public.audit_log where table_name = 'mfa_factors' and row_id = :E::text), 'sıfırlama denetim kaydına yazılır');
+rollback;
+
+begin;
+-- Onaylar: uzaktan görüşme onayı yalnız görüşmeyi kapatır
+delete from public.consents where user_id = :C1;
+select t.as_user(:C1);
+select t.ok((select count(*) = 2 from public.my_pending_consents(:WA) where blocking), 'aydınlatma ve onam uygulamayı kapatır');
+select t.ok((select not blocking from public.my_pending_consents(:WA) where kind = 'telehealth'), 'uzaktan görüşme onayı uygulamayı kapatmaz');
+select t.ok((select accept_label = 'Okudum, anladım' from public.my_pending_consents(:WA) where kind = 'kvkk'), 'aydınlatma metni için "okudum" yazısı');
+reset role;
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min)
+values (:WA, :E, :C1, now() + interval '1 day', 50) returning id as tap \gset
+select t.throws(format('insert into internal.call_codes (code_hash, appointment_id, user_id, role, expires_at) values (''h1'', %L, %L, ''client'', now() + interval ''2 minutes'')', :'tap', :C1), 'onaysız danışana görüşme kodu verilmez');
+insert into internal.call_codes (code_hash, appointment_id, user_id, role, expires_at) values ('h2', :'tap', :E, 'expert', now() + interval '2 minutes');
+select t.ok(true, 'uzman için kod kuralı değişmez');
+select t.as_user(:C1);
+select public.accept_consents(:WA, array(select document_id from public.my_pending_consents(:WA)));
+reset role;
+insert into internal.call_codes (code_hash, appointment_id, user_id, role, expires_at) values ('h3', :'tap', :C1, 'client', now() + interval '2 minutes');
+select t.ok(true, 'onaylayan danışan görüşmeye girer');
+select t.as_user(:C1);
+select public.withdraw_consent(:WA, 'telehealth');
+select t.ok((select reason like '%Uzaktan Görüşme Onayı%' from public.call_state(:'tap')), 'onay geri çekilince görüşme kapanır');
+rollback;
+
+begin;
+-- Ses dosyaları ve personel hesabı
+select t.as_user(:E);
+select t.throws('select public.request_account_deletion()', 'aktif danışanı olan uzman önce devretmeli');
+reset role;
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min, status)
+values (:WA, :E, :C1, now() - interval '3 days', 50, 'completed') returning id as pap \gset
+insert into public.session_notes (workspace_id, appointment_id, expert_id, client_id, body)
+values (:WA, :'pap', :E, :C1, 'not') returning id as pnote \gset
+insert into public.session_note_audio (note_id, expert_id, path, seconds)
+values (:'pnote', :E, :E || '/' || :'pnote' || '/1.webm', 30);
+insert into public.account_deletions (user_id, scheduled_for, processed_at) values (:C1, now() - interval '3 years', now() - interval '3 years');
+insert into public.settings (key, scope, workspace_id, value) values ('privacy.retention_years', 'workspace', :WA, '1');
+-- Mesajı olan ama danışanı kalmamış personel hesabı
+insert into auth.users (id, email) values ('00000000-0000-4000-a000-0000000000e9', 'uzman9@test.invalid');
+insert into public.workspace_members (workspace_id, user_id, role, status) values (:WA, '00000000-0000-4000-a000-0000000000e9', 'expert', 'suspended');
+insert into public.messages (workspace_id, client_id, expert_id, sender_id, body)
+values (:WA, :C2, '00000000-0000-4000-a000-0000000000e9', '00000000-0000-4000-a000-0000000000e9', 'merhaba');
+insert into public.account_deletions (user_id, scheduled_for, processed_at) values ('00000000-0000-4000-a000-0000000000e9', now(), now());
+set local role service_role;
+select public.run_privacy_jobs();
+reset role;
+select t.ok((select count(*) = 1 from internal.storage_trash where path like '%' || :'pnote' || '%'), 'kalıcı silmede ses dosyası silme kuyruğuna girer');
+select t.ok((select count(*) = 1 from public.messages where expert_id = '00000000-0000-4000-a000-0000000000e9'), 'saklama süresi dolmadan personelin mesajları silinmez');
+set local role service_role;
+select t.ok((select count(*) = 1 from public.storage_trash_batch(10)), 'günlük iş silinecek dosyayı alır');
+select public.storage_trash_done('session-notes', array(select path from public.storage_trash_batch(10)), false, 'deneme hatası');
+reset role;
+select t.ok((select attempts = 1 from internal.storage_trash limit 1), 'başarısız silme yeniden denenmek üzere kalır');
+set local role service_role;
+select public.storage_trash_done('session-notes', array(select path from public.storage_trash_batch(10)), true);
+select t.ok((select count(*) = 0 from public.storage_trash_batch(10)), 'silinen dosya kuyruktan çıkar');
+reset role;
+select t.as_user(:C1);
+select t.throws('select public.storage_trash_batch(10)', 'kullanıcı silme kuyruğunu göremez');
 rollback;
 
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

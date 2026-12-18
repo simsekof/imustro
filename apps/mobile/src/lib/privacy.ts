@@ -18,6 +18,9 @@ export interface PendingConsent {
   body: string;
   is_sample: boolean;
   renewed: boolean;
+  /** Onaylanmadan uygulama açılmaz (ayar); değilse yalnız ilgili özellik kapanır. */
+  blocking: boolean;
+  accept_label: string;
 }
 
 /** Bu klinikte henüz onaylanmamış geçerli metinler (tek RPC). */
@@ -95,7 +98,9 @@ export async function requestDeletion(): Promise<string> {
     throw new Error(
       error.message.includes('owner_cannot_delete')
         ? 'Klinik sahibisin: önce sahipliği başka birine devretmelisin.'
-        : 'Talep alınamadı. Biraz sonra yeniden dene.',
+        : error.message.includes('expert_has_clients')
+          ? 'Önce danışanlarını başka bir uzmana devretmen ya da gelecek randevularını iptal etmen gerekiyor. Kliniğinle konuş.'
+          : 'Talep alınamadı. Biraz sonra yeniden dene.',
     );
   }
   return data as string;
