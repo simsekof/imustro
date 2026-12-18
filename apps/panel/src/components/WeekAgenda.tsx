@@ -98,20 +98,26 @@ export function WeekAgenda({
                   style={{ top: y(o.start), height: ((o.end - o.start) / 60) * H }}
                 />
               ))}
-              {free?.get(k)?.map((f) => (
-                <button
-                  key={`f${f.start}`}
-                  type="button"
-                  className="agenda-free"
-                  style={{ top: y(f.start) + 1, height: ((f.end - f.start) / 60) * H - 2 }}
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    onPick?.(pickSlot(f, f.start + ((e.clientY - r.top) / H) * 60));
-                  }}
-                >
-                  Boş
-                </button>
-              ))}
+              {free?.get(k)?.map((f) => {
+                // Görünen saat aralığına kırpılır: gün başlığının üstüne taşmasın.
+                const s0 = Math.max(f.start, from * 60);
+                const e0 = Math.min(f.end, to * 60);
+                if (e0 <= s0) return null;
+                return (
+                  <button
+                    key={`f${f.start}`}
+                    type="button"
+                    className="agenda-free"
+                    style={{ top: y(s0) + 1, height: ((e0 - s0) / 60) * H - 2 }}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      onPick?.(pickSlot(f, s0 + ((e.clientY - r.top) / H) * 60));
+                    }}
+                  >
+                    Boş
+                  </button>
+                );
+              })}
               {dayAppts.map((a) => (
                 <button
                   key={a.id}

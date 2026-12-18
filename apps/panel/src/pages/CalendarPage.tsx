@@ -195,7 +195,7 @@ export function CalendarPage() {
   if (!ws) return null;
   return (
     <section className="stack wide">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="stack tight">
         <div>
           <span className="muted">{label}</span>
           <h1 style={{ margin: 0 }}>Ajandam</h1>
@@ -224,9 +224,13 @@ export function CalendarPage() {
       </div>
 
       {active && (
-        <div className="card stack">
+        <div className="card stack book-card">
           <div className="row" style={{ justifyContent: 'space-between' }}>
-            <strong>{move ? `${clientName} · randevuyu ertele` : 'Randevu ver'}</strong>
+            <strong>
+              {move
+                ? `${clientName} · randevuyu ertele`
+                : 'Danışanı ve görüşme süresini seçtikten sonra takvimde istediğiniz saati seçin.'}
+            </strong>
             <button type="button" className="secondary" onClick={stop}>
               Vazgeç
             </button>
@@ -260,9 +264,34 @@ export function CalendarPage() {
             </div>
           )}
           <p className="muted" style={{ margin: 0 }}>
-            Diğer görüşmeler gri, boşluklar kesikli. Ajandada boş bir yere tıklayın; randevu oraya
-            oturur.
+            Gri olanlar diğer görüşmeler, kesikli alanlar boş saatler.
           </p>
+          <input
+            value={note}
+            maxLength={1000}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Kısa not / gerekçe (isteğe bağlı, danışan görür)"
+          />
+          {!move && !client ? (
+            // Danışan seçilmeden randevu verilemez: düğme listeye götürür.
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                const el = document.getElementById('randevu-danisan');
+                el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                el?.focus();
+              }}
+            >
+              Önce danışan seç
+            </button>
+          ) : (
+            <button type="button" disabled={busy || !picked} onClick={() => void save()}>
+              {picked
+                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
+                : 'Saat seç: ajandada boş bir yere tıkla'}
+            </button>
+          )}
         </div>
       )}
 
@@ -296,37 +325,6 @@ export function CalendarPage() {
         onPick={setPicked}
         {...(active ? {} : { onOpen: (a: Appt) => setOpen(open?.id === a.id ? null : a) })}
       />
-
-      {active && (
-        <div className="book-bar stack">
-          <input
-            value={note}
-            maxLength={1000}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Kısa not / gerekçe (isteğe bağlı, danışan görür)"
-          />
-          {!move && !client ? (
-            // Danışan seçilmeden randevu verilemez: düğme listeye götürür.
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                const el = document.getElementById('randevu-danisan');
-                el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-                el?.focus();
-              }}
-            >
-              Önce danışan seç
-            </button>
-          ) : (
-            <button type="button" disabled={busy || !picked} onClick={() => void save()}>
-              {picked
-                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${move ? 'ertele' : 'randevu ver'}`
-                : 'Saat seç: ajandada boş bir yere tıkla'}
-            </button>
-          )}
-        </div>
-      )}
 
       {avail.length === 0 && (
         <p className="muted">

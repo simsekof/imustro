@@ -2033,13 +2033,12 @@ a.conv {
   right: 0;
   border-top: 2px solid #c8372d;
 }
-.book-bar {
+/* Randevu kutusu takvimin üstünde; takvim kaydırılırken onay düğmesi görünür kalır. */
+.book-card {
   position: sticky;
-  bottom: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  padding: 12px;
+  top: 8px;
+  z-index: 5;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
 }
 
 /* Sayı listesi ayarı: her değer bir satır */
