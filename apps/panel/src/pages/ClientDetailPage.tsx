@@ -11,7 +11,9 @@ import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
 import { type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
 import { fmtDate } from '../lib/labels';
+import { noteTargetIds } from '../lib/noteLogic';
 import { chartGeometry, type Schedule } from '../lib/progress';
+import { useNotesFor } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
 import { ClientProgram } from './ClientProgram';
@@ -198,6 +200,8 @@ export function ClientDetailPage() {
   const upcoming = appts.filter(
     (a) => new Date(a.starts_at).getTime() + a.duration_min * 60_000 > Date.now(),
   );
+  // Yaklaşanların notları tek sorguda, yalnız Randevular sekmesi açıkken.
+  const upcomingNotes = useNotesFor(tab === 'randevular' ? noteTargetIds(upcoming, me) : []);
   const nextAppt = appts.find(
     (a) => a.status === 'scheduled' && new Date(a.starts_at).getTime() > Date.now() - 3_600_000,
   );
@@ -392,17 +396,22 @@ export function ClientDetailPage() {
         <fieldset className="card stack">
           <legend>Yaklaşan görüşmeler</legend>
           {upcoming.length === 0 && <p className="muted">Yaklaşan randevu yok.</p>}
-          {upcoming.map((a) => (
-            <AppointmentCard
-              key={a.id}
-              a={a}
-              me={me}
-              showClient={false}
-              withNote
-              onChanged={load}
-              onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
-            />
-          ))}
+          {upcoming
+            .filter(
+              (a) => upcomingNotes.has(a.id) || a.expert_id !== me || a.status === 'cancelled',
+            )
+            .map((a) => (
+              <AppointmentCard
+                key={a.id}
+                a={a}
+                me={me}
+                showClient={false}
+                withNote
+                sessionNote={upcomingNotes.notes.get(a.id) ?? null}
+                onChanged={load}
+                onMove={(x) => navigate(`/takvim?ertele=${x.id}`)}
+              />
+            ))}
           <div className="row">
             <button type="button" onClick={() => navigate(`/takvim?danisan=${clientId}`)}>
               Ajandada randevu ver
@@ -412,13 +421,7 @@ export function ClientDetailPage() {
       )}
       {wsId && clientId && me && tab === 'randevular' && (
         <ErrorBoundary label="Geçmiş görüşmeler">
-          <PastAppointments
-            workspaceId={wsId}
-            clientId={clientId}
-            me={me}
-            appts={appts}
-            onChanged={load}
-          />
+          <PastAppointments me={me} appts={appts} onChanged={load} />
         </ErrorBoundary>
       )}
 

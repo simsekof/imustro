@@ -28,3 +28,12 @@ export function fmtSeconds(s: number): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 }
+
+/** Notu yüklenecek randevular: yalnız kendi, iptal edilmemiş görüşmeler (başka uzmanınki için sorgu yok). */
+export function noteTargetIds(
+  appts: readonly { id: string; expert_id: string; status: string }[],
+  me: string | null | undefined,
+): string[] {
+  if (!me) return [];
+  return appts.filter((a) => a.expert_id === me && a.status !== 'cancelled').map((a) => a.id);
+}

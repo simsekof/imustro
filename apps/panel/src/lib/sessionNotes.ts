@@ -216,3 +216,58 @@ export async function audioUrl(path: string): Promise<string> {
   if (error || !data) throw error ?? new Error('Ses açılamadı.');
   return data.signedUrl;
 }
+
+/** Verilen randevuların notları, tek sorguda (kimlik yoksa sorgu yok). */
+export async function loadNotesFor(ids: readonly string[]): Promise<Map<string, NoteRow>> {
+  if (!ids.length) return new Map();
+  const { data } = await supabase
+    .from('session_notes')
+    .select(NOTE_COLUMNS)
+    .in('appointment_id', [...ids]);
+  return new Map(((data ?? []) as unknown as NoteRow[]).map((n) => [n.appointment_id, n]));
+}
+
+/** Notu olan randevular: metin indirilmez, sunucu yalnız kimlik döndürür (has_content). */
+export async function loadNotedIds(ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const { data } = await supabase
+    .from('session_notes')
+    .select('appointment_id')
+    .in('appointment_id', [...ids])
+    .eq('has_content', true);
+  return new Set(((data ?? []) as { appointment_id: string }[]).map((n) => n.appointment_id));
+}
+
+/**
+ * Liste ekranları için: görünen randevuların notları. Her yeni dilimde yalnız henüz
+ * yüklenmemiş kimlikler tek sorguda çekilir ("Daha eski görüşmeler" tümünü yeniden çekmez).
+ * `has(id)` false iken kart gösterilmemeli (yoksa kart notunu kendisi tek tek yükler).
+ */
+export function useNotesFor(ids: readonly string[]): {
+  notes: Map<string, NoteRow>;
+  has: (id: string) => boolean;
+} {
+  const key = ids.join(',');
+  const [state, setState] = useState({
+    loaded: new Set<string>(),
+    notes: new Map<string, NoteRow>(),
+  });
+  const loadedRef = useRef(state.loaded);
+  loadedRef.current = state.loaded;
+  useEffect(() => {
+    const missing = key ? key.split(',').filter((id) => !loadedRef.current.has(id)) : [];
+    if (!missing.length) return;
+    let live = true;
+    void loadNotesFor(missing).then((got) => {
+      if (!live) return;
+      setState((s) => ({
+        loaded: new Set([...s.loaded, ...missing]),
+        notes: new Map([...s.notes, ...got]),
+      }));
+    });
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return { notes: state.notes, has: (id) => state.loaded.has(id) };
+}

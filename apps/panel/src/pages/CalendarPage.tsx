@@ -12,9 +12,10 @@ import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
-import { noteHasContent } from '../components/SessionNote';
 import { WeekAgenda } from '../components/WeekAgenda';
 import { APPT_COLUMNS, type Appt, loadAppointments } from '../lib/appointments';
+import { noteTargetIds } from '../lib/noteLogic';
+import { loadNotedIds, useNotesFor } from '../lib/sessionNotes';
 import { supabase } from '../lib/supabase';
 import { useMyClients } from '../lib/useMyClients';
 import { useSetting } from '../lib/useSetting';
@@ -89,23 +90,9 @@ export function CalendarPage() {
   // Notu olan görüşmeler (yalnız kendi notların; gövde değil yalnız var/yok için tek sorgu).
   const [noted, setNoted] = useState<Set<string>>(new Set());
   useEffect(() => {
-    const ids = appts
-      .filter((a) => a.expert_id === me && a.status !== 'cancelled')
-      .map((a) => a.id);
+    const ids = noteTargetIds(appts, me);
     if (!ids.length) return setNoted(new Set());
-    void supabase
-      .from('session_notes')
-      .select('appointment_id, body, audios:session_note_audio(id)')
-      .in('appointment_id', ids)
-      .then(({ data }) =>
-        setNoted(
-          new Set(
-            ((data ?? []) as { appointment_id: string; body: string; audios: unknown[] }[])
-              .filter((n) => noteHasContent(n))
-              .map((n) => n.appointment_id),
-          ),
-        ),
-      );
+    void loadNotedIds(ids).then(setNoted);
   }, [appts, me]);
   const onNoteChanged = (id: string, has: boolean) =>
     setNoted((s) => {
@@ -389,6 +376,9 @@ function PastList({ ws, me, all, title }: { ws: string; me: string; all: boolean
       }).then((r) => (all ? r : r.reverse())),
     );
   }, [ws, me, all]);
+  // Notlar liste açılınca tek sorguda (kart başına ayrı sorgu yok).
+  const targets = noteTargetIds(rows ?? [], me);
+  const { notes, has } = useNotesFor(targets);
   return (
     <details
       className="card"
@@ -397,9 +387,19 @@ function PastList({ ws, me, all, title }: { ws: string; me: string; all: boolean
       <summary>{title}</summary>
       <div className="stack">
         {rows?.length === 0 && <p className="muted">Kayıt yok.</p>}
-        {rows?.map((a) => (
-          <AppointmentCard key={a.id} a={a} me={me} withNote onChanged={() => void load()} />
-        ))}
+        {rows && !targets.every(has) && <p className="muted">Yükleniyor…</p>}
+        {rows &&
+          targets.every(has) &&
+          rows.map((a) => (
+            <AppointmentCard
+              key={a.id}
+              a={a}
+              me={me}
+              withNote
+              sessionNote={notes.get(a.id) ?? null}
+              onChanged={() => void load()}
+            />
+          ))}
       </div>
     </details>
   );
