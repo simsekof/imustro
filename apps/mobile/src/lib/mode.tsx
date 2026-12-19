@@ -138,7 +138,10 @@ export function ModeProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [uid, loading]);
 
-  useEffect(() => listenPushTaps(), []);
+  useEffect(() => {
+    const stop = listenPushTaps();
+    return stop;
+  }, []);
 
   const refreshUnread = useCallback(() => {
     if (uid) void unreadCount(uid).then(setUnread);
