@@ -23,6 +23,12 @@ interface Accepted {
   code: string | null;
 }
 
+interface Match {
+  match: 'none' | 'same' | 'other';
+  can_link: boolean;
+  name?: string | null;
+}
+
 /**
  * Web sitesinden (herkese açık randevu sayfası) gelen bekleyen istekler. Görünürlük
  * sunucuda: isteğin uzmanı, yönetici ya da istek yetkili sekreter. Onaylayınca kişi
@@ -43,6 +49,8 @@ export function PublicRequests({
   const [rows, setRows] = useState<PublicRequest[]>([]);
   const [done, setDone] = useState<Accepted | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  /** Onaydan önce: telefon kayıtlı bir danışanla eşleşti mi? */
+  const [check, setCheck] = useState<{ r: PublicRequest; m: Match } | null>(null);
 
   const load = useCallback(() => {
     let q = supabase
@@ -60,9 +68,22 @@ export function PublicRequests({
 
   if (!rows.length && !done) return null;
 
-  async function accept(r: PublicRequest) {
+  async function start(r: PublicRequest) {
     setMsg(null);
-    const { data, error } = await supabase.rpc('accept_public_request', { p_id: r.id });
+    const { data, error } = await supabase.rpc('public_request_match', { p_id: r.id });
+    if (error) return setMsg(error.message);
+    const m = data as Match;
+    if (m.match === 'none') return accept(r, false);
+    setCheck({ r, m });
+  }
+
+  async function accept(r: PublicRequest, asNew: boolean) {
+    setMsg(null);
+    setCheck(null);
+    const { data, error } = await supabase.rpc('accept_public_request', {
+      p_id: r.id,
+      p_as_new: asNew,
+    });
     if (error) return setMsg(error.message);
     const d = data as { existing: boolean; code?: string; text?: string; phone?: string };
     setDone({
@@ -120,10 +141,34 @@ export function PublicRequests({
               {r.note ? ` · “${r.note}”` : ''}
             </span>
           </div>
-          <button type="button" onClick={() => void accept(r)}>
+          <button type="button" onClick={() => void start(r)}>
             Onayla
           </button>
           <ConfirmButton label="Reddet" onConfirm={() => decline(r)} />
+          {check?.r.id === r.id && (
+            <div className="warn-box stack tight" style={{ flexBasis: '100%' }}>
+              <span>
+                {check.m.match === 'same'
+                  ? `Bu numara danışanınız ${check.m.name ?? ''} adına kayıtlı. Randevu onun kaydına eklensin mi, yoksa bu kişi farklı biri mi (ör. aynı numarayı kullanan bir aile üyesi)?`
+                  : check.m.can_link
+                    ? `Bu numara klinikte ${check.m.name ?? 'bir danışan'} adına kayıtlı ve bu uzmanın danışanı değil. Mevcut kayda bağlarsanız uzman bu danışanın kaydını görmeye başlar.`
+                    : 'Bu numara klinikte başka bir uzmanın danışanına kayıtlı. Gizlilik için adı gösterilmez; bu kişiyi yeni kayıt olarak açabilirsiniz. Aynı kişiyse yöneticiniz bağlayabilir.'}
+              </span>
+              <div className="row">
+                {check.m.can_link && (
+                  <button type="button" onClick={() => void accept(r, false)}>
+                    Mevcut kayda ekle
+                  </button>
+                )}
+                <button type="button" className="secondary" onClick={() => void accept(r, true)}>
+                  Yeni kişi olarak kaydet
+                </button>
+                <button type="button" className="link" onClick={() => setCheck(null)}>
+                  Vazgeç
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       ))}
     </div>

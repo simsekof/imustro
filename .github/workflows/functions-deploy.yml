@@ -77,3 +77,14 @@ jobs:
       # Takvim uygulamaları oturumsuz çeker: gizli anahtar veritabanında denetlenir.
       - name: calendar fonksiyonunu yayınla
         run: supabase functions deploy calendar --remote="$PROJECT_REF" --no-verify-jwt --yes
+      - name: Turnstile anahtarını Supabase sırlarına yaz (varsa)
+        env:
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+        run: |
+          if [ -z "$TURNSTILE_SECRET_KEY" ]; then
+            echo "::notice::TURNSTILE_SECRET_KEY yok; randevu sayfası bot doğrulaması kapalı kalır"; exit 0
+          fi
+          supabase secrets set --remote="$PROJECT_REF" --yes TURNSTILE_SECRET_KEY="$TURNSTILE_SECRET_KEY"
+      # Ziyaretçi oturumsuzdur: doğrulama Turnstile ile, kurallar veritabanında.
+      - name: public-booking fonksiyonunu yayınla
+        run: supabase functions deploy public-booking --remote="$PROJECT_REF" --no-verify-jwt --yes

@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { embedAllowed } from '../lib/publicBooking';
 import { supabase } from '../lib/supabase';
 
@@ -46,6 +46,38 @@ const fmtDay = (d: string) =>
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
+const TURNSTILE_KEY: string = import.meta.env.VITE_TURNSTILE_SITE_KEY ?? '';
+const FN_BASE = `${import.meta.env.VITE_SUPABASE_URL ?? ''}/functions/v1`;
+const ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY ?? '';
+
+interface TurnstileApi {
+  render(
+    el: HTMLElement,
+    o: {
+      sitekey: string;
+      language: string;
+      callback: (t: string) => void;
+      'expired-callback': () => void;
+    },
+  ): string;
+  reset(id?: string): void;
+}
+const turnstile = () => (window as Window & { turnstile?: TurnstileApi }).turnstile;
+
+/** Cloudflare Turnstile betiği yalnız form açılınca, bir kez yüklenir. */
+let turnstileLoad: Promise<void> | null = null;
+function loadTurnstile(): Promise<void> {
+  turnstileLoad ??= new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    sc.async = true;
+    sc.onload = () => resolve();
+    sc.onerror = () => reject(new Error('Doğrulama yüklenemedi'));
+    document.head.appendChild(sc);
+  });
+  return turnstileLoad;
+}
+
 /** Gömülü açıldıysa üst sayfanın alan adı (bilinmiyorsa boş). */
 function parentHost(): string | null {
   if (window.self === window.top) return null;
@@ -78,6 +110,27 @@ export function PublicBookingPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [captcha, setCaptcha] = useState<string | null>(null);
+  const widget = useRef<string | null>(null);
+  // Doğrulama kutusu form göründüğünde yerleşir.
+  const captchaBox = useCallback((el: HTMLDivElement | null) => {
+    if (!el || !TURNSTILE_KEY) return;
+    void loadTurnstile()
+      .then(() => {
+        const api = turnstile();
+        if (!api || el.childElementCount) return;
+        widget.current = api.render(el, {
+          sitekey: TURNSTILE_KEY,
+          language: 'tr',
+          callback: (t) => setCaptcha(t),
+          'expired-callback': () => setCaptcha(null),
+        });
+      })
+      .catch((err: Error) => setError(err.message));
+  }, []);
+  const resetCaptcha = () => {
+    if (widget.current) turnstile()?.reset(widget.current);
+  };
 
   useEffect(() => {
     void supabase.rpc('public_booking_info', { p_slug: slug }).then(({ data }) => {
@@ -166,7 +219,7 @@ export function PublicBookingPage() {
     if (!picked || !duration || !info) return;
     setBusy(true);
     setError(null);
-    const { error: e } = await supabase.rpc('public_request', {
+    const args = {
       p_slug: slug,
       p_expert: expertId,
       p_starts_at: picked,
@@ -177,7 +230,30 @@ export function PublicBookingPage() {
       p_note: note,
       p_consent: info.kvkk?.id ?? null,
       p_hp: hp,
-    });
+    };
+    // Doğrulama kuruluysa istek doğrulayan sunucu fonksiyonundan geçer.
+    let e: { message: string; code?: string | undefined } | null = null;
+    if (TURNSTILE_KEY) {
+      if (!captcha) {
+        setBusy(false);
+        return setError('Lütfen güvenlik doğrulamasını tamamlayın');
+      }
+      const res = await fetch(`${FN_BASE}/public-booking`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: ANON_KEY },
+        body: JSON.stringify({ token: captcha, args }),
+      }).catch(() => null);
+      const body = (await res?.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+      } | null;
+      if (!res?.ok)
+        e = { message: body?.error ?? 'Gönderilemedi; tekrar deneyin', code: body?.code };
+      setCaptcha(null);
+      resetCaptcha();
+    } else {
+      e = (await supabase.rpc('public_request', args)).error;
+    }
     setBusy(false);
     if (e) {
       setError(e.message);
@@ -380,11 +456,13 @@ export function PublicBookingPage() {
                   {showKvkk && <div className="pub-kvkk">{info.kvkk.body}</div>}
                 </div>
               )}
+              {TURNSTILE_KEY && <div ref={captchaBox} />}
               {error && <p className="error">{error}</p>}
               <button
                 type="button"
                 disabled={
                   busy ||
+                  (!!TURNSTILE_KEY && !captcha) ||
                   name.trim().length < 2 ||
                   phone.replace(/\D/g, '').length < 10 ||
                   (!!info.kvkk && !consent)

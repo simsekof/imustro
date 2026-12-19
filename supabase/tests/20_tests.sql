@@ -1890,6 +1890,40 @@ select public.set_my_setting(:WA, 'booking.public_listed', 'false');
 select t.as_anon();
 select t.ok(not ((public.public_booking_info(:'wslug') -> 'experts') @> jsonb_build_array(jsonb_build_object('id', :E))), 'listeden çıkan uzman görünmez');
 select t.ok((select count(*) = 0 from public.public_slots(:'wslug', :E, 50, 'online')), 'listeden çıkan uzmanın saati yok');
+-- Yayın öncesi düzeltmeler
+reset role;
+select t.ok(internal.phone_key('0555 444 55 66') = internal.phone_key('+90 (555) 444-55-66')
+            and internal.phone_key('00905554445566') = '5554445566', 'telefon biçimleri aynı anahtara iner');
+select t.as_user(:E);
+select public.set_my_setting(:WA, 'booking.public_listed', 'true');
+select t.throws(format('select public.quick_add_client(%L, ''Aynı Numara'', ''+90 555 444 55 66'', %L)', :WA, :E), 'farklı biçimdeki aynı numara ikinci kez kaydedilmez');
+reset role;
+insert into public.expert_availability (workspace_id, expert_id, weekday, start_time, end_time)
+  select :WA, :E2, d, '09:00', '18:00' from generate_series(1, 7) d;
+select t.as_anon();
+select max(s) as pslot5 from public.public_slots(:'wslug', :E2, 50, 'online', current_date + 5, 1) s \gset
+select public.public_request(:'wslug', :E2, :'pslot5', 50, 'online', 'Ali Veli', '+90 555 444 55 66', '', :'pdoc');
+select t.as_user(:E2);
+select id as preq5 from public.public_requests where status = 'pending' and expert_id = :E2 \gset
+select public.public_request_match(:'preq5') as pm \gset
+select t.ok(:'pm'::jsonb ->> 'match' = 'other' and not (:'pm'::jsonb ->> 'can_link')::boolean
+            and (:'pm'::jsonb ->> 'name') is null, 'başka uzmanın danışanı: uyarı var, ad gösterilmez');
+select t.throws(format('select public.accept_public_request(%L)', :'preq5'), 'uzman başkasının danışanını kendine bağlayamaz');
+select public.accept_public_request(:'preq5', true) as pacc5 \gset
+select t.ok(not (:'pacc5'::jsonb ->> 'existing')::boolean and (:'pacc5'::jsonb ->> 'client_id')::uuid <> :C1, 'yeni kişi olarak kaydedilebilir');
+-- Bot doğrulaması açıkken doğrudan istek reddedilir, sunucu fonksiyonu geçer
+reset role;
+insert into public.settings (key, scope, value) values ('booking.public_captcha', 'global', 'true');
+select t.as_anon();
+select t.throws(format('select public.public_request(%L, %L, %L, 50, ''online'', ''Bot Kişi'', ''05557778899'', '''', %L)', :'wslug', :E2, :'pslot5'::timestamptz + interval '1 day', :'pdoc'), 'doğrulama açıkken doğrudan istek reddedilir');
+select t.throws(format('select public.public_request_verified(%L, %L, %L, 50, ''online'', ''Bot Kişi'', ''05557778899'', '''', %L, '''', ''1.2.3.4'')', :'wslug', :E2, :'pslot5'::timestamptz + interval '1 day', :'pdoc'), 'ziyaretçi doğrulanmış yolu çağıramaz');
+reset role;
+set local role service_role;
+select t.ok((public.public_request_verified(:'wslug', :E2, :'pslot5'::timestamptz + interval '1 day', 50, 'online', 'Doğrulanmış Kişi', '05557778899', '', :'pdoc', '', '1.2.3.4') ->> 'ok')::boolean, 'doğrulanmış istek alınır');
+reset role;
+select t.ok((select ip_hash is not null from public.public_requests where expert_id = :E2 and status = 'pending'), 'sunucunun ilettiği IP sınır için kullanılır');
+select internal.housekeeping();
+select t.ok(true, 'günlük temizlik çalışır');
 rollback;
 
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

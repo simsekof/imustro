@@ -607,6 +607,17 @@ export const SETTINGS = {
     max: 365,
     scopes: ['workspace', 'global'],
   },
+  'booking.public_captcha': {
+    type: 'boolean',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Bot doğrulaması zorunlu (Turnstile)',
+    description:
+      'Açıkken randevu sayfası isteği yalnız Cloudflare Turnstile doğrulamasından geçince alınır. Turnstile anahtarları kurulmadan açmayın.',
+    unit: 'none',
+    default: false,
+    scopes: ['global'],
+  },
   'booking.embed_sites': {
     type: 'text',
     category: 'sessions',
