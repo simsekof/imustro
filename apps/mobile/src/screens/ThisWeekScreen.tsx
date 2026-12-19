@@ -166,7 +166,7 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
         );
       }}
       ListFooterComponent={
-        state ? (
+        state && !weekId && state.past.length > 0 ? (
           <View style={styles.tasks}>
             {!weekId && state.past.length > 0 && (
               <>
