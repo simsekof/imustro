@@ -1820,4 +1820,76 @@ select t.ok((select count(*) = 2 from public.push_outbox where kind = 'reminder'
 select t.ok(internal.push_tick() = 0, 'pg_net yokken gönderim atlanır');
 rollback;
 
+-- ===== Herkese açık randevu sayfası =====
+begin;
+select t.as_user(:OA);
+reset role;
+insert into auth.users (id, email) values (:E2, 'uzman2.p@test.invalid');
+insert into public.workspace_members (workspace_id, user_id, role) values (:WA, :E2, 'expert');
+select slug as wslug from public.workspaces where id = :WA \gset
+select t.as_anon();
+select t.ok(public.public_booking_info(:'wslug') is null, 'sayfa varsayılan kapalı');
+select t.ok((select count(*) = 0 from public.public_slots(:'wslug', :E, 50, 'online')), 'kapalı sayfada boş saat yok');
+reset role;
+insert into public.settings (key, scope, workspace_id, value) values ('booking.public_enabled', 'workspace', :WA, 'true');
+insert into public.settings (key, scope, workspace_id, value) values ('booking.public_min_hours', 'workspace', :WA, '1');
+select t.as_user(:E);
+select public.set_availability(:WA, (select jsonb_agg(jsonb_build_object('weekday', d, 'start', '09:00', 'end', '18:00')) from generate_series(1, 7) d));
+select t.as_anon();
+select public.public_booking_info(:'wslug') as pinfo \gset
+select (:'pinfo'::jsonb #>> '{kvkk,id}') as pdoc \gset
+select t.throws(format('select public.public_request(%L, %L, now() + interval ''3 days'', 50, ''online'', ''Ali Veli'', ''05551112233'')', :'wslug', :E), 'aydınlatma onayı zorunlu');
+select t.ok((:'pinfo'::jsonb -> 'experts') @> jsonb_build_array(jsonb_build_object('id', :E)), 'uygun saati olan uzman listelenir');
+select t.ok(:'pinfo'::jsonb::text !~* '(phone|client|danisan1|@)', 'herkese açık bilgide danışan ya da iletişim yok');
+select min(s) as pslot from public.public_slots(:'wslug', :E, 50, 'online', current_date + 3, 1) s \gset
+select t.ok(:'pslot' is not null, 'herkese açık boş saat döner');
+select t.throws(format('select public.public_request(%L, %L, %L, 50, ''online'', ''A'', ''05551112233'')', :'wslug', :E, :'pslot'), 'ad zorunlu');
+select t.throws(format('select public.public_request(%L, %L, %L, 50, ''online'', ''Ali Veli'', ''123'')', :'wslug', :E, :'pslot'), 'telefon denetlenir');
+select t.ok((public.public_request(:'wslug', :E, :'pslot', 50, 'online', 'Bot', '05551112233', '', null, 'dolu') ->> 'ok')::boolean, 'bot alanı dolu: sessizce yok sayılır');
+reset role;
+select t.ok(not exists (select 1 from public.public_requests), 'bot isteği kaydedilmez');
+-- Danışan C1'in telefonu kayıtlıysa da yanıt aynı
+insert into public.client_contacts (workspace_id, client_id, phone) values (:WA, :C1, '0555 444 55 66')
+  on conflict (workspace_id, client_id) do update set phone = excluded.phone;
+select t.as_anon();
+select t.ok(public.public_request(:'wslug', :E, :'pslot', 50, 'online', 'Ali Veli', '0555 444 55 66', 'merhaba', :'pdoc') = '{"ok": true}'::jsonb, 'kayıtlı telefonda da aynı yanıt');
+select t.throws(format('select public.public_request(%L, %L, %L, 50, ''online'', ''Ayşe Yılmaz'', ''05559998877'', '''', %L)', :'wslug', :E, :'pslot', :'pdoc'), 'aynı saati ikinci kişi alamaz');
+select t.ok(not exists (select 1 from public.public_slots(:'wslug', :E, 50, 'online', current_date + 3, 1) s where s = :'pslot'), 'bekleyen istek saati tutar');
+select t.throws('select * from public.public_requests', 'ziyaretçi istekleri göremez');
+select t.as_user(:C1);
+select t.ok((select count(*) = 0 from public.public_requests), 'danışan istekleri göremez');
+select t.as_user(:E);
+select id as preq from public.public_requests limit 1 \gset
+select public.accept_public_request(:'preq') as pacc \gset
+select t.ok((:'pacc'::jsonb ->> 'existing')::boolean and (:'pacc'::jsonb ->> 'client_id')::uuid = :C1, 'aynı telefon kayıtlı danışana bağlanır');
+select t.ok((select status = 'accepted' and name = '' and phone = '' from public.public_requests where id = :'preq'), 'onaydan sonra istekte kişisel veri kalmaz');
+select t.ok(exists (select 1 from public.appointments where id = (:'pacc'::jsonb ->> 'appointment_id')::uuid and client_id = :C1), 'onay randevu verir');
+-- Yeni kişi: hesapsız danışan açılır
+select max(s) as pslot2 from public.public_slots(:'wslug', :E, 50, 'online', current_date + 4, 1) s \gset
+select t.as_anon();
+select public.public_request(:'wslug', :E, :'pslot2', 50, 'online', 'Yeni Kişi', '0532 000 11 22', '', :'pdoc');
+select t.as_user(:E);
+select id as preq2 from public.public_requests where status = 'pending' \gset
+select public.accept_public_request(:'preq2') as pacc2 \gset
+select t.ok(not (:'pacc2'::jsonb ->> 'existing')::boolean and (:'pacc2'::jsonb ->> 'code') is not null, 'yeni kişi hesapsız danışan olur, davet kodu gelir');
+select t.ok(exists (select 1 from public.placeholder_clients where user_id = (:'pacc2'::jsonb ->> 'client_id')::uuid), 'kayıt uygulamaya katılmamış olarak açılır');
+-- Ret saati serbest bırakır
+select t.as_anon();
+select public.public_request(:'wslug', :E, :'pslot2'::timestamptz + interval '1 day', 50, 'online', 'Üçüncü Kişi', '0533 000 11 22', '', :'pdoc');
+select t.as_user(:E2);
+select t.ok((select count(*) = 0 from public.public_requests), 'başka uzman isteği göremez');
+select t.as_user(:E);
+select id as preq3 from public.public_requests where status = 'pending' \gset
+select public.decline_public_request(:'preq3');
+select t.as_anon();
+select t.ok(exists (select 1 from public.public_slots(:'wslug', :E, 50, 'online', (:'pslot2'::timestamptz + interval '1 day')::date, 1) s
+                    where s = :'pslot2'::timestamptz + interval '1 day'), 'ret saati serbest bırakır');
+-- Uzman kendini listeden çıkarır
+select t.as_user(:E);
+select public.set_my_setting(:WA, 'booking.public_listed', 'false');
+select t.as_anon();
+select t.ok(not ((public.public_booking_info(:'wslug') -> 'experts') @> jsonb_build_array(jsonb_build_object('id', :E))), 'listeden çıkan uzman görünmez');
+select t.ok((select count(*) = 0 from public.public_slots(:'wslug', :E, 50, 'online')), 'listeden çıkan uzmanın saati yok');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

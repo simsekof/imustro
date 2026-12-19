@@ -66,7 +66,7 @@ export type SettingDef =
   /** Günün saati 'SS:DD' (danışanın yerel saati). */
   | (BaseDef<string> & { type: 'time' })
   /** Serbest metin (danışana gösterilen açıklamalar gibi). */
-  | (BaseDef<string> & { type: 'text'; maxLength: number })
+  | (BaseDef<string> & { type: 'text'; maxLength: number; allowEmpty?: boolean })
   /** Sabit bir seçenek kümesinden sıralı seçim (ör. gösterilecek duygular). */
   | (BaseDef<readonly string[]> & {
       type: 'enum_list';
@@ -125,6 +125,7 @@ export const EXPERT_EDITABLE_KEYS = [
   'booking.client_max_days',
   'booking.client_max_open',
   'booking.request_hours',
+  'booking.public_listed',
 ] as const;
 
 /** Uzmanın kendi kapsamında tuttuğu, kendine özel ekranı olan ayarlar (kilitlenmez). */
@@ -536,6 +537,88 @@ export const SETTINGS = {
     min: 1,
     max: 168,
     scopes: ['expert', 'workspace', 'global'],
+  },
+  'booking.public_enabled': {
+    type: 'boolean',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Herkese açık randevu sayfası açık',
+    description:
+      'Açıkken kliniğin sitesinden ya da bağlantıdan gelen kişi boş saat seçip istek gönderir; istek onaylanınca danışan kaydı açılır.',
+    unit: 'none',
+    default: false,
+    scopes: ['workspace', 'global'],
+  },
+  'booking.public_listed': {
+    type: 'boolean',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Randevu sayfasında görüneyim',
+    description: 'Kapalıysa uzman herkese açık sayfada listelenmez.',
+    unit: 'none',
+    default: true,
+    scopes: ['expert', 'workspace', 'global'],
+  },
+  'booking.public_days': {
+    type: 'int',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'En çok kaç gün sonrası seçilebilir',
+    description: 'Sayfada bu kadar gün ilerisinin boş saatleri görünür.',
+    unit: 'day',
+    default: 30,
+    min: 1,
+    max: 90,
+    scopes: ['workspace', 'global'],
+  },
+  'booking.public_min_hours': {
+    type: 'int',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'En az kaç saat önceden',
+    description: 'Ekibin isteği görüp yanıtlayacak zamanı olsun.',
+    unit: 'none',
+    default: 24,
+    min: 1,
+    max: 168,
+    scopes: ['workspace', 'global'],
+  },
+  'booking.public_daily_cap': {
+    type: 'int',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Günde en çok kaç istek alınsın',
+    description: 'Sahte başvurulara karşı üst sınır; dolunca sayfa ertesi güne kadar istek almaz.',
+    unit: 'none',
+    default: 50,
+    min: 1,
+    max: 1000,
+    scopes: ['workspace', 'global'],
+  },
+  'booking.public_keep_days': {
+    type: 'int',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Onaylanmayan isteklerin bilgileri kaç gün saklansın',
+    description: 'Süre dolunca reddedilen ya da süresi geçen isteklerin ad ve telefonu silinir.',
+    unit: 'day',
+    default: 30,
+    min: 1,
+    max: 365,
+    scopes: ['workspace', 'global'],
+  },
+  'booking.embed_sites': {
+    type: 'text',
+    category: 'sessions',
+    group: 'Web sitesinden randevu',
+    label: 'Sayfanın gömülebileceği siteler',
+    description:
+      'Virgülle ayırın (ör. klinigim.com, www.klinigim.com). Boşsa sayfa yalnız bağlantıyla açılır, başka siteye gömülemez.',
+    unit: 'none',
+    default: '',
+    maxLength: 1000,
+    allowEmpty: true,
+    scopes: ['workspace', 'global'],
   },
   'sessions.free_reschedules_per_week': {
     type: 'int',
@@ -1017,7 +1100,11 @@ export function settingSchema(def: SettingDef): z.ZodType {
     case 'time':
       return z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/);
     case 'text':
-      return z.string().trim().min(1).max(def.maxLength);
+      return z
+        .string()
+        .trim()
+        .min(def.allowEmpty ? 0 : 1)
+        .max(def.maxLength);
     case 'enum_list':
       return z
         .array(z.enum(def.options as [string, ...string[]]))

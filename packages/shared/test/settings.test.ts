@@ -293,7 +293,7 @@ describe('uzmanın kendi ayarları ve kurum kilidi', () => {
   it('sunucudaki izinli liste ve kurallar kayıt defteriyle aynı', () => {
     const sql = readFileSync(
       fileURLToPath(
-        new URL('../../../supabase/migrations/20261218000800_intake_booking.sql', import.meta.url),
+        new URL('../../../supabase/migrations/20261219000900_public_booking.sql', import.meta.url),
       ),
       'utf8',
     );
