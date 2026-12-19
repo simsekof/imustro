@@ -168,14 +168,6 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
       ListFooterComponent={
         state ? (
           <View style={styles.tasks}>
-            {state.open && (
-              <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}>
-                <Text style={[styles.cardTitle, { color: t.text }]}>Haftanın görüşmesi</Text>
-                <Text style={{ color: t.muted }}>
-                  Randevu ve görüntülü görüşme sonraki aşamalarda eklenecek.
-                </Text>
-              </View>
-            )}
             {!weekId && state.past.length > 0 && (
               <>
                 <SectionHeader icon="time-outline" label="Geçmiş haftalar" />
