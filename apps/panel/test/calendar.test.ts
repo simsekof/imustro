@@ -29,5 +29,6 @@ describe('ödeme', () => {
     expect(can({ payments: true }, 'payments')).toBe(true);
     expect(can({}, 'cancel')).toBe(true);
     expect(can({ cancel: false }, 'cancel')).toBe(false);
+    expect(can({}, 'availability')).toBe(false);
   });
 });

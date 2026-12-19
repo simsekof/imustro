@@ -85,6 +85,12 @@ export function MenuScreen() {
       )}
       <MenuItem
         t={t}
+        label="Davet kodu gir"
+        hint="Başka bir klinikten ya da uzmandan kod aldıysan"
+        onPress={() => router.push('/davet')}
+      />
+      <MenuItem
+        t={t}
         label="Gizlilik ve güvenlik"
         hint="Onaylarım, iki adımlı giriş, verilerimi indir, hesabımı sil"
         onPress={() => router.push('/gizlilik')}

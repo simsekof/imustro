@@ -34,6 +34,8 @@ export interface ModeState {
   clinicMessaging: boolean;
   setMyMessaging: (open: boolean) => Promise<string | null>;
   setMode: (m: Mode) => void;
+  /** Üyelikleri yeniden okur (davet koduyla katıldıktan sonra). */
+  reload: () => void;
 }
 
 const EMPTY: ModeState = {
@@ -52,21 +54,28 @@ const EMPTY: ModeState = {
   clinicMessaging: true,
   setMyMessaging: async () => null,
   setMode: () => undefined,
+  reload: () => undefined,
 };
 const Ctx = createContext<ModeState>(EMPTY);
 
 export function ModeProvider({ children }: { children: ReactNode }) {
   const { session, loading } = useAuth();
   const [s, setS] = useState<
-    Omit<ModeState, 'setMode' | 'refreshUnread' | 'unread' | 'setMyMessaging' | 'messagesOn'> & {
+    Omit<
+      ModeState,
+      'setMode' | 'refreshUnread' | 'unread' | 'setMyMessaging' | 'messagesOn' | 'reload'
+    > & {
       clientOn: boolean;
     }
   >({ ...EMPTY, clientOn: false });
   const [unread, setUnread] = useState(0);
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
   const uid = session?.user.id ?? '';
 
   useEffect(() => {
     if (!uid) return setS({ ...EMPTY, clientOn: false });
+    void version;
     void (async () => {
       const [p, m, prefs] = await Promise.all([
         supabase.from('profiles').select('display_name').eq('id', uid).maybeSingle(),
@@ -112,7 +121,7 @@ export function ModeProvider({ children }: { children: ReactNode }) {
         clinicMessaging: clinicMessaging.clinic,
       });
     })();
-  }, [uid]);
+  }, [uid, version]);
 
   // Görüşme hatırlatmaları: oturum belli olunca kişiyi bildir (değiştiyse eskiler
   // silinir), sonra açılışta ve uygulama her öne geldiğinde yenile.
@@ -160,7 +169,9 @@ export function ModeProvider({ children }: { children: ReactNode }) {
 
   const messagesOn = s.mode === 'expert' ? s.clinicMessaging && s.myMessaging : s.clientOn;
   return (
-    <Ctx.Provider value={{ ...s, messagesOn, unread, refreshUnread, setMode, setMyMessaging }}>
+    <Ctx.Provider
+      value={{ ...s, messagesOn, unread, refreshUnread, setMode, setMyMessaging, reload }}
+    >
       {children}
     </Ctx.Provider>
   );

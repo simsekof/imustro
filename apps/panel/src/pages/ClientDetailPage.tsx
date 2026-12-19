@@ -8,6 +8,7 @@ import { ClientPrivacyCard } from '../components/ClientPrivacyCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
 import { PastAppointments } from '../components/PastAppointments';
+import { InviteAgainButton } from '../components/QuickAddClient';
 import { TransferCard } from '../components/StaffExtras';
 import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
@@ -320,6 +321,7 @@ export function ClientDetailPage() {
             <ErrorBoundary label="Onaylar">
               <ClientPrivacyCard workspaceId={wsId} clientId={clientId} />
             </ErrorBoundary>
+            <PendingInvite workspaceId={wsId} clientId={clientId} />
             <TransferCard
               workspaceId={wsId}
               clientId={clientId}
@@ -832,6 +834,29 @@ function ClientPhone({ workspaceId, clientId }: { workspaceId: string; clientId:
       <button type="button" className="link" onClick={() => setEdit(phone ?? '')}>
         {phone ? 'Düzelt' : 'Ekle'}
       </button>
+    </div>
+  );
+}
+
+/** Hesapsız kayıt: danışan uygulamaya henüz katılmadı; davet yeniden gönderilebilir. */
+function PendingInvite({ workspaceId, clientId }: { workspaceId: string; clientId: string }) {
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    void supabase
+      .from('placeholder_clients')
+      .select('user_id')
+      .eq('user_id', clientId)
+      .maybeSingle()
+      .then(({ data }) => setPending(!!data));
+  }, [clientId]);
+  if (!pending) return null;
+  return (
+    <div className="row warn-box">
+      <span className="grow">
+        Danışan uygulamaya henüz katılmadı. Randevu verebilirsiniz; kişiye özel kodu girince kayıt
+        kendi hesabına geçer.
+      </span>
+      <InviteAgainButton workspaceId={workspaceId} clientId={clientId} />
     </div>
   );
 }

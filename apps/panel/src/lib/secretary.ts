@@ -16,7 +16,7 @@ export const SECRETARY_PERMS = [
   'payments',
 ] as const;
 export type SecretaryPerm = (typeof SECRETARY_PERMS)[number];
-/** Kapalı olanlar false; yazılmayan anahtar açık sayılır (ödemeler hariç: varsayılan kapalı). */
+/** Kapalı olanlar false; yazılmayan anahtar açık sayılır (ödemeler ve uygun saatler hariç: varsayılan kapalı). */
 export type Perms = Partial<Record<SecretaryPerm, boolean>>;
 
 export const PERM_LABEL: Record<SecretaryPerm, { title: string; hint?: string }> = {
@@ -38,8 +38,8 @@ export const EXPERT_LIMIT_PERMS: readonly SecretaryPerm[] = [
   'payments',
 ];
 
-/** Sunucudaki internal.secretary_perm_default ile aynı: ödemeler varsayılan kapalı. */
-export const PERM_DEFAULT_OFF: readonly SecretaryPerm[] = ['payments'];
+/** Sunucudaki internal.secretary_perm_default ile aynı: ödemeler ve uygun saatler varsayılan kapalı. */
+export const PERM_DEFAULT_OFF: readonly SecretaryPerm[] = ['payments', 'availability'];
 export const can = (perms: Perms | undefined, p: SecretaryPerm) =>
   perms?.[p] ?? !PERM_DEFAULT_OFF.includes(p);
 

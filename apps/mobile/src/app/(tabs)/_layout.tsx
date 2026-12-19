@@ -9,6 +9,7 @@ import { loadPendingConsents, type PendingConsent } from '../../lib/privacy';
 import { isConfigured } from '../../lib/supabase';
 import { ConsentScreen } from '../../screens/ConsentScreen';
 import { DeskOnlyScreen } from '../../screens/DeskOnlyScreen';
+import { JoinScreen } from '../../screens/JoinScreen';
 import { LoginScreen } from '../../screens/LoginScreen';
 import { MfaChallengeScreen, MfaRequiredScreen } from '../../screens/MfaScreens';
 import { useTheme } from '../../theme';
@@ -24,7 +25,7 @@ type IconBase = 'home' | 'document-text' | 'people' | 'calendar' | 'chatbubble' 
 export default function TabsLayout() {
   const t = useTheme();
   const { loading, session, aal } = useAuth();
-  const { mode, unread, messagesOn, deskOnly, clientWs, staffWs } = useMode();
+  const { mode, unread, messagesOn, deskOnly, clientWs, staffWs, ready } = useMode();
   // Danışan: klinikteki onaylanmamış metinler (açılışta tek RPC).
   const [pending, setPending] = useState<PendingConsent[] | 'error' | null>(null);
   const [consentVersion, setConsentVersion] = useState(0);
@@ -73,6 +74,8 @@ export default function TabsLayout() {
   if (!session) return <LoginScreen />;
   if (aal?.next === 'aal2' && aal.current !== 'aal2') return <MfaChallengeScreen />;
   if (deskOnly) return <DeskOnlyScreen />;
+  // Hesabı var ama hiçbir kliniğe bağlı değil: davet koduyla katılır.
+  if (ready && !clientWs && !staffWs) return <JoinScreen />;
   if (mode === 'expert' && mfaRequired && aal?.next === 'aal1') return <MfaRequiredScreen />;
   // Yalnız "kapatan" metinler uygulamayı durdurur; uzaktan görüşme onayı görüşmede istenir.
   const blocking = pending === 'error' ? [] : (pending ?? []).filter((d) => d.blocking);

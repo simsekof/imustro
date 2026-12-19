@@ -880,6 +880,31 @@ export const SETTINGS = {
     max: 50,
     scopes: ['workspace', 'global'],
   },
+  'clients.invite_template': {
+    type: 'text',
+    category: 'enrollment',
+    group: 'Danışan daveti',
+    label: 'WhatsApp davet metni',
+    description:
+      'Ad ve telefonla kaydedilen danışana gönderilen metin. Kullanılabilen alanlar: {ad}, {klinik}, {kod} (kişiye özel davet kodu).',
+    unit: 'none',
+    default:
+      'Merhaba {ad}, {klinik} sizi uygulamaya davet ediyor. Uygulamayı açıp "Davet kodum var" adımında bu kodu girin: {kod}',
+    maxLength: 500,
+    scopes: ['workspace', 'global'],
+  },
+  'clients.invite_days': {
+    type: 'int',
+    category: 'enrollment',
+    group: 'Danışan daveti',
+    label: 'Kişiye özel davet kodu kaç gün geçerli',
+    description: 'Süre dolarsa "Daveti gönder" yeni bir kod üretir; kayıt ve randevular kaybolmaz.',
+    unit: 'day',
+    default: 30,
+    min: 1,
+    max: 90,
+    scopes: ['workspace', 'global'],
+  },
   'privacy.retention_years': {
     type: 'int',
     category: 'privacy',

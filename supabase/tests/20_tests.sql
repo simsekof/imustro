@@ -1665,4 +1665,50 @@ select t.as_user(:E);
 select t.ok(internal.is_my_client(:WA, :C1), 'geri devredilen danışan yeniden görünür');
 rollback;
 
+-- ===== Danışanı ad ve telefonla kaydetme =====
+begin;
+select t.as_user(:E);
+select public.quick_add_client(:WA, 'Ayşe Deneme', '0555 222 33 44') as qa \gset
+select (:'qa'::jsonb ->> 'client_id') as qc, (:'qa'::jsonb ->> 'code') as qcode \gset
+select t.ok((:'qa'::jsonb ->> 'text') like '%' || :'qcode' || '%' and (:'qa'::jsonb ->> 'phone') = '0555 222 33 44', 'davet metni kod ve telefonla gelir');
+select t.ok(internal.is_my_client(:WA, :'qc'), 'kaydeden uzman danışanı görür');
+select t.throws(format('select public.quick_add_client(%L, ''Başka'', ''0555-222-3344'')', :WA), 'aynı telefonla ikinci kayıt reddedilir');
+select public.book_appointment(:WA, :'qc'::uuid, date_trunc('hour', now()) + interval '5 days', 50) as qap \gset
+select t.ok((public.client_invite_message(:WA, :'qc') ->> 'code') = :'qcode', 'yeniden gönderimde aynı kod kullanılır');
+select t.as_user(:C1);
+select t.throws(format('select public.quick_add_client(%L, ''X Y'', ''05550000000'')', :WA), 'danışan kayıt açamaz');
+select t.as_anon();
+select t.ok((public.check_invite(:'qcode') ->> 'name') = 'Ayşe Deneme', 'kod sahibinin adı görünür');
+-- Danışan kendi hesabıyla katılır
+reset role;
+insert into auth.users (id, email) values ('00000000-0000-4000-a000-0000000000d1', 'ayse@test.invalid');
+select t.as_user('00000000-0000-4000-a000-0000000000d1');
+select t.ok(public.redeem_invite(:'qcode') = :WA, 'kişiye özel kodla katılır');
+select t.ok((select count(*) = 1 from public.appointments where id = :'qap' and client_id = '00000000-0000-4000-a000-0000000000d1'), 'randevu gerçek hesaba geçer');
+select t.throws(format('select public.redeem_invite(%L)', :'qcode'), 'kod ikinci kez kullanılamaz');
+reset role;
+select t.ok(not exists (select 1 from auth.users where id = :'qc'), 'geçici hesap silinir');
+select t.ok((select phone = '0555 222 33 44' from public.client_contacts where client_id = '00000000-0000-4000-a000-0000000000d1'), 'telefon gerçek hesaba geçer');
+select t.as_user(:E);
+select t.ok(internal.is_my_client(:WA, '00000000-0000-4000-a000-0000000000d1'), 'uzman bağı gerçek hesaba geçer');
+-- Sekreter: telefonla arama ve varsayılan yetki
+select t.ok(not internal.secretary_perm_default('availability'), 'sekreterin uygun saat yetkisi varsayılan kapalı');
+select t.as_user(:OA);
+reset role;
+insert into auth.users (id, email) values (:SE, 'sekreter.q@test.invalid');
+insert into public.workspace_members (workspace_id, user_id, role) values (:WA, :SE, 'secretary');
+select t.as_user(:SE);
+select public.accept_secretary_terms(:WA);
+reset role;
+update public.secretary_scopes set perms = '{"phone": false}' where secretary_id = :SE;
+select t.as_user(:SE);
+select t.ok((select count(*) from public.secretary_clients(:WA, '2223344')) = 0, 'telefonu göremeyen sekreter numarayla arayamaz');
+reset role;
+update public.secretary_scopes set perms = '{}' where secretary_id = :SE;
+select t.as_user(:SE);
+select t.ok((select count(*) from public.secretary_clients(:WA, '0555 222')) = 1, 'yetkili sekreter numarayla bulur');
+select public.quick_add_client(:WA, 'Mehmet Deneme', '05553334455', :E) as qa2 \gset
+select t.ok((:'qa2'::jsonb ->> 'client_id') is not null, 'sekreter uzman seçerek kayıt açar');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

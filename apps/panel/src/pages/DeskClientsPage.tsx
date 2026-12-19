@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
+import { InviteAgainButton, loadPlaceholders, QuickAddClient } from '../components/QuickAddClient';
 import { SecretaryTerms } from '../components/SecretaryTerms';
 import { Avatar, Icon } from '../components/ui';
 import { fmtWhen } from '../lib/appointments';
@@ -27,6 +28,9 @@ export function DeskClientsPage() {
   const [code, setCode] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [pending, setPending] = useState<Set<string>>(new Set());
 
   const loadHome = useCallback(() => {
     if (ws) void loadBoardHome(ws).then(setHome);
@@ -36,13 +40,15 @@ export function DeskClientsPage() {
   // Arama yazıldıkça değil, kısa bir aradan sonra tek istek.
   useEffect(() => {
     if (!ws || !home?.accepted) return;
+    void reload;
     const t = setTimeout(() => {
+      void loadPlaceholders(ws).then(setPending);
       void loadDeskClients(ws, q)
         .then(setRows)
         .catch((e: Error) => setError(e.message));
     }, 300);
     return () => clearTimeout(t);
-  }, [ws, home, q]);
+  }, [ws, home, q, reload]);
 
   if (!ws) return null;
   if (!home) return <p className="muted">Yükleniyor…</p>;
@@ -79,13 +85,27 @@ export function DeskClientsPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
-          {canAdd && (
-            <button type="button" onClick={() => void invite()}>
+          {canAdd && !adding && (
+            <button type="button" onClick={() => setAdding(true)}>
               + Yeni danışan
+            </button>
+          )}
+          {canAdd && (
+            <button type="button" className="secondary" onClick={() => void invite()}>
+              Genel davet kodu
             </button>
           )}
         </div>
       </div>
+      {adding && (
+        <QuickAddClient
+          workspaceId={ws}
+          experts={home.experts.map((e) => ({ id: e.id, name: e.name }))}
+          bookHref={() => '/pano'}
+          onAdded={() => setReload((n) => n + 1)}
+          onClose={() => setAdding(false)}
+        />
+      )}
       {code && (
         <div className="card stack">
           <strong>Davet kodu: {code}</strong>
@@ -112,7 +132,21 @@ export function DeskClientsPage() {
           return (
             <div key={c.client_id} className="desk-row">
               <Avatar name={c.name ?? 'Danışan'} id={c.client_id} size="sm" />
-              <b>{c.name ?? 'Danışan'}</b>
+              <span className="stack tight">
+                <b>{c.name ?? 'Danışan'}</b>
+                {pending.has(c.client_id) && (
+                  <small>
+                    <span className="chip yellow">Uygulamaya katılmadı</span>{' '}
+                    {canAdd && (
+                      <InviteAgainButton
+                        workspaceId={ws}
+                        clientId={c.client_id}
+                        label="Davet gönder"
+                      />
+                    )}
+                  </small>
+                )}
+              </span>
               <span>{c.experts.map((e) => e.name).join(', ') || '—'}</span>
               <span>{c.next_at ? fmtWhen(c.next_at) : 'Randevusu yok'}</span>
               <span>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { useTheme } from '../theme';
+import { JoinScreen } from './JoinScreen';
 
 export function LoginScreen() {
   const t = useTheme();
@@ -11,6 +12,7 @@ export function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState(false);
+  const [joining, setJoining] = useState(false);
 
   async function submit() {
     setBusy(true);
@@ -32,6 +34,7 @@ export function LoginScreen() {
   }
 
   const input = [styles.input, { borderColor: t.line, color: t.text, backgroundColor: t.surface }];
+  if (joining) return <JoinScreen onBack={() => setJoining(false)} />;
   return (
     <View style={[styles.wrap, { backgroundColor: t.bg }]}>
       <Text style={[styles.title, { color: t.text }]}>Hoş geldin</Text>
@@ -86,6 +89,15 @@ export function LoginScreen() {
           {forgot ? 'Girişe dön' : 'Şifremi unuttum'}
         </Text>
       </Pressable>
+      {!forgot && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setJoining(true)}
+          style={[styles.button, { borderWidth: 1, borderColor: t.accent, marginTop: 16 }]}
+        >
+          <Text style={[styles.buttonText, { color: t.accent }]}>Davet kodum var</Text>
+        </Pressable>
+      )}
     </View>
   );
 }

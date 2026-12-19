@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { loadPlaceholders, QuickAddClient } from '../components/QuickAddClient';
 import { Avatar, Icon, PageHead } from '../components/ui';
 import { fmtDate } from '../lib/labels';
 import { supabase } from '../lib/supabase';
@@ -17,8 +18,13 @@ interface ClientRow {
  * danışanlarını görür (süzme veritabanındaki RLS kuralında).
  */
 export function ClientsPage() {
-  const { current } = useAuth();
+  const { current, roles } = useAuth();
   const wsId = current?.id ?? null;
+  const manager = roles.includes('owner') || roles.includes('admin');
+  const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [experts, setExperts] = useState<{ id: string; name: string }[] | undefined>(undefined);
   const [rows, setRows] = useState<ClientRow[]>([]);
   const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +34,8 @@ export function ClientsPage() {
 
   useEffect(() => {
     if (!wsId) return;
+    void reload;
+    void loadPlaceholders(wsId).then(setPending);
     void supabase
       .from('workspace_members')
       .select('user_id, status, joined_at, profile:profiles(display_name)')
@@ -39,7 +47,20 @@ export function ClientsPage() {
         setError(e?.message ?? null);
         setRows((data ?? []) as unknown as ClientRow[]);
       });
-  }, [wsId]);
+  }, [wsId, reload]);
+
+  // Yönetici kaydederken uzmanı seçer (liste yalnız form açılınca).
+  useEffect(() => {
+    if (!adding || !manager || !wsId || experts) return;
+    void supabase.rpc('team_overview', { p_workspace_id: wsId }).then(({ data }) => {
+      const list = (
+        (data ?? []) as { user_id: string; display_name: string; role: string; status: string }[]
+      )
+        .filter((m) => ['owner', 'admin', 'expert'].includes(m.role) && m.status === 'active')
+        .map((m) => ({ id: m.user_id, name: m.display_name }));
+      setExperts(list);
+    });
+  }, [adding, manager, wsId, experts]);
 
   // Genel bakıştaki "uzmanı yok" bağlantısı: yalnız yönetici (sunucu denetler).
   useEffect(() => {
@@ -70,7 +91,21 @@ export function ClientsPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
+        {!adding && (
+          <button type="button" onClick={() => setAdding(true)}>
+            + Yeni danışan
+          </button>
+        )}
       </PageHead>
+      {adding && wsId && (
+        <QuickAddClient
+          workspaceId={wsId}
+          experts={manager ? experts : undefined}
+          bookHref={(id) => `/takvim?danisan=${id}`}
+          onAdded={() => setReload((n) => n + 1)}
+          onClose={() => setAdding(false)}
+        />
+      )}
       <p className="muted" style={{ margin: 0 }}>
         Programını, randevularını, mesajlarını, ölçek ve egzersiz yanıtlarını görmek için adına
         tıklayın.
@@ -100,9 +135,13 @@ export function ClientsPage() {
                   <b>{r.profile?.display_name || '(adsız)'}</b>
                   <span className="muted">Katılım: {fmtDate(r.joined_at)}</span>
                 </div>
-                <span className={`chip${r.status === 'active' ? '' : ' grey'}`}>
-                  {r.status === 'active' ? 'Etkin' : 'Askıda'}
-                </span>
+                {pending.has(r.user_id) ? (
+                  <span className="chip yellow">Uygulamaya katılmadı</span>
+                ) : (
+                  <span className={`chip${r.status === 'active' ? '' : ' grey'}`}>
+                    {r.status === 'active' ? 'Etkin' : 'Askıda'}
+                  </span>
+                )}
               </Link>
             ))}
           </div>
