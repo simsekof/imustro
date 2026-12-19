@@ -537,6 +537,16 @@ select public.copy_week(:'w1') as w2 \gset
 select t.ok((select count(*) from public.days where week_id = :'w2') = 2, 'hafta kopyası günleriyle gelir');
 select t.ok((select count(*) from public.blocks b join public.pages p on p.id = b.page_id where p.week_id = :'w2') = 1, 'hafta kopyası blokları da kopyalar');
 select t.ok((select d.offset_days from public.pages p join public.days d on d.id = p.day_id where p.week_id = :'w2') = 2, 'kopyada ekran aynı günde');
+select t.ok((select position from public.weeks where id = :'w2') = (select position + 1 from public.weeks where id = :'w1'), 'kopya hemen arkaya gelir');
+select t.ok((select title from public.weeks where id = :'w2') like '% kopyası', 'kopyanın adı "… kopyası"');
+select t.ok((select count(*) = count(distinct position) from public.weeks where module_id = (select module_id from public.weeks where id = :'w1')), 'sıra çakışmaz');
+select module_id as wmod from public.weeks where id = :'w1' \gset
+insert into public.weeks (program_version_id, module_id, position, title)
+  values ('00000000-0000-4000-b000-0000000000e2', :'wmod', 99, 'Boş hafta') returning id as wempty \gset
+select public.copy_week(:'w1', :'wempty') as w3 \gset
+select t.ok(:'w3' = :'wempty' and (select count(*) from public.blocks b join public.pages p on p.id = b.page_id where p.week_id = :'wempty') = 1, 'boş haftanın içine kopyalanır');
+select t.ok((select title from public.weeks where id = :'wempty') = 'Boş hafta', 'boş hedefin kendi adı korunur');
+select t.throws(format($$select public.copy_week(%L, %L)$$, :'w1', :'w2'), 'dolu haftanın üstüne kopyalanmaz');
 select t.as_user(:OB);
 select t.throws(format($$select public.copy_week(%L)$$, :'w1'), 'başka klinik haftayı kopyalayamaz');
 rollback;

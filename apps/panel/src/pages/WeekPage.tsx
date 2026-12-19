@@ -24,6 +24,89 @@ function partsLine(types: string[] | undefined): string {
   return uniq.join(' · ');
 }
 
+interface EmptyWeek {
+  id: string;
+  label: string;
+  number: number;
+}
+
+/** "Bu haftayı kopyala" → nereye: hemen arkasına yeni hafta ya da boş bir haftanın içine. */
+function CopyWeek({
+  hasPages,
+  number,
+  empties,
+  onCopy,
+}: {
+  hasPages: boolean;
+  number: number;
+  empties: EmptyWeek[];
+  onCopy: (target: EmptyWeek | null) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [into, setInto] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!hasPages)
+    return (
+      <span className="row tight">
+        <button type="button" className="secondary" disabled>
+          Bu haftayı kopyala
+        </button>
+        <small className="muted">Önce ekran ekleyin</small>
+      </span>
+    );
+  if (!open)
+    return (
+      <button type="button" className="secondary" onClick={() => setOpen(true)}>
+        Bu haftayı kopyala
+      </button>
+    );
+  const go = async (target: EmptyWeek | null) => {
+    setBusy(true);
+    await onCopy(target);
+    setBusy(false);
+    setOpen(false);
+  };
+  return (
+    <div className="card stack tight" style={{ flexBasis: '100%' }}>
+      <strong>Nereye kopyalansın?</strong>
+      <div className="row wrap">
+        <button type="button" disabled={busy} onClick={() => void go(null)}>
+          Hemen sonrasına, yeni hafta olarak (Hafta {number + 1})
+        </button>
+        <small className="muted">Sonraki haftalar bir sıra kayar.</small>
+      </div>
+      {empties.length > 0 && (
+        <div className="row wrap">
+          <select value={into} onChange={(e) => setInto(e.target.value)} aria-label="Boş hafta">
+            <option value="">Boş bir hafta seçin…</option>
+            {empties.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !into}
+            onClick={() => void go(empties.find((w) => w.id === into) ?? null)}
+          >
+            Bu haftanın içine kopyala
+          </button>
+        </div>
+      )}
+      <small className="muted">
+        Kopyanın adı "… kopyası" olur; sonra değiştirebilirsiniz. Dolu bir haftanın üstüne yazılmaz.
+      </small>
+      <div>
+        <button type="button" className="link" onClick={() => setOpen(false)}>
+          Vazgeç
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Bir haftanın içi: her gün bir sütun, her kart danışanın o gün göreceği bir
  * ekran. Sağda danışanın telefonda haftayı nasıl göreceği.
@@ -180,18 +263,30 @@ export function WeekPage() {
           <div className="row wrap">
             {editing && !isExercise && (
               <>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={async () => {
-                    const { data, error } = await supabase.rpc('copy_week', { p_week_id: week.id });
+                <CopyWeek
+                  hasPages={week.pages.length > 0}
+                  number={cur.number}
+                  empties={flat
+                    .filter((f) => f.week.id !== week.id && f.week.pages.length === 0)
+                    .map((f) => ({
+                      id: f.week.id,
+                      label: `Hafta ${f.number}${f.week.title ? ` · ${f.week.title}` : ''}`,
+                      number: f.number,
+                    }))}
+                  onCopy={async (target) => {
+                    const { data, error } = await supabase.rpc('copy_week', {
+                      p_week_id: week.id,
+                      p_target_week_id: target?.id ?? null,
+                    });
                     if (error) return t.setMsg({ kind: 'error', text: error.message });
                     await t.loadTree();
                     navigate(`${base}/hafta/${data as string}`);
+                    t.setMsg({
+                      kind: 'ok',
+                      text: `Hafta ${target?.number ?? cur.number + 1} olarak kopyalandı; adını ve içeriğini değiştirebilirsiniz.`,
+                    });
                   }}
-                >
-                  Bu haftayı kopyala
-                </button>
+                />
                 <ConfirmButton
                   label="Haftayı sil"
                   onConfirm={async () => {
