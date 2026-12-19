@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
@@ -105,7 +106,7 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
           )}
           {!weekId && tasks.tasks.length > 0 && (
             <View style={styles.tasks}>
-              <Text style={[styles.section, { color: t.text }]}>Egzersizlerim ve formlarım</Text>
+              <SectionHeader icon="create-outline" label="Egzersizlerim ve formlarım" />
               {tasks.tasks.map((k) => {
                 const last = tasks.last[k.assignmentId];
                 return (
@@ -123,9 +124,7 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
                   </Pressable>
                 );
               })}
-              {state && (
-                <Text style={[styles.section, { color: t.text }]}>Bu haftanın içeriği</Text>
-              )}
+              {state && <SectionHeader icon="book-outline" label="Bu haftanın içeriği" />}
             </View>
           )}
         </View>
@@ -179,7 +178,7 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
             )}
             {!weekId && state.past.length > 0 && (
               <>
-                <Text style={[styles.section, { color: t.text }]}>Geçmiş haftalar</Text>
+                <SectionHeader icon="time-outline" label="Geçmiş haftalar" />
                 {state.past.map((w) => (
                   <Pressable
                     key={w.id}
@@ -201,6 +200,17 @@ export function ThisWeekScreen({ weekId }: { weekId?: string } = {}) {
   );
 }
 
+/** Bölüm başlığı: tam genişlikte yumuşak şerit, altındaki kartlardan kolayca ayrılır. */
+function SectionHeader({ icon, label }: { icon: keyof typeof Ionicons.glyphMap; label: string }) {
+  const t = useTheme();
+  return (
+    <View accessibilityRole="header" style={[styles.section, { backgroundColor: t.accentSoft }]}>
+      <Ionicons name={icon} size={18} color={t.accentDeep} />
+      <Text style={[styles.sectionText, { color: t.accentDeep }]}>{label}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, gap: 10 },
   header: { gap: 4, marginBottom: 8 },
@@ -209,7 +219,17 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: '600' },
   card: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 4 },
   tasks: { gap: 10, marginTop: 12 },
-  section: { fontSize: 18, fontWeight: '600', marginTop: 4 },
+  section: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: 14,
+    marginBottom: -2,
+  },
+  sectionText: { fontSize: 17, fontWeight: '700' },
   cardTitle: { fontSize: 16, fontWeight: '600' },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
   progress: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
