@@ -107,8 +107,8 @@ export function ExpertAgendaScreen() {
       />
       {w.avail.length === 0 && (
         <Text style={{ color: t.muted, fontSize: 13 }}>
-          Uygun saatlerini Menü › Uygun saatlerim’den girersen doluluk ona göre hesaplanır ve
-          danışanların erteleyebileceği saatler belirlenir.
+          Randevu saatlerini Menü › Kendi randevu saatlerim’den girersen doluluk ona göre hesaplanır
+          ve danışanların erteleyebileceği saatler belirlenir.
         </Text>
       )}
     </ScrollView>

@@ -58,11 +58,13 @@ export interface ApptRequest {
   note: string;
   status: 'pending' | 'accepted' | 'declined' | 'withdrawn';
   expires_at: string;
+  mode: 'online' | 'in_person';
+  onsite: boolean | null;
   client: { display_name: string } | null;
 }
 
 export const REQUEST_COLUMNS =
-  'id, workspace_id, expert_id, client_id, starts_at, duration_min, requested_by, note, status, expires_at, client:profiles!appointment_requests_client_id_fkey(display_name)';
+  'id, workspace_id, expert_id, client_id, starts_at, duration_min, requested_by, note, status, expires_at, mode, onsite, client:profiles!appointment_requests_client_id_fkey(display_name)';
 
 /** Süresi dolmamış bekleyen istekler (dolan istek sorguda elenir; zamanlanmış iş yok). */
 export async function loadOpenRequests(

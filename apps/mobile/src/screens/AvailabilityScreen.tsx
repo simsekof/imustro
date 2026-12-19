@@ -34,6 +34,21 @@ export function AvailabilityScreen() {
   const [slots, setSlots] = useState<Slot[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [clinic, setClinic] = useState<{ weekday: number; start: string; end: string }[]>([]);
+  useEffect(() => {
+    if (!staffWs) return;
+    void supabase
+      .from('workspace_hours')
+      .select('hours')
+      .eq('workspace_id', staffWs)
+      .maybeSingle()
+      .then(({ data }) => setClinic((data?.hours ?? []) as typeof clinic));
+  }, [staffWs]);
+  // Yüz yüze olabilecek aralık kliniğin açık saatleri dışına taşıyor mu?
+  const outside = (x: Slot) =>
+    x.kind !== 'online' &&
+    clinic.length > 0 &&
+    !clinic.some((h) => h.weekday === x.weekday && h.start <= x.start && h.end >= x.end);
 
   useEffect(() => {
     if (!staffWs || !me) return;
@@ -81,12 +96,19 @@ export function AvailabilityScreen() {
       contentContainerStyle={[ui.page, { paddingTop: insets.top + 12 }]}
     >
       <Back t={t} label="Menü" />
-      <Title t={t} text="Uygun saatlerim" />
+      <Title t={t} text="Kendi randevu saatlerim" />
       <Text style={{ color: t.muted }}>
         Danışanların randevuyu yalnız bu saatlerin boş olanlarına erteleyebilir. Sen randevu
         verirken her boş saati seçebilirsin. Her aralık için görüşme türünü seç: danışan çevrim içi
         isterken yalnız çevrim içi ya da "ikisi de" olan aralıkları görür, yüz yüzede de tersi.
       </Text>
+      {clinic.length > 0 && (
+        <Text style={{ color: t.muted }}>
+          Kliniğin açık saatleri:{' '}
+          {clinic.map((h) => `${DAYS[h.weekday - 1]} ${h.start}–${h.end}`).join(', ')}. Yüz yüze
+          görüşmeler bu saatlerin dışına verilemez.
+        </Text>
+      )}
       {slots.map((s, i) => (
         <Card key={s.key} t={t}>
           <View style={ui.row}>
@@ -122,6 +144,12 @@ export function AvailabilityScreen() {
               />
             ))}
           </View>
+          {outside(s) && (
+            <Text style={{ color: t.error, marginTop: 6 }}>
+              Klinik bu aralığın bir kısmında kapalı: yüz yüze randevu yalnız açık saatlerde
+              verilir.
+            </Text>
+          )}
         </Card>
       ))}
       <Btn

@@ -362,7 +362,7 @@ function AvailabilityHint({ workspaceId, me }: { workspaceId: string; me: string
   return (
     <p className="error">
       Henüz uygun saat girmedin; danışanların randevu alamaz. <Link to="/takvim">Ajanda</Link>{' '}
-      sayfasından "Uygun saatlerim"i doldur.
+      sayfasından "Kendi randevu saatlerim"i doldur.
     </p>
   );
 }

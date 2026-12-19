@@ -125,7 +125,11 @@ export function BookPanel({
         p_days: 1,
         p_any: any,
         ...(exceptId ? { p_except: exceptId } : {}),
-        ...(target.kind === 'new' ? { p_mode: mode, p_onsite: onsite } : {}),
+        ...(target.kind === 'new'
+          ? { p_mode: mode, p_onsite: onsite }
+          : target.kind === 'move'
+            ? { p_mode: target.appt.mode, p_onsite: target.appt.onsite }
+            : { p_mode: target.request.mode }),
       })
       .then(({ data, error: e }) => {
         if (e) setError(e.message);

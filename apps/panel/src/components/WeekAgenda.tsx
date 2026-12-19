@@ -10,6 +10,7 @@ import {
   pickSlot,
 } from '@imustro/shared';
 import type { Appt } from '../lib/appointments';
+import { closedRanges, type HoursRow } from '../lib/clinicHours';
 
 const H = 48; // bir saatin yüksekliği (px)
 
@@ -25,6 +26,7 @@ export function WeekAgenda({
   avail,
   free,
   noted,
+  closed,
   picked,
   pickedLabel,
   duration,
@@ -40,6 +42,8 @@ export function WeekAgenda({
   free?: ReadonlyMap<string, FreeRange[]>;
   /** Notu olan randevular (yalnız uzmanın kendi notları). */
   noted?: ReadonlySet<string>;
+  /** Kliniğin açık saatleri (boşsa sınır yok): dışı açık gri taranır. */
+  closed?: readonly HoursRow[];
   picked?: string | null;
   pickedLabel?: string;
   duration?: number;
@@ -98,6 +102,14 @@ export function WeekAgenda({
                 <div
                   key={`o${o.start}`}
                   className="agenda-off"
+                  style={{ top: y(o.start), height: ((o.end - o.start) / 60) * H }}
+                />
+              ))}
+              {closedRanges(closed ?? [], isoWeekday(d), from * 60, to * 60).map((o) => (
+                <div
+                  key={`c${o.start}`}
+                  className="agenda-closed"
+                  title="Klinik kapalı (yalnız dışarıdan çevrim içi görüşme verilebilir)"
                   style={{ top: y(o.start), height: ((o.end - o.start) / 60) * H }}
                 />
               ))}

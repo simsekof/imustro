@@ -24,6 +24,7 @@ import { RequestList } from '../components/RequestList';
 import { TimeOffEditor } from '../components/TimeOffEditor';
 import { WeekAgenda } from '../components/WeekAgenda';
 import { APPT_COLUMNS, type Appt, fmtWhen, loadAppointments } from '../lib/appointments';
+import { type HoursRow, loadClinicHours } from '../lib/clinicHours';
 import { type ApptRequest, REQUEST_COLUMNS } from '../lib/intake';
 import { noteTargetIds } from '../lib/noteLogic';
 import { loadNotedIds, useNotesFor } from '../lib/sessionNotes';
@@ -49,6 +50,7 @@ export function CalendarPage() {
   const [start, setStart] = useState(() => weekStart(new Date()));
   const [appts, setAppts] = useState<Appt[]>([]);
   const [avail, setAvail] = useState<AvailRow[]>([]);
+  const [clinicHours, setClinicHours] = useState<HoursRow[]>([]);
   const [open, setOpen] = useState<Appt | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -187,6 +189,9 @@ export function CalendarPage() {
       );
   }, [ws, me]);
   useEffect(loadAvail, [loadAvail]);
+  useEffect(() => {
+    if (ws) void loadClinicHours(ws).then(setClinicHours);
+  }, [ws]);
 
   useEffect(() => {
     if (duration === null && durations.length) setDuration(durations[durations.length - 1] ?? null);
@@ -213,9 +218,14 @@ export function CalendarPage() {
         p_days: n,
         p_any: true,
         ...(move ? { p_except: move.id } : {}),
-        ...(booking && !move && !proposal
-          ? { p_mode: placeMode, p_onsite: roomsOn ? placeOnsite : null }
-          : {}),
+        // Ertelemede ve öneride randevunun/isteğin kendi türü: klinik saatleri doğru uygulanır.
+        ...(move
+          ? { p_mode: move.mode, p_onsite: move.onsite }
+          : proposal
+            ? { p_mode: proposal.mode, p_onsite: proposal.onsite }
+            : booking
+              ? { p_mode: placeMode, p_onsite: roomsOn ? placeOnsite : null }
+              : {}),
       })
       .then(({ data, error }) => {
         if (error) setError(error.message);
@@ -515,6 +525,7 @@ export function CalendarPage() {
         loads={loads}
         appts={appts}
         avail={avail}
+        closed={clinicHours}
         {...(free ? { free } : {})}
         picked={picked}
         pickedLabel={clientName}
@@ -528,12 +539,12 @@ export function CalendarPage() {
 
       {avail.length === 0 && (
         <p className="muted">
-          Uygun saatlerinizi aşağıdan girerseniz doluluk ona göre hesaplanır ve danışanların
+          Kendi randevu saatlerinizi aşağıdan girerseniz doluluk ona göre hesaplanır ve danışanların
           erteleyebileceği saatler belirlenir.
         </p>
       )}
       <details className="card">
-        <summary>Uygun saatlerim</summary>
+        <summary>Kendi randevu saatlerim</summary>
         <AvailabilityEditor workspaceId={ws} expertId={me} onSaved={loadAvail} />
       </details>
       <details className="card">

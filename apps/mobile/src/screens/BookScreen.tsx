@@ -47,7 +47,12 @@ export function BookScreen() {
   const [lastSeen, setLastSeen] = useState<string | null>(null);
   const [durations, setDurations] = useState<number[]>([]);
   const [duration, setDuration] = useState<number | null>(null);
-  const [moveOf, setMoveOf] = useState<{ starts_at: string; duration_min: number } | null>(null);
+  const [moveOf, setMoveOf] = useState<{
+    starts_at: string;
+    duration_min: number;
+    mode?: 'online' | 'in_person';
+    onsite?: boolean | null;
+  } | null>(null);
   const [sel, setSel] = useState(() => dayKey(p.gun ? new Date(p.gun) : new Date()));
   const [slots, setSlots] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -72,11 +77,17 @@ export function BookScreen() {
     if (!p.move) return;
     void supabase
       .from('appointments')
-      .select('client_id, starts_at, duration_min')
+      .select('client_id, starts_at, duration_min, mode, onsite')
       .eq('id', p.move)
       .maybeSingle()
       .then(({ data }) => {
-        const a = data as { client_id: string; starts_at: string; duration_min: number } | null;
+        const a = data as {
+          client_id: string;
+          starts_at: string;
+          duration_min: number;
+          mode: 'online' | 'in_person';
+          onsite: boolean | null;
+        } | null;
         if (!a) return;
         setClient(a.client_id);
         setPicking(false);
@@ -90,11 +101,17 @@ export function BookScreen() {
     if (!p.istek) return;
     void supabase
       .from('appointment_requests')
-      .select('client_id, starts_at, duration_min')
+      .select('client_id, starts_at, duration_min, mode, onsite')
       .eq('id', p.istek)
       .maybeSingle()
       .then(({ data }) => {
-        const a = data as { client_id: string; starts_at: string; duration_min: number } | null;
+        const a = data as {
+          client_id: string;
+          starts_at: string;
+          duration_min: number;
+          mode: 'online' | 'in_person';
+          onsite: boolean | null;
+        } | null;
         if (!a) return;
         setClient(a.client_id);
         setPicking(false);
@@ -134,12 +151,14 @@ export function BookScreen() {
           days,
           any: true,
           ...(p.move ? { except: p.move } : {}),
+          // Ertelemede/öneride türü gönder: klinik kapalıyken klinikte geçecek saat boş görünmez.
+          ...(moveOf?.mode ? { mode: moveOf.mode, onsite: moveOf.onsite ?? null } : {}),
         }),
       );
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [staffWs, me, duration, w.start, p.move]);
+  }, [staffWs, me, duration, w.start, p.move, moveOf]);
   useEffect(() => {
     setPicked(null);
     void loadWeekSlots();

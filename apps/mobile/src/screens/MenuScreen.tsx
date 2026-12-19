@@ -56,7 +56,7 @@ export function MenuScreen() {
       {expert ? (
         <MenuItem
           t={t}
-          label="Uygun saatlerim"
+          label="Kendi randevu saatlerim"
           hint="Danışanların erteleyebileceği haftalık saatler"
           onPress={() => router.push('/uygun-saatler')}
         />

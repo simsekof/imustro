@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { type HoursRow, loadClinicHours, outsideClinic } from '../lib/clinicHours';
+import { hoursText } from '../lib/secretary';
 import { supabase } from '../lib/supabase';
 
 let seq = 0;
@@ -33,6 +35,10 @@ export function AvailabilityEditor({
   const [slots, setSlots] = useState<Slot[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [clinic, setClinic] = useState<HoursRow[]>([]);
+  useEffect(() => {
+    void loadClinicHours(workspaceId).then(setClinic);
+  }, [workspaceId]);
 
   useEffect(() => {
     void supabase
@@ -85,6 +91,12 @@ export function AvailabilityEditor({
           Henüz uygun saat girilmedi. Danışanlar ancak bu saatlere erteleyebilir.
         </p>
       )}
+      {clinic.length > 0 && (
+        <p className="muted" style={{ margin: 0 }}>
+          Kliniğin açık saatleri: <b>{hoursText(clinic)}</b>. Yüz yüze görüşmeler bu saatlerin
+          dışına verilemez.
+        </p>
+      )}
       <p className="muted" style={{ margin: 0 }}>
         Her aralık için görüşme türünü seç: danışan çevrim içi randevu isterken yalnız çevrim içi ya
         da ortak aralıkları, yüz yüze isterken yalnız yüz yüze ya da ortak aralıkları görür.
@@ -123,6 +135,12 @@ export function AvailabilityEditor({
           >
             Kaldır
           </button>
+          {s.kind !== 'online' && outsideClinic(clinic, s) && (
+            <small className="error">
+              Klinik bu aralığın bir kısmında kapalı: yüz yüze randevu yalnız açık saatlerde
+              verilir.
+            </small>
+          )}
         </div>
       ))}
       <div className="row">

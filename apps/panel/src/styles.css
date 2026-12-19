@@ -2575,3 +2575,13 @@ fieldset.seg {
   margin: 0;
   min-width: 0;
 }
+
+/* Kliniğin kapalı saatleri: uzmanın kapalı saatinden farklı, daha açık tarama. */
+.agenda-closed {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, rgb(0 0 0 / 3%) 0 6px, transparent 6px 12px);
+  border-left: 3px solid #d9dcd6;
+}
