@@ -28,6 +28,8 @@ import { MySettingsPage } from './pages/MySettingsPage';
 import { PageEditorPage } from './pages/PageEditorPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ProgramDetailPage } from './pages/ProgramRoadmapPage';
+import { PublicBookingPage } from './pages/PublicBookingPage';
+import { PublicBookingSetupPage } from './pages/PublicBookingSetupPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ResponsePage } from './pages/ResponsePage';
@@ -54,6 +56,7 @@ const PAGES: Record<string, ReactNode> = {
   '/odalar': <RoomsPage />,
   '/onam-metinleri': <ConsentDocsPage />,
   '/raporlar': <ReportsPage />,
+  '/randevu-sayfasi': <PublicBookingSetupPage />,
 };
 
 function Gate() {
@@ -126,6 +129,16 @@ export function App() {
         <p className="error">
           VITE_SUPABASE_URL ve VITE_SUPABASE_ANON_KEY tanımlı değil (.env.example'a bakın).
         </p>
+      </main>
+    );
+  }
+  // Herkese açık randevu sayfası: giriş gerektirmez, oturum katmanı yüklenmez.
+  if (window.location.pathname.startsWith('/r/')) return <PublicBookingPage />;
+  // Panelin kendisi başka bir sitenin içine gömülemez (tıklama tuzağına karşı).
+  if (window.top !== window.self) {
+    return (
+      <main className="center">
+        <p>Bu sayfa başka bir sitenin içinde açılamaz. Lütfen yeni sekmede açın.</p>
       </main>
     );
   }

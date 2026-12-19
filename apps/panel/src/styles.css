@@ -2585,3 +2585,77 @@ fieldset.seg {
   background: repeating-linear-gradient(45deg, rgb(0 0 0 / 3%) 0 6px, transparent 6px 12px);
   border-left: 3px solid #d9dcd6;
 }
+
+/* Herkese açık randevu sayfası (/r/…): girişsiz, tek sütun, kliniğin renkleri. */
+.pub {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 24px 16px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pub.embed {
+  padding: 8px;
+  background: transparent;
+}
+.pub-head h1 {
+  margin: 0;
+  color: var(--brand);
+  font-size: 1.4rem;
+}
+.pub-card {
+  background: #fff;
+  border: 1px solid color-mix(in srgb, var(--brand) 14%, #e5e7eb);
+  border-radius: 14px;
+  padding: 16px;
+}
+.pub-experts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+.pub-expert {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #fff;
+  color: inherit;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 12px;
+}
+.pub-expert.on {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 25%, transparent);
+}
+.pub-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pub-times button {
+  min-width: 72px;
+}
+/* Bot tuzağı: insanlar görmez, ekran okuyucu da atlar. */
+.pub-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.pub-kvkk {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.85rem;
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 10px;
+}
+.pub-foot {
+  font-size: 0.8rem;
+  text-align: center;
+}

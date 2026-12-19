@@ -65,6 +65,13 @@ export const NAV: readonly NavItem[] = [
     group: 'Klinik',
     hideIn: ['solo'],
   },
+  {
+    path: '/randevu-sayfasi',
+    label: 'Randevu sayfası',
+    roles: ['owner', 'admin'],
+    icon: 'calendar',
+    group: 'Klinik',
+  },
   { path: '/marka', label: 'Marka', roles: ['owner', 'admin'], icon: 'palette', group: 'Klinik' },
   {
     path: '/onam-metinleri',

@@ -20,6 +20,7 @@ import {
 } from '../components/ApptExtras';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { IntakeDialog } from '../components/IntakeDialog';
+import { PublicRequests } from '../components/PublicRequests';
 import { RequestList } from '../components/RequestList';
 import { TimeOffEditor } from '../components/TimeOffEditor';
 import { WeekAgenda } from '../components/WeekAgenda';
@@ -492,7 +493,10 @@ export function CalendarPage() {
 
       {error && <p className="error">{error}</p>}
       {!active && ws && me && (
-        <RequestList key={reqKey} workspaceId={ws} me={me} onChanged={() => void load()} />
+        <>
+          <RequestList key={reqKey} workspaceId={ws} me={me} onChanged={() => void load()} />
+          <PublicRequests workspaceId={ws} expertId={me} onChanged={() => void load()} />
+        </>
       )}
       {intake && ws && (
         <IntakeDialog

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { EXPERT_STATUS_LABEL, ExpertFields, useMyExpert } from '../components/ExpertFields';
 import { MfaSettings } from '../components/Mfa';
+import { MyPublicLinkCard } from '../components/PublicLinkCodes';
 import { CalendarFeedCard, MyTransfers } from '../components/StaffExtras';
 import { supabase } from '../lib/supabase';
 import { useSetting } from '../lib/useSetting';
@@ -55,6 +56,7 @@ export function ProfilePage() {
           <MessagingToggle workspaceId={current.id} me={uid} />
           <CallLinkSetting workspaceId={current.id} />
           <CalendarFeedCard workspaceId={current.id} />
+          {roles.includes('expert') && <MyPublicLinkCard slug={current.slug} me={uid} />}
           <MyTransfers me={uid} />
         </>
       )}

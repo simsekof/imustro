@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { BoardRequests } from '../components/BoardRequests';
 import { IntakeDialog } from '../components/IntakeDialog';
+import { PublicRequests } from '../components/PublicRequests';
 import { SecretaryTerms } from '../components/SecretaryTerms';
 import { fmtWhen } from '../lib/appointments';
 import {
@@ -54,6 +55,9 @@ export function DeskRequestsPage() {
               setIntake({ id, name: r.client_name ?? 'Danışan', when: fmtWhen(r.starts_at) });
           }}
         />
+      )}
+      {(home.role === 'manager' || can(home.perms, 'requests')) && (
+        <PublicRequests workspaceId={ws} expertName={name} />
       )}
       {intake && (
         <IntakeDialog
