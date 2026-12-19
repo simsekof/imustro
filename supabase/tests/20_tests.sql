@@ -122,7 +122,10 @@ select t.as_user(:C3);
 select t.throws($$select public.redeem_invite('DAVETA2345')$$, 'kullanım sınırı dolan kod reddedilir');
 rollback;
 begin; select t.as_user(:C4);
-select public.create_workspace('solo', 'deniz-psikolog', 'Deniz Psikoloji') as nw \gset
+select t.throws($$select public.create_workspace('solo', 'davetsiz', 'Davetsiz')$$, 'davetsiz çalışma alanı açılamaz');
+reset role;
+select internal.create_workspace('solo', 'deniz-psikolog', 'Deniz Psikoloji') as nw \gset
+select t.as_user(:C4);
 select t.ok((select count(*) from public.workspace_members where workspace_id = :'nw' and role in ('owner', 'expert')) = 2, 'tek uzman alanı açan kişi sahip ve uzman olur');
 select t.throws($$select public.create_workspace('platform', 'sahte-platform', 'X')$$, 'kimse platform alanı açamaz');
 select t.throws($$select public.create_workspace('clinic', 'admin', 'X')$$, 'ayrılmış adres kullanılamaz');
