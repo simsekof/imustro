@@ -9,6 +9,7 @@ import { refreshApptReminders, setReminderOwner } from './apptReminders';
 import { loadSettings } from './clientData';
 import { unreadCount } from './messages';
 import { getPrefs, setPrefs } from './prefs';
+import { listenPushTaps, registerPush } from './push';
 import { supabase } from './supabase';
 
 export type Mode = 'client' | 'expert';
@@ -127,13 +128,17 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   // silinir), sonra açılışta ve uygulama her öne geldiğinde yenile.
   useEffect(() => {
     if (loading) return;
-    void setReminderOwner(uid).then(() => refreshApptReminders());
+    void setReminderOwner(uid)
+      .then(() => (uid ? registerPush(uid) : null))
+      .then(() => refreshApptReminders());
     if (!uid) return;
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'active') void refreshApptReminders();
     });
     return () => sub.remove();
   }, [uid, loading]);
+
+  useEffect(() => listenPushTaps(), []);
 
   const refreshUnread = useCallback(() => {
     if (uid) void unreadCount(uid).then(setUnread);

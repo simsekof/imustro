@@ -8,6 +8,7 @@ import { apptReminderPlan } from './apptLogic';
 import { loadSettingsFor, resetReminderThrottle } from './clientData';
 import { clearAllReminders, syncApptReminders } from './notifications';
 import { getPrefs, setPrefs } from './prefs';
+import { serverReminders } from './push';
 import { supabase } from './supabase';
 
 let owner: string | null = null; // null = henüz bilinmiyor (oturum yükleniyor)
@@ -41,6 +42,12 @@ async function run(): Promise<void> {
   const me = owner;
   if (!me) return;
   try {
+    // Bildirim adresi kayıtlıysa hatırlatmayı sunucu gönderir: yereldekiler silinir (çift olmasın).
+    if (await serverReminders(me)) {
+      if (lastPlan !== '[]') await syncApptReminders([]);
+      lastPlan = '[]';
+      return;
+    }
     const { data, error } = await supabase
       .from('appointments')
       .select('id, workspace_id, expert_id, starts_at, status')

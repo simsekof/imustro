@@ -14,6 +14,9 @@ export interface Prefs {
   reminderOwner?: string;
   /** Danışan görüşmeye tarayıcıdan katıldı: dönünce "Görüşmen nasıl geçti?" kartı (24 saat). */
   lastCall?: { id: string; at: string };
+  /** Sunucuya kaydedilen bildirim adresi ve sahibi (çıkışta silinir). */
+  pushToken?: string | undefined;
+  pushOwner?: string | undefined;
 }
 
 const KEY = 'imustro.prefs';

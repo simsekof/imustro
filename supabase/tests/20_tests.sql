@@ -1773,4 +1773,51 @@ reset role;
 select t.ok(not exists (select 1 from auth.users where id = :'qc') and not exists (select 1 from public.appointments where id = :'qap'), 'hesap ve randevu kalmaz');
 rollback;
 
+-- ===== Uygulama kapalıyken bildirim (kuyruk) =====
+begin;
+select t.as_user(:C1);
+select t.throws('select public.register_push_token(''bozuk'', ''ios'')', 'geçersiz cihaz adresi reddedilir');
+select public.register_push_token('ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]', 'ios');
+select t.ok((select count(*) = 1 from public.push_tokens), 'kişi yalnız kendi cihazını görür');
+select t.as_user(:E);
+select public.register_push_token('ExponentPushToken[eeeeeeeeeeeeeeeeeeeeee]', 'android');
+select t.ok((select count(*) = 1 from public.push_tokens), 'uzman da yalnız kendi cihazını görür');
+-- Saat 12:00'de randevu: sessiz saat dışında hemen gider
+select public.book_appointment(:WA, :C1, date_trunc('day', now() + interval '6 days') + interval '9 hours', 50) as pap \gset
+reset role;
+select t.ok((select count(*) = 1 from public.push_outbox where user_id = :C1 and kind = 'appointment' and body like 'Yeni randevu: %'), 'randevu verilince danışana bildirim');
+select t.ok(not exists (select 1 from public.push_outbox where user_id = :E), 'işlemi yapan uzmana bildirim gitmez');
+select t.ok(not exists (select 1 from public.push_outbox o, public.profiles p
+                        where p.id = :C1 and char_length(p.display_name) > 2 and o.body ilike '%' || p.display_name || '%'), 'bildirimde danışan adı yok');
+select t.as_user(:C1);
+select public.cancel_appointment(:'pap', '');
+reset role;
+select t.ok((select count(*) = 1 from public.push_outbox where user_id = :E and body like 'Randevu iptal edildi:%'), 'danışan iptal edince uzmana bildirim');
+-- Kapatılan tür
+select t.as_user(:C1);
+select public.set_push_mute('message', true);
+select t.as_user(:E);
+reset role;
+insert into public.messages (workspace_id, client_id, expert_id, sender_id, body) values (:WA, :C1, :E, :E, 'merhaba');
+select t.ok(not exists (select 1 from public.push_outbox where user_id = :C1 and kind = 'message'), 'kapatılan tür gönderilmez');
+insert into public.messages (workspace_id, client_id, expert_id, sender_id, body) values (:WA, :C1, :E, :C1, 'selam');
+select t.ok((select body = 'Yeni bir mesajın var' from public.push_outbox where user_id = :E and kind = 'message'), 'mesaj içeriği bildirimde yok');
+-- Cihazı olmayana kayıt açılmaz
+select t.ok(not exists (select 1 from public.push_outbox where user_id = :C2), 'cihazı olmayana kayıt yok');
+-- Sessiz saat: 23:00 → ertesi gün 08:00
+select t.ok(internal.after_quiet(:WA, ('2027-01-05 23:00'::timestamp) at time zone 'Europe/Istanbul')
+            = ('2027-01-06 08:00'::timestamp) at time zone 'Europe/Istanbul', 'gece bildirimi sabaha ertelenir');
+select t.ok(internal.after_quiet(:WA, ('2027-01-05 06:00'::timestamp) at time zone 'Europe/Istanbul')
+            = ('2027-01-05 08:00'::timestamp) at time zone 'Europe/Istanbul', 'sabah erken bildirim 08:00''e');
+select t.ok(internal.after_quiet(:WA, ('2027-01-05 12:00'::timestamp) at time zone 'Europe/Istanbul')
+            = ('2027-01-05 12:00'::timestamp) at time zone 'Europe/Istanbul', 'gündüz hemen');
+-- Görüşme hatırlatması bir kez
+insert into public.appointments (workspace_id, expert_id, client_id, starts_at, duration_min, created_by)
+values (:WA, :E, :C1, now() + interval '14 minutes', 50, :E) returning id as rap \gset
+select internal.push_tick();
+select internal.push_tick();
+select t.ok((select count(*) = 2 from public.push_outbox where kind = 'reminder' and dedupe like 'rem:' || :'rap' || '%'), 'hatırlatma danışana ve uzmana bir kez');
+select t.ok(internal.push_tick() = 0, 'pg_net yokken gönderim atlanır');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

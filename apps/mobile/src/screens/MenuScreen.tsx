@@ -3,6 +3,14 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMode } from '../lib/mode';
+import {
+  loadMutes,
+  PUSH_KINDS,
+  type PushKind,
+  registerPush,
+  setMute,
+  unregisterPush,
+} from '../lib/push';
 import { supabase } from '../lib/supabase';
 import { type Theme, useTheme } from '../theme';
 
@@ -83,6 +91,7 @@ export function MenuScreen() {
           />
         </>
       )}
+      <PushCard t={t} />
       <MenuItem
         t={t}
         label="Davet kodu gir"
@@ -97,12 +106,60 @@ export function MenuScreen() {
       />
       <Pressable
         accessibilityRole="button"
-        onPress={() => void supabase.auth.signOut()}
+        onPress={() => void unregisterPush().then(() => supabase.auth.signOut())}
         style={[styles.card, { backgroundColor: t.surface, borderColor: t.line }]}
       >
         <Text style={[styles.label, { color: t.error }]}>Çıkış yap</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+/** Bildirimler: bu telefonun durumu ve türleri tek tek kapatma. */
+function PushCard({ t }: { t: Theme }) {
+  const { me } = useMode();
+  const [state, setState] = useState<Awaited<ReturnType<typeof registerPush>> | null>(null);
+  const [mutes, setMutes] = useState<Set<PushKind> | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    void registerPush(me).then(setState);
+    void loadMutes().then(setMutes);
+  }, [me]);
+  const note =
+    state === 'on'
+      ? 'Uygulama kapalıyken de bildirim alırsın. Gece saatlerinde gelenler sabaha bekletilir.'
+      : state === 'denied'
+        ? 'Telefonun ayarlarında Imustro bildirimlerine izin vermelisin.'
+        : state === 'expo-go' || state === 'no-project'
+          ? 'Uygulama kapalıyken bildirim, uygulamanın telefona kurulan sürümünde çalışır. Şimdilik hatırlatmalar telefonda kurulur.'
+          : state === 'error'
+            ? 'Bildirim şu an açılamadı; uygulamayı yeniden açınca tekrar denenir.'
+            : '';
+  return (
+    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.line, gap: 8 }]}>
+      <Text style={[styles.label, { color: t.text }]}>Bildirimler</Text>
+      {!!note && <Text style={{ color: t.muted }}>{note}</Text>}
+      {mutes &&
+        PUSH_KINDS.map((k) => (
+          <View key={k.kind} style={styles.row}>
+            <Text style={{ color: t.text, flex: 1 }}>{k.label}</Text>
+            <Switch
+              value={!mutes.has(k.kind)}
+              trackColor={{ true: t.accent }}
+              accessibilityLabel={k.label}
+              onValueChange={(on) => {
+                const next = new Set(mutes);
+                if (on) next.delete(k.kind);
+                else next.add(k.kind);
+                setMutes(next);
+                void setMute(k.kind, !on).then(setErr);
+              }}
+            />
+          </View>
+        ))}
+      {err && <Text style={{ color: t.error }}>{err}</Text>}
+    </View>
   );
 }
 
