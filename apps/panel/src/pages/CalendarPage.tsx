@@ -213,8 +213,8 @@ export function CalendarPage() {
         p_days: n,
         p_any: true,
         ...(move ? { p_except: move.id } : {}),
-        ...(roomsOn && booking && !move && !proposal
-          ? { p_mode: placeMode, p_onsite: placeOnsite }
+        ...(booking && !move && !proposal
+          ? { p_mode: placeMode, p_onsite: roomsOn ? placeOnsite : null }
           : {}),
       })
       .then(({ data, error }) => {

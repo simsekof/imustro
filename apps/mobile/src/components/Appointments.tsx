@@ -323,6 +323,7 @@ function MoveSheet({
           duration={a.duration_min}
           except={a.id}
           any={any}
+          {...(any || !a.mode ? {} : { mode: a.mode, onsite: a.onsite ?? null })}
           value={slot}
           onChange={setSlot}
           t={t}
@@ -352,6 +353,7 @@ export function SlotPicker({
   minHours = 0,
   empty,
   mode,
+  onsite,
 }: {
   expertId: string;
   workspaceId: string;
@@ -369,6 +371,8 @@ export function SlotPicker({
   empty?: string;
   /** Görüşme türü (oda gerekiyorsa yalnız boş oda olan saatler gelir). */
   mode?: 'online' | 'in_person';
+  /** Ertelemede randevunun kayıtlı "uzman klinikte" değeri. */
+  onsite?: boolean | null;
 }) {
   const [days, setDays] = useState<ReturnType<typeof groupByDay> | null>(null);
   const [day, setDay] = useState<string | null>(null);
@@ -385,7 +389,7 @@ export function SlotPicker({
       any,
       ...(span ? { days: span } : {}),
       ...(except ? { except } : {}),
-      ...(mode ? { mode } : {}),
+      ...(mode ? { mode, onsite: onsite ?? null } : {}),
     })
       .then((s) => {
         const earliest = Date.now() + minHours * 3_600_000;
@@ -395,7 +399,7 @@ export function SlotPicker({
         setError(null);
       })
       .catch((e: Error) => setError(e.message));
-  }, [expertId, workspaceId, duration, except, any, onChange, span, minHours, mode]);
+  }, [expertId, workspaceId, duration, except, any, onChange, span, minHours, mode, onsite]);
 
   if (error) return <Text style={{ color: t.error }}>{error}</Text>;
   if (!days) return <ActivityIndicator />;

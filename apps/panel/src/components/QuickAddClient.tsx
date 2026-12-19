@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { waLink } from '../lib/appointments';
 import { supabase } from '../lib/supabase';
+import { ConfirmButton } from './ConfirmButton';
 
 interface Invite {
   code: string;
@@ -203,4 +204,76 @@ export async function loadPlaceholders(workspaceId: string): Promise<Set<string>
     .eq('workspace_id', workspaceId)
     .limit(1000);
   return new Set(((data ?? []) as { user_id: string }[]).map((r) => r.user_id));
+}
+
+/**
+ * Uygulamaya katılmamış danışan kaydı: adı düzelt ya da yanlış kaydı sil.
+ * Görüşmesi yapılmış kayıt silinmez (sunucu reddeder).
+ */
+export function PlaceholderEdit({
+  workspaceId,
+  clientId,
+  name,
+  onRenamed,
+  onDeleted,
+}: {
+  workspaceId: string;
+  clientId: string;
+  name: string;
+  onRenamed: (name: string) => void;
+  onDeleted: () => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function rename() {
+    if (draft === null) return;
+    const { error } = await supabase.rpc('rename_placeholder_client', {
+      p_workspace_id: workspaceId,
+      p_client_id: clientId,
+      p_name: draft,
+    });
+    if (error) return setMsg({ ok: false, text: error.message });
+    setDraft(null);
+    setMsg({ ok: true, text: 'Ad düzeltildi.' });
+    onRenamed(draft.trim());
+  }
+
+  async function remove() {
+    const { data, error } = await supabase.rpc('delete_placeholder_client', {
+      p_workspace_id: workspaceId,
+      p_client_id: clientId,
+    });
+    if (error) return setMsg({ ok: false, text: error.message });
+    const n = (data as number | null) ?? 0;
+    setMsg({ ok: true, text: n ? `Kayıt ve ${n} randevusu silindi.` : 'Kayıt silindi.' });
+    onDeleted();
+  }
+
+  return (
+    <span className="row tight">
+      {draft === null ? (
+        <button type="button" className="link" onClick={() => setDraft(name)}>
+          Adı düzelt
+        </button>
+      ) : (
+        <>
+          <input
+            value={draft}
+            maxLength={120}
+            aria-label="Ad soyad"
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button type="button" disabled={draft.trim().length < 2} onClick={() => void rename()}>
+            Kaydet
+          </button>
+          <button type="button" className="secondary" onClick={() => setDraft(null)}>
+            Vazgeç
+          </button>
+        </>
+      )}
+      <ConfirmButton label="Kaydı sil" onConfirm={remove} />
+      {msg && <small className={msg.ok ? 'ok' : 'error'}>{msg.text}</small>}
+    </span>
+  );
 }

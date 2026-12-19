@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { ClinicHoursCard } from '../components/ClinicHoursCard';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { Avatar, IconBadge } from '../components/ui';
 import { type BoardHome, hoursText, loadBoardHome, type Room } from '../lib/secretary';
@@ -116,7 +117,7 @@ export function RoomsPage() {
   return (
     <section className="stack">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h1 style={{ margin: 0 }}>Görüşme odaları</h1>
+        <h1 style={{ margin: 0 }}>Çalışma saatleri ve odalar</h1>
         {!draft && (
           <button type="button" onClick={() => setDraft(toDraft(null))}>
             + Oda ekle
@@ -128,6 +129,8 @@ export function RoomsPage() {
         da oda alır. Hiç oda eklenmezse randevularda oda sorulmaz.
       </p>
       {msg && <p className={msg.ok ? 'ok' : 'error'}>{msg.text}</p>}
+
+      <ClinicHoursCard workspaceId={ws} />
 
       {draft && (
         <div className="card stack">

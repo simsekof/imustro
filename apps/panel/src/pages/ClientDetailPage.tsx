@@ -8,7 +8,7 @@ import { ClientPrivacyCard } from '../components/ClientPrivacyCard';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { MessageThread } from '../components/MessageThread';
 import { PastAppointments } from '../components/PastAppointments';
-import { InviteAgainButton } from '../components/QuickAddClient';
+import { InviteAgainButton, PlaceholderEdit } from '../components/QuickAddClient';
 import { TransferCard } from '../components/StaffExtras';
 import { Avatar, Icon, IconBadge } from '../components/ui';
 import { type ActivityItem, loadActivity } from '../lib/activity';
@@ -321,7 +321,13 @@ export function ClientDetailPage() {
             <ErrorBoundary label="Onaylar">
               <ClientPrivacyCard workspaceId={wsId} clientId={clientId} />
             </ErrorBoundary>
-            <PendingInvite workspaceId={wsId} clientId={clientId} />
+            <PendingInvite
+              workspaceId={wsId}
+              clientId={clientId}
+              name={name}
+              onRenamed={setName}
+              onDeleted={() => navigate('/danisanlar')}
+            />
             <TransferCard
               workspaceId={wsId}
               clientId={clientId}
@@ -839,7 +845,19 @@ function ClientPhone({ workspaceId, clientId }: { workspaceId: string; clientId:
 }
 
 /** Hesapsız kayıt: danışan uygulamaya henüz katılmadı; davet yeniden gönderilebilir. */
-function PendingInvite({ workspaceId, clientId }: { workspaceId: string; clientId: string }) {
+function PendingInvite({
+  workspaceId,
+  clientId,
+  name,
+  onRenamed,
+  onDeleted,
+}: {
+  workspaceId: string;
+  clientId: string;
+  name: string;
+  onRenamed: (name: string) => void;
+  onDeleted: () => void;
+}) {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     void supabase
@@ -857,6 +875,13 @@ function PendingInvite({ workspaceId, clientId }: { workspaceId: string; clientI
         kendi hesabına geçer.
       </span>
       <InviteAgainButton workspaceId={workspaceId} clientId={clientId} />
+      <PlaceholderEdit
+        workspaceId={workspaceId}
+        clientId={clientId}
+        name={name}
+        onRenamed={onRenamed}
+        onDeleted={() => window.setTimeout(onDeleted, 1200)}
+      />
     </div>
   );
 }

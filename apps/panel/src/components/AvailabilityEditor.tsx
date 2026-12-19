@@ -10,7 +10,15 @@ interface Slot {
   weekday: number;
   start: string;
   end: string;
+  kind: SlotKind;
 }
+
+export type SlotKind = 'both' | 'online' | 'in_person';
+export const SLOT_KIND_LABEL: Record<SlotKind, string> = {
+  both: 'Çevrim içi ve yüz yüze',
+  online: 'Yalnız çevrim içi',
+  in_person: 'Yalnız yüz yüze',
+};
 
 /** Uzmanın haftalık uygun saatleri: danışan ertelerken yalnız bunlardan boş olanı seçer. */
 export function AvailabilityEditor({
@@ -29,21 +37,27 @@ export function AvailabilityEditor({
   useEffect(() => {
     void supabase
       .from('expert_availability')
-      .select('weekday, start_time, end_time')
+      .select('weekday, start_time, end_time, kind')
       .eq('workspace_id', workspaceId)
       .eq('expert_id', expertId)
       .order('weekday')
       .order('start_time')
       .then(({ data }) =>
         setSlots(
-          ((data ?? []) as { weekday: number; start_time: string; end_time: string }[]).map(
-            (r) => ({
-              key: ++seq,
-              weekday: r.weekday,
-              start: r.start_time.slice(0, 5),
-              end: r.end_time.slice(0, 5),
-            }),
-          ),
+          (
+            (data ?? []) as {
+              weekday: number;
+              start_time: string;
+              end_time: string;
+              kind: SlotKind;
+            }[]
+          ).map((r) => ({
+            key: ++seq,
+            weekday: r.weekday,
+            start: r.start_time.slice(0, 5),
+            end: r.end_time.slice(0, 5),
+            kind: r.kind ?? 'both',
+          })),
         ),
       );
   }, [workspaceId, expertId]);
@@ -71,6 +85,10 @@ export function AvailabilityEditor({
           Henüz uygun saat girilmedi. Danışanlar ancak bu saatlere erteleyebilir.
         </p>
       )}
+      <p className="muted" style={{ margin: 0 }}>
+        Her aralık için görüşme türünü seç: danışan çevrim içi randevu isterken yalnız çevrim içi ya
+        da ortak aralıkları, yüz yüze isterken yalnız yüz yüze ya da ortak aralıkları görür.
+      </p>
       {slots.map((s, i) => (
         <div key={s.key} className="row">
           <select value={s.weekday} onChange={(e) => patch(i, { weekday: Number(e.target.value) })}>
@@ -87,6 +105,17 @@ export function AvailabilityEditor({
           />
           <span>–</span>
           <input type="time" value={s.end} onChange={(e) => patch(i, { end: e.target.value })} />
+          <select
+            value={s.kind}
+            aria-label="Görüşme türü"
+            onChange={(e) => patch(i, { kind: e.target.value as SlotKind })}
+          >
+            {(Object.keys(SLOT_KIND_LABEL) as SlotKind[]).map((k) => (
+              <option key={k} value={k}>
+                {SLOT_KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className="secondary"
@@ -109,6 +138,7 @@ export function AvailabilityEditor({
                 weekday: last ? (last.weekday % 7) + 1 : 1,
                 start: '09:00',
                 end: '17:00',
+                kind: last?.kind ?? 'both',
               },
             ]);
           }}

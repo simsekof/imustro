@@ -59,7 +59,7 @@ export const NAV: readonly NavItem[] = [
   },
   {
     path: '/odalar',
-    label: 'Görüşme odaları',
+    label: 'Saatler ve odalar',
     roles: ['owner', 'admin'],
     icon: 'team',
     group: 'Klinik',

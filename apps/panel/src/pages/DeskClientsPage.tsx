@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
-import { InviteAgainButton, loadPlaceholders, QuickAddClient } from '../components/QuickAddClient';
+import {
+  InviteAgainButton,
+  loadPlaceholders,
+  PlaceholderEdit,
+  QuickAddClient,
+} from '../components/QuickAddClient';
 import { SecretaryTerms } from '../components/SecretaryTerms';
 import { Avatar, Icon } from '../components/ui';
 import { fmtWhen } from '../lib/appointments';
@@ -142,6 +147,22 @@ export function DeskClientsPage() {
                         workspaceId={ws}
                         clientId={c.client_id}
                         label="Davet gönder"
+                      />
+                    )}
+                    {canAdd && (
+                      <PlaceholderEdit
+                        workspaceId={ws}
+                        clientId={c.client_id}
+                        name={c.name ?? ''}
+                        onRenamed={(n) =>
+                          setRows(
+                            (r) =>
+                              r?.map((x) =>
+                                x.client_id === c.client_id ? { ...x, name: n } : x,
+                              ) ?? r,
+                          )
+                        }
+                        onDeleted={() => setReload((x) => x + 1)}
                       />
                     )}
                   </small>

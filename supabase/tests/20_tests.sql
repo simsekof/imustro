@@ -1711,4 +1711,57 @@ select public.quick_add_client(:WA, 'Mehmet Deneme', '05553334455', :E) as qa2 \
 select t.ok((:'qa2'::jsonb ->> 'client_id') is not null, 'sekreter uzman seçerek kayıt açar');
 rollback;
 
+-- ===== Uygun saat türü, klinik saatleri, katılmamış danışanı düzeltme =====
+begin;
+select t.as_user(:E);
+select public.set_availability(:WA, (select jsonb_agg(x) from (
+  select jsonb_build_object('weekday', d, 'start', '09:00', 'end', '12:00', 'kind', 'online') x from generate_series(1, 7) d
+  union all
+  select jsonb_build_object('weekday', d, 'start', '13:00', 'end', '17:00', 'kind', 'in_person') from generate_series(1, 7) d
+  union all
+  select jsonb_build_object('weekday', d, 'start', '18:00', 'end', '19:00') from generate_series(1, 7) d) q));
+select t.ok((select count(*) = 7 from public.expert_availability where expert_id = :E and workspace_id = :WA and kind = 'both'), 'türsüz aralık "ikisi de" olur');
+select t.throws(format('select public.set_availability(%L, ''[{"weekday":1,"start":"09:00","end":"10:00","kind":"x"}]'')', :WA), 'geçersiz tür reddedilir');
+select t.ok((select bool_and((s at time zone 'Europe/Istanbul')::time < '12:00' or (s at time zone 'Europe/Istanbul')::time >= '18:00') and count(*) > 0
+             from public.available_slots(:E, :WA, 50, current_date + 7, 1, null, false, 'online') s), 'çevrim içi boş saatler yalnız çevrim içi ve ortak aralıklardan');
+select t.ok((select bool_and((s at time zone 'Europe/Istanbul')::time >= '13:00') and count(*) > 0
+             from public.available_slots(:E, :WA, 50, current_date + 7, 1, null, false, 'in_person') s), 'yüz yüze boş saatler yalnız yüz yüze ve ortak aralıklardan');
+select t.ok((select count(*) > 0 from public.available_slots(:E, :WA, 50, current_date + 7, 1) s
+             where (s at time zone 'Europe/Istanbul')::time < '12:00'), 'tür sorulmazsa bütün aralıklar');
+select t.throws(format('select public.set_clinic_hours(%L, ''[]'')', :WA), 'uzman klinik saatini değiştiremez');
+select t.as_user(:OA);
+select public.set_clinic_hours(:WA, (select jsonb_agg(jsonb_build_object('weekday', d, 'start', '14:00', 'end', '16:00')) from generate_series(1, 7) d));
+select t.throws(format('select public.set_clinic_hours(%L, ''[{"weekday":1,"start":"10:00","end":"09:00"}]'')', :WA), 'ters saat reddedilir');
+select t.as_user(:E);
+select t.ok((select bool_and((s at time zone 'Europe/Istanbul')::time between '14:00' and '15:10') and count(*) > 0
+             from public.available_slots(:E, :WA, 50, current_date + 7, 1, null, false, 'in_person') s), 'yüz yüze saatler klinik saatleri içinde');
+select t.ok((select count(*) > 0 from public.available_slots(:E, :WA, 50, current_date + 7, 1, null, false, 'online', false) s
+             where (s at time zone 'Europe/Istanbul')::time < '12:00'), 'dışarıdan çevrim içi görüşme klinik saatinden etkilenmez');
+select t.throws(format('select public.book_appointment(%L, %L, %L, 50, '''', null, ''in_person'')', :WA, :C1,
+  ((current_date + 8) + time '13:00') at time zone 'Europe/Istanbul'), 'klinik kapalıyken yüz yüze randevu verilemez');
+select t.ok(public.book_appointment(:WA, :C1, ((current_date + 8) + time '14:00') at time zone 'Europe/Istanbul', 50, '', null, 'in_person') is not null, 'klinik açıkken yüz yüze randevu verilir');
+select t.ok(public.book_appointment(:WA, :C1, ((current_date + 9) + time '10:00') at time zone 'Europe/Istanbul', 50, '', null, 'online', null, false) is not null, 'dışarıdan çevrim içi randevu her saatte');
+-- Katılmamış danışan: adı düzelt, sil
+select public.quick_add_client(:WA, 'Yanlis Ad', '0555 999 88 77') as qa \gset
+select (:'qa'::jsonb ->> 'client_id') as qc \gset
+select public.rename_placeholder_client(:WA, :'qc', 'Doğru Ad');
+select t.ok((select display_name = 'Doğru Ad' from public.profiles where id = :'qc'), 'katılmamış danışanın adı düzeltilir');
+select t.throws(format('select public.rename_placeholder_client(%L, %L, ''A'')', :WA, :'qc'), 'çok kısa ad reddedilir');
+select t.throws(format('select public.rename_placeholder_client(%L, %L, ''Başka Ad'')', :WA, :C1), 'uygulamaya katılmış danışanın adı değiştirilemez');
+select public.book_appointment(:WA, :'qc'::uuid, ((current_date + 10) + time '10:00') at time zone 'Europe/Istanbul', 50, '', null, 'online', null, false) as qap \gset
+select t.as_user(:C1);
+select t.throws(format('select public.delete_placeholder_client(%L, %L)', :WA, :'qc'), 'danışan başkasının kaydını silemez');
+select t.as_user(:E);
+select public.quick_add_client(:WA, 'Gecmisli Kayit', '0555 999 88 66') as qb \gset
+select (:'qb'::jsonb ->> 'client_id') as qbc \gset
+select public.book_appointment(:WA, :'qbc'::uuid, ((current_date + 11) + time '10:00') at time zone 'Europe/Istanbul', 50, '', null, 'online', null, false) as qbap \gset
+reset role;
+update public.appointments set status = 'completed' where id = :'qbap';
+select t.as_user(:E);
+select t.throws(format('select public.delete_placeholder_client(%L, %L)', :WA, :'qbc'), 'görüşme yapılmış kayıt silinemez');
+select t.ok(public.delete_placeholder_client(:WA, :'qc') = 1, 'yanlış kayıt ileri randevusuyla silinir');
+reset role;
+select t.ok(not exists (select 1 from auth.users where id = :'qc') and not exists (select 1 from public.appointments where id = :'qap'), 'hesap ve randevu kalmaz');
+rollback;
+
 \echo 'TÜM VERİTABANI TESTLERİ GEÇTİ'

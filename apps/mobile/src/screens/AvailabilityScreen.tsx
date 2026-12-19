@@ -16,7 +16,15 @@ interface Slot {
   weekday: number;
   start: string;
   end: string;
+  kind: Kind;
 }
+
+type Kind = 'both' | 'online' | 'in_person';
+const KINDS: { k: Kind; label: string }[] = [
+  { k: 'both', label: 'İkisi de' },
+  { k: 'online', label: 'Çevrim içi' },
+  { k: 'in_person', label: 'Yüz yüze' },
+];
 
 /** Uzmanın haftalık uygun saatleri: danışan ertelerken yalnız bunların boş olanını seçebilir. */
 export function AvailabilityScreen() {
@@ -31,21 +39,22 @@ export function AvailabilityScreen() {
     if (!staffWs || !me) return;
     void supabase
       .from('expert_availability')
-      .select('weekday, start_time, end_time')
+      .select('weekday, start_time, end_time, kind')
       .eq('workspace_id', staffWs)
       .eq('expert_id', me)
       .order('weekday')
       .order('start_time')
       .then(({ data }) =>
         setSlots(
-          ((data ?? []) as { weekday: number; start_time: string; end_time: string }[]).map(
-            (r) => ({
-              key: ++seq,
-              weekday: r.weekday,
-              start: r.start_time.slice(0, 5),
-              end: r.end_time.slice(0, 5),
-            }),
-          ),
+          (
+            (data ?? []) as { weekday: number; start_time: string; end_time: string; kind: Kind }[]
+          ).map((r) => ({
+            key: ++seq,
+            weekday: r.weekday,
+            start: r.start_time.slice(0, 5),
+            end: r.end_time.slice(0, 5),
+            kind: r.kind ?? 'both',
+          })),
         ),
       );
   }, [staffWs, me]);
@@ -75,7 +84,8 @@ export function AvailabilityScreen() {
       <Title t={t} text="Uygun saatlerim" />
       <Text style={{ color: t.muted }}>
         Danışanların randevuyu yalnız bu saatlerin boş olanlarına erteleyebilir. Sen randevu
-        verirken her boş saati seçebilirsin.
+        verirken her boş saati seçebilirsin. Her aralık için görüşme türünü seç: danışan çevrim içi
+        isterken yalnız çevrim içi ya da "ikisi de" olan aralıkları görür, yüz yüzede de tersi.
       </Text>
       {slots.map((s, i) => (
         <Card key={s.key} t={t}>
@@ -101,6 +111,17 @@ export function AvailabilityScreen() {
               onPress={() => setSlots((x) => x.filter((_, j) => j !== i))}
             />
           </View>
+          <View style={[ui.row, { marginTop: 6 }]}>
+            {KINDS.map((o) => (
+              <Chip
+                key={o.k}
+                t={t}
+                label={o.label}
+                on={s.kind === o.k}
+                onPress={() => patch(i, { kind: o.k })}
+              />
+            ))}
+          </View>
         </Card>
       ))}
       <Btn
@@ -108,7 +129,10 @@ export function AvailabilityScreen() {
         kind="secondary"
         label="+ Saat aralığı ekle"
         onPress={() =>
-          setSlots((x) => [...x, { key: ++seq, weekday: 1, start: '09:00', end: '17:00' }])
+          setSlots((x) => [
+            ...x,
+            { key: ++seq, weekday: 1, start: '09:00', end: '17:00', kind: 'both' },
+          ])
         }
       />
       {!valid && (

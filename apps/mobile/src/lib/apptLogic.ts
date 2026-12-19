@@ -19,6 +19,8 @@ export interface Appt {
   status: ApptStatus;
   /** Yüz yüze randevuda görüntülü görüşme yok. */
   mode?: 'online' | 'in_person';
+  /** Uzman klinikten mi bağlanıyor (oda yoksa boş). */
+  onsite?: boolean | null;
   /** Odanın adı (danışana yalnız yüz yüzede gösterilir). */
   room?: { name: string } | null;
   client: { display_name: string } | null;
