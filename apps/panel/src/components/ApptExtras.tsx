@@ -69,7 +69,7 @@ function trackingEnabled(ws: string): Promise<boolean> {
       const rows = ((data ?? []) as { scope: string; value: unknown; valid_to: string | null }[])
         .filter((r) => !r.valid_to || Date.parse(r.valid_to) > now)
         .sort((x, y) => (x.scope === 'workspace' ? 0 : 1) - (y.scope === 'workspace' ? 0 : 1));
-      return rows.length ? rows[0]?.value !== false : true;
+      return rows[0]?.value === true;
     });
     trackingCache.set(ws, p);
   }
@@ -308,7 +308,7 @@ export function SeriesFields({
   );
 }
 
-interface SeriesItem {
+export interface SeriesItem {
   n: number;
   starts_at: string;
   ok: boolean;
@@ -328,7 +328,14 @@ export async function bookSeries(args: {
   onsite: boolean | null;
   roomId: string | null;
   note: string;
-}): Promise<{ firstId: string | null; summary: string; error: string | null }> {
+  /** true: hiçbir şey yazılmaz, yalnız hangi tarihlerin olacağı döner. */
+  dryRun?: boolean;
+}): Promise<{
+  firstId: string | null;
+  summary: string;
+  items: SeriesItem[];
+  error: string | null;
+}> {
   const { data, error } = await supabase.rpc('book_series', {
     p_workspace_id: args.ws,
     p_client_id: args.clientId,
@@ -340,9 +347,10 @@ export async function bookSeries(args: {
     p_onsite: args.onsite,
     p_room_id: args.roomId,
     p_note: args.note,
+    p_dry_run: !!args.dryRun,
     ...(args.expertId ? { p_expert_id: args.expertId } : {}),
   });
-  if (error) return { firstId: null, summary: '', error: error.message };
+  if (error) return { firstId: null, summary: '', items: [], error: error.message };
   const r = data as { booked: number; items: SeriesItem[] };
   const skipped = r.items.filter((i) => !i.ok);
   const day = (iso: string) =>
@@ -352,5 +360,32 @@ export async function bookSeries(args: {
     (skipped.length
       ? ` Dolu olduğu için atlananlar: ${skipped.map((i) => `${day(i.starts_at)} (${i.reason ?? 'dolu'})`).join(', ')}.`
       : '');
-  return { firstId: r.items.find((i) => i.ok)?.id ?? null, summary, error: null };
+  return { firstId: r.items.find((i) => i.ok)?.id ?? null, summary, items: r.items, error: null };
+}
+
+/** Kaydetmeden önce: serinin tarihleri, dolu olanlar işaretli (atlanacak). */
+export function SeriesPreview({ items }: { items: SeriesItem[] }) {
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString('tr-TR', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const skipped = items.filter((i) => !i.ok).length;
+  return (
+    <div className="stack tight">
+      <small className="muted">
+        {items.length - skipped} randevu verilecek
+        {skipped ? `, ${skipped} tarih dolu olduğu için atlanacak` : ''}:
+      </small>
+      {items.map((i) => (
+        <small key={i.n} className={i.ok ? '' : 'error'}>
+          {i.n}. {fmt(i.starts_at)}
+          {i.ok ? '' : ` · atlanacak (${i.reason ?? 'dolu'})`}
+        </small>
+      ))}
+    </div>
+  );
 }

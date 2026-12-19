@@ -862,9 +862,9 @@ export const SETTINGS = {
     category: 'payments',
     label: 'Ödeme takibi',
     description:
-      'Randevu kartında tutar ve "ödendi / bekliyor" işareti görünür; raporlarda gelir hesaplanır. Ödeme uygulama üzerinden alınmaz.',
+      'Açılınca randevu kartında tutar ve "ödendi / bekliyor" işareti görünür; raporlarda gelir hesaplanır. Ödeme uygulama üzerinden alınmaz.',
     unit: 'none',
-    default: true,
+    default: false,
     scopes: ['workspace', 'global'],
   },
   'reports.min_group': {

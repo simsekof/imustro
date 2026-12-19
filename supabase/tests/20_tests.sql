@@ -1578,6 +1578,10 @@ select t.as_user(:C2);
 select t.throws(format('select public.appointment_reminder(%L)', :'ka1'), 'başkası hatırlatma metni alamaz');
 -- Ödeme
 select t.as_user(:E);
+select t.throws(format('select public.set_appointment_payment(%L, ''paid'', 100)', :'ka1'), 'ödeme takibi varsayılan kapalı');
+reset role;
+insert into public.settings (key, scope, workspace_id, value) values ('payments.tracking_enabled', 'workspace', :WA, 'true');
+select t.as_user(:E);
 select public.set_appointment_payment(:'ka1', 'pending', 150000, 'transfer');
 select public.set_appointment_payment(:'ka1', 'paid', 150000, 'transfer');
 select t.ok((select status = 'paid' and paid_at is not null from public.appointment_payments where appointment_id = :'ka1'), 'ödendi işaretlenir');
@@ -1633,12 +1637,18 @@ select t.throws(format('select public.transfer_client(%L, %L, %L, %L)', :WA, :C1
 select t.as_user(:E);
 select t.ok((select jsonb_array_length(o -> 'from') = 1 and jsonb_array_length(o -> 'to') >= 2
              from public.transfer_options(:WA, :C1) o), 'devir seçenekleri gelir');
+reset role;
+update public.instruments set expert_only = true where id = :'rinst';
+select t.as_user(:E);
 select public.transfer_client(:WA, :C1, :E, :E2, 'move', true) as tr \gset
 select t.ok((:'tr'::jsonb ->> 'moved')::int = 1, 'gelecek randevu yeni uzmana geçer');
 select t.ok(not internal.is_my_client(:WA, :C1), 'devreden uzman danışanı artık görmez');
 select t.ok((select count(*) from public.session_notes where client_id = :C1) = 1, 'devreden uzman kendi notunu görmeye devam eder');
 select t.as_user(:E2);
 select t.ok(internal.is_my_client(:WA, :C1), 'yeni uzman danışanı görür');
+reset role;
+select t.ok((select expert_id = :E from public.assignments where id = :ASG), 'uzmana özel form devirde eski uzmanda kalır');
+select t.as_user(:E2);
 select t.ok((select expert_id = :E2 from public.enrollments where client_id = :C1 and workspace_id = :WA), 'program kaydı yeni uzmana geçer');
 select t.ok((select count(*) = 1 from public.appointments where id = :'past1'), 'yeni uzman geçmiş randevuyu görür');
 select t.ok((select body = 'devir notu' from public.session_notes where id = :'tnote'), 'paylaşılan not okunur');

@@ -11,7 +11,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { AppointmentCard } from '../components/AppointmentCard';
-import { bookSeries, type Repeat, SeriesFields } from '../components/ApptExtras';
+import {
+  bookSeries,
+  type Repeat,
+  SeriesFields,
+  type SeriesItem,
+  SeriesPreview,
+} from '../components/ApptExtras';
 import { AvailabilityEditor } from '../components/AvailabilityEditor';
 import { IntakeDialog } from '../components/IntakeDialog';
 import { RequestList } from '../components/RequestList';
@@ -56,6 +62,7 @@ export function CalendarPage() {
   const [note, setNote] = useState('');
   const [repeat, setRepeat] = useState<Repeat>({ every: 0, count: 6 });
   const [summary, setSummary] = useState<string | null>(null);
+  const [preview, setPreview] = useState<SeriesItem[] | null>(null);
   const [busy, setBusy] = useState(false);
   // Danışanın isteğine başka saat önerme: ?istek=<istek>
   const [proposal, setProposal] = useState<ApptRequest | null>(null);
@@ -87,6 +94,12 @@ export function CalendarPage() {
   const roomsOn = rooms.length > 0;
   const placeMode = place === 'in_person' ? 'in_person' : 'online';
   const placeOnsite = place !== 'online_out';
+  const series = !move && !proposal && repeat.every > 0;
+  // Seçim değişince önizleme yeniden alınmalı.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: değişince sıfırlanır
+  useEffect(() => {
+    setPreview(null);
+  }, [picked, repeat, client, duration, place, room]);
   const reqParam = params.get('istek');
   useEffect(() => {
     if (!reqParam) return;
@@ -239,8 +252,9 @@ export function CalendarPage() {
     if (!ws || !picked || !dur) return;
     setBusy(true);
     setSummary(null);
-    if (!move && !proposal && repeat.every > 0) {
+    if (series) {
       const r = await bookSeries({
+        dryRun: !preview,
         ws,
         clientId: client,
         first: picked,
@@ -253,6 +267,8 @@ export function CalendarPage() {
       });
       setBusy(false);
       if (r.error) return setError(r.error);
+      if (!preview) return setPreview(r.items);
+      setPreview(null);
       setSummary(r.summary);
       if (r.firstId) setIntake({ id: r.firstId, name: clientName, when: fmtWhen(picked) });
       stop();
@@ -426,6 +442,7 @@ export function CalendarPage() {
             </div>
           )}
           {!move && !proposal && <SeriesFields value={repeat} onChange={setRepeat} />}
+          {series && preview && <SeriesPreview items={preview} />}
           <p className="muted" style={{ margin: 0 }}>
             Gri olanlar diğer görüşmeler, kesikli alanlar boş saatler
             {roomsOn && placeOnsite && !move && !proposal ? ' (yalnız boş oda olan saatler)' : ''}.
@@ -452,7 +469,11 @@ export function CalendarPage() {
           ) : (
             <button type="button" disabled={busy || !picked} onClick={() => void save()}>
               {picked
-                ? `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${proposal ? 'öner' : move ? 'ertele' : 'randevu ver'}`
+                ? series
+                  ? preview
+                    ? 'Seriyi onayla ve ver'
+                    : 'Tarihleri göster'
+                  : `${new Date(picked).toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })} ${new Date(picked).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} için ${proposal ? 'öner' : move ? 'ertele' : 'randevu ver'}`
                 : 'Saat seç: ajandada boş bir yere tıkla'}
             </button>
           )}

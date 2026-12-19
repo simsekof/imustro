@@ -9,7 +9,13 @@ import {
   loadDeskClients,
 } from '../lib/secretary';
 import { supabase } from '../lib/supabase';
-import { bookSeries, type Repeat, SeriesFields } from './ApptExtras';
+import {
+  bookSeries,
+  type Repeat,
+  SeriesFields,
+  type SeriesItem,
+  SeriesPreview,
+} from './ApptExtras';
 
 export type BookTarget =
   | { kind: 'new' }
@@ -66,6 +72,13 @@ export function BookPanel({
   const [note, setNote] = useState('');
   const [repeat, setRepeat] = useState<Repeat>({ every: 0, count: 6 });
   const [summary, setSummary] = useState<string | null>(null);
+  const [preview, setPreview] = useState<SeriesItem[] | null>(null);
+  const series = target.kind === 'new' && repeat.every > 0;
+  // Seçim değişince önizleme yeniden alınmalı.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: değişince sıfırlanır
+  useEffect(() => {
+    setPreview(null);
+  }, [picked, repeat, clientId, expertId, duration, place, room]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,8 +143,9 @@ export function BookPanel({
   async function save() {
     if (!picked || !duration) return;
     setBusy(true);
-    if (target.kind === 'new' && repeat.every > 0) {
+    if (series) {
       const r = await bookSeries({
+        dryRun: !preview,
         ws,
         clientId,
         first: picked,
@@ -145,6 +159,7 @@ export function BookPanel({
       });
       setBusy(false);
       if (r.error) return setError(r.error);
+      if (!preview) return setPreview(r.items);
       setSummary(r.summary);
       if (r.firstId) onDone({ created: r.firstId, expertId, clientName, startsAt: picked });
       return;
@@ -338,6 +353,7 @@ export function BookPanel({
         placeholder="Kısa not (isteğe bağlı, danışan görür)"
       />
       {error && <p className="error">{error}</p>}
+      {preview && <SeriesPreview items={preview} />}
       {summary && <p className="muted">{summary}</p>}
       <button
         type="button"
@@ -347,7 +363,11 @@ export function BookPanel({
         {target.kind === 'new' && !clientId
           ? 'Önce danışan seçin'
           : picked
-            ? `${hm(picked)} için ${target.kind === 'move' ? 'ertele' : target.kind === 'propose' ? 'öner' : 'randevu ver'}`
+            ? series
+              ? preview
+                ? 'Seriyi onayla ve ver'
+                : 'Tarihleri göster'
+              : `${hm(picked)} için ${target.kind === 'move' ? 'ertele' : target.kind === 'propose' ? 'öner' : 'randevu ver'}`
             : 'Bir saat seçin'}
       </button>
     </div>
